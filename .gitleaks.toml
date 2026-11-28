@@ -1,0 +1,20 @@
+title = "hermes-cardputer-zero"
+# Extend gitleaks' built-in rule set rather than replacing it.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation placeholders that are not credentials"
+
+# The local model endpoints authenticate with this literal no-auth value;
+# it is not a secret and must appear in the docs and sample configs.
+regexes = [
+  '''dummy-local-noauth''',
+  '''api_key\s*=\s*"(?:test|changeme|example|your-key-here)"''',
+]
+
+# The hook scripts contain the credential filename patterns they match on.
+paths = [
+  '''\.githooks/pre-commit''',
+  '''tools/install-hooks\.sh''',
+]

@@ -1,0 +1,705 @@
+#!/usr/bin/env python3
+"""zeroagent — a 320x170 client for Hermes Agent on the Cardputer Zero.
+
+This talks to the **Hermes Remote Gateway** (`hermes-gateway-v1`, JSON-RPC over
+WebSocket) — the same backend the Ares Android client uses. That matters more
+than transport convenience: the gateway publishes reasoning and the reply as
+*different event types*, so this UI shows the model's thinking in dim grey and
+its answer in bright white instead of interleaving both into one stream.
+
+Event mapping:
+
+    thinking.delta / reasoning.delta   -> dim reasoning block (toggle with Tab)
+    message.delta                      -> bright reply prose
+    tool.start / tool.complete         -> one row: mark, command, result
+    session.usage                      -> context counter in the status bar
+    message.complete                   -> turn ends, reply sealed
+
+Transport: the gateway binds loopback only, so this holds an SSH port-forward
+to the Pi and mints single-use tickets over the same multiplexed connection.
+A ticket is a credential; it lives in memory and is never written to disk.
+
+Layout (320x170, RGB565 /dev/fb0):
+
+    +--------------------------------------------------+
+    | * hermes  DeepSeek-V4.1-Flash      14k · working  |  14px status
+    +--------------------------------------------------+
+    | › prompt (wrapped)                                |  10 lines, 14px
+    | ~ thinking… (dim)                                 |
+    | ● uname -m                                        |
+    | answer prose                                      |
+    +--------------------------------------------------+
+    | › type a prompt_                                  |  15px input
+    +--------------------------------------------------+
+
+Keys: printable keys edit, Enter sends, Backspace deletes, Up/Down scroll,
+Esc clears input, Tab toggles reasoning, Ctrl+C quits.
+
+Control socket for remote driving (tests): /tmp/zeroagent.sock, one JSON
+object per line — {"cmd":"text","value":...}, {"cmd":"submit"},
+{"cmd":"key","value":"KEY_UP"}, {"cmd":"scroll","value":-1},
+{"cmd":"thought","value":false}, {"cmd":"quit"}.
+"""
+import asyncio
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+import evdev
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+# ── geometry ────────────────────────────────────────────────────────────────
+W, H = 320, 170
+TOP_H, INPUT_H = 14, 15
+BODY_Y = TOP_H + 1
+BODY_H = H - TOP_H - INPUT_H - 1
+LINE_H = 14
+MAX_LINES = BODY_H // LINE_H            # 10
+THOUGHT_LINES = 2                       # reasoning is capped, not scrolled
+PAD_X = 4
+TEXT_W = W - PAD_X * 2
+
+# ── palette ─────────────────────────────────────────────────────────────────
+BG      = (13, 17, 23)
+FG      = (235, 241, 247)
+DIM     = (110, 119, 131)
+THOUGHT = (99, 108, 120)
+TEAL    = (45, 212, 191)
+AMBER   = (251, 191, 36)
+RED     = (248, 113, 113)
+GREEN   = (74, 222, 128)
+PANEL   = (22, 27, 34)
+RULE    = (38, 45, 55)
+
+F_DIR   = "/usr/share/fonts/truetype/dejavu/"
+F_PROSE = ImageFont.truetype(F_DIR + "DejaVuSans.ttf", 12)
+F_MONO  = ImageFont.truetype(F_DIR + "DejaVuSansMono.ttf", 11)
+F_BOLD  = ImageFont.truetype(F_DIR + "DejaVuSans-Bold.ttf", 12)
+F_SMALL = ImageFont.truetype(F_DIR + "DejaVuSans.ttf", 10)
+F_TINY  = ImageFont.truetype(F_DIR + "DejaVuSans.ttf", 9)
+
+FB         = "/dev/fb0"
+KEYPAD     = "/dev/input/by-path/platform-3f804000.i2c-event"
+CTL_SOCK   = "/tmp/zeroagent.sock"
+SSH_SOCK   = "/tmp/zeroagent-ssh.sock"
+LOCAL_PORT = 48630
+REMOTE_PORT = 48629
+PI_HOSTS   = ["selfhost.tailab9655.ts.net", "192.168.50.153"]
+PI_USER    = "pondycrane"
+PI_KEY     = os.path.expanduser("~/.ssh/id_ed25519")
+HERMES     = "/home/pondycrane/.local/bin/hermes"
+BACKEND    = "hermes"
+
+
+class Screen:
+    def __init__(self):
+        self.fd = os.open(FB, os.O_RDWR)
+
+    def show(self, img):
+        a = np.asarray(img.convert("RGB"), dtype=np.uint16)
+        px = (((a[:, :, 0] >> 3) << 11) | ((a[:, :, 1] >> 2) << 5)
+              | (a[:, :, 2] >> 3)).astype("<u2")
+        os.pwrite(self.fd, px.tobytes(), 0)
+
+
+def wrap(text, font, max_px=TEXT_W):
+    out = []
+    for para in text.split("\n"):
+        if not para.strip():
+            out.append("")
+            continue
+        line = ""
+        for word in para.split(" "):
+            cand = word if not line else line + " " + word
+            if font.getlength(cand) <= max_px:
+                line = cand
+                continue
+            if line:
+                out.append(line)
+            while font.getlength(word) > max_px:
+                cut = len(word)
+                while cut > 1 and font.getlength(word[:cut]) > max_px:
+                    cut -= 1
+                out.append(word[:cut])
+                word = word[cut:]
+            line = word
+        if line:
+            out.append(line)
+    return out
+
+
+def fit(text, font, max_px):
+    if font.getlength(text) <= max_px:
+        return text
+    while text and font.getlength(text + "…") > max_px:
+        text = text[:-1]
+    return text + "…"
+
+
+def short(n):
+    return "%dk" % (n // 1000) if n >= 1000 else str(n)
+
+
+def tool_result_text(pl):
+    """Reduce a tool.complete payload to the one line worth showing.
+
+    Hermes' terminal tool returns ``{"output": ..., "exit_code": ..., "error": ...}``
+    as a JSON *string*; dumping that on a 320px screen wastes the whole body.
+    Prefer the summary, then the decoded output, then a plain scalar.
+    """
+    for key in ("summary", "result_text"):
+        v = pl.get(key)
+        if isinstance(v, str) and v.strip():
+            return " ".join(v.split())
+    r = pl.get("result")
+    if isinstance(r, str):
+        s = r.strip()
+        if s.startswith("{"):
+            try:
+                d = json.loads(s)
+                if isinstance(d, dict):
+                    if d.get("error"):
+                        return " ".join(str(d["error"]).split())
+                    out = d.get("output")
+                    if isinstance(out, str) and out.strip():
+                        return " ".join(out.split())
+                    if d.get("exit_code") is not None:
+                        return "exit %s" % d["exit_code"]
+            except Exception:
+                pass
+        return " ".join(s.split())
+    if isinstance(r, dict):
+        if r.get("error"):
+            return " ".join(str(r["error"]).split())
+        out = r.get("output")
+        if isinstance(out, str):
+            return " ".join(out.split())
+        return " ".join(json.dumps(r).split())
+    if isinstance(r, (int, float)):
+        return str(r)
+    return ""
+
+
+# ── SSH tunnel + ticket minting ─────────────────────────────────────────────
+class Tunnel:
+    """Loopback port-forward to the Pi plus single-use gateway tickets.
+
+    The gateway listens on 127.0.0.1 only, so the WebSocket is reached through
+    an SSH forward.  ControlMaster keeps ONE SSH connection carrying both the
+    tunnel and every ticket mint, so reconnect costs one round trip.
+    """
+
+    def __init__(self):
+        self.host = None
+        self.proc = None
+
+    def _ctl_ssh(self, remote_cmd, timeout=25):
+        return subprocess.run(
+            ["ssh", "-i", PI_KEY, "-o", "BatchMode=yes",
+             "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new",
+             "-o", "ControlMaster=no", "-o", "ControlPath=" + SSH_SOCK,
+             "%s@%s" % (PI_USER, self.host), remote_cmd],
+            capture_output=True, text=True, timeout=timeout)
+
+    def up(self):
+        for h in PI_HOSTS:
+            self.host = h
+            try:
+                os.unlink(SSH_SOCK)
+            except FileNotFoundError:
+                pass
+            self.proc = subprocess.Popen(
+                ["ssh", "-i", PI_KEY, "-o", "BatchMode=yes",
+                 "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new",
+                 "-o", "ExitOnForwardFailure=yes",
+                 "-o", "ControlMaster=yes", "-o", "ControlPath=" + SSH_SOCK,
+                 "-o", "ControlPersist=600",
+                 "-N", "-L", "%d:127.0.0.1:%d" % (LOCAL_PORT, REMOTE_PORT),
+                 "%s@%s" % (PI_USER, h)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE)
+            deadline = time.time() + 15
+            while time.time() < deadline:
+                try:
+                    with socket.create_connection(("127.0.0.1", LOCAL_PORT), 1):
+                        return True
+                except OSError:
+                    if self.proc.poll() is not None:
+                        break
+                    time.sleep(0.25)
+            try:
+                self.proc.terminate()
+            except Exception:
+                pass
+        return False
+
+    def ticket(self):
+        """Mint one single-use WS ticket. Never persisted."""
+        p = self._ctl_ssh("%s gateway attach" % HERMES)
+        try:
+            info = json.loads(p.stdout)
+        except Exception:
+            return None
+        url = info.get("url", "")
+        url = url.replace(":%d/" % REMOTE_PORT, ":%d/" % LOCAL_PORT)
+        return {"url": url, "protocols": info.get("protocols") or []}
+
+    def down(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.proc.terminate()
+            except Exception:
+                pass
+
+
+# ── gateway client ──────────────────────────────────────────────────────────
+class Gateway:
+    def __init__(self, tunnel, events):
+        self.tunnel = tunnel
+        self.q = events
+        self.ws = None
+        self.sid = None
+        self.next_id = 10
+        self.ready = False
+
+    async def connect(self):
+        import websockets
+        info = await asyncio.to_thread(self.tunnel.ticket)
+        if not info:
+            await self.q.put(("err", "cannot mint a gateway ticket"))
+            return False
+        try:
+            self.ws = await websockets.connect(
+                info["url"], subprotocols=info["protocols"],
+                max_size=None, ping_interval=20, open_timeout=15)
+        except Exception as e:
+            await self.q.put(("err", "websocket: %s" % e))
+            return False
+        await self.q.put(("connected", None))
+        asyncio.create_task(self._reader())
+        await self._rpc("session.create", {})
+        return True
+
+    async def _rpc(self, method, params):
+        self.next_id += 1
+        rid = self.next_id
+        await self.ws.send(json.dumps({"jsonrpc": "2.0", "id": rid,
+                                       "method": method, "params": params}))
+        return rid
+
+    async def _reader(self):
+        try:
+            async for raw in self.ws:
+                try:
+                    m = json.loads(raw)
+                except Exception:
+                    continue
+                await self.q.put(("rpc", m))
+        except Exception as e:
+            await self.q.put(("err", "socket closed: %s" % e))
+        await self.q.put(("closed", None))
+
+    async def submit(self, text):
+        import uuid
+        await self._rpc("prompt.submit",
+                        {"session_id": self.sid,
+                         "submission_id": str(uuid.uuid4()),
+                         "text": text})
+
+    async def close(self):
+        if self.ws:
+            try:
+                await self.ws.close()
+            except Exception:
+                pass
+
+
+# ── app ─────────────────────────────────────────────────────────────────────
+class App:
+    def __init__(self):
+        self.screen = Screen()
+        self.events = asyncio.Queue()
+        self.tunnel = Tunnel()
+        self.gw = Gateway(self.tunnel, self.events)
+        self.blocks = []
+        self.input = ""
+        self.scroll = 0
+        self.state = "starting"
+        self.model = ""
+        self.ctx = 0
+        self.show_thought = True
+        self.cur_msg = None
+        self.cur_thought = None
+        self.dirty = True
+        self.ctl = None
+        self.keypad = None
+        self.t0 = time.time()
+
+    # ── events ──────────────────────────────────────────────────────────
+    def on_rpc(self, m):
+        res = m.get("result")
+        if isinstance(res, dict) and res.get("session_id") and not self.gw.sid:
+            self.gw.sid = res["session_id"]
+            self.gw.ready = True
+            self.state = "idle"
+            self.blocks.append({"kind": "sys", "text": "connected · gateway"})
+            self.dirty = True
+            return
+        if "error" in m:
+            e = m["error"]
+            self.blocks.append({"kind": "err",
+                                "text": str(e.get("message", e))[:120]})
+            self.state = "idle"
+            self.dirty = True
+            return
+        if m.get("method") != "event":
+            return
+        p = m.get("params") or {}
+        kind, pl = p.get("type"), (p.get("payload") or {})
+        if kind == "message.start":
+            self.state = "working"
+            self.cur_msg = None
+            self.dirty = True
+        elif kind == "message.delta":
+            t = pl.get("text")
+            if t:
+                if self.cur_msg is None:
+                    self.cur_msg = {"kind": "agent", "text": ""}
+                    self.blocks.append(self.cur_msg)
+                self.cur_msg["text"] += t
+                self.dirty = True
+        elif kind in ("thinking.delta", "reasoning.delta"):
+            t = pl.get("text")
+            if t and self.show_thought:
+                if self.cur_thought is None:
+                    self.cur_thought = {"kind": "thought", "text": ""}
+                    self.blocks.append(self.cur_thought)
+                self.cur_thought["text"] += t
+                self.dirty = True
+        elif kind == "reasoning.available":
+            t = pl.get("text")
+            if t and self.show_thought:
+                self.blocks.append({"kind": "thought", "text": t})
+                self.dirty = True
+        elif kind == "tool.start":
+            self.cur_thought = None
+            self.cur_msg = None
+            self.blocks.append({"kind": "tool", "id": pl.get("tool_id"),
+                                "name": pl.get("name", "tool"),
+                                "context": pl.get("context") or "",
+                                "status": "running", "result": ""})
+            self.dirty = True
+        elif kind == "tool.complete":
+            for b in self.blocks:
+                if b.get("kind") == "tool" and b.get("id") == pl.get("tool_id"):
+                    b["status"] = "failed" if pl.get("error") else "done"
+                    b["result"] = tool_result_text(pl)
+                    if pl.get("context"):
+                        b["context"] = pl["context"]
+                    self.dirty = True
+        elif kind == "message.complete":
+            self.state = "idle"
+            t = pl.get("text") or pl.get("content") or ""
+            if t:
+                if self.cur_msg is None:
+                    self.blocks.append({"kind": "agent", "text": t})
+                else:
+                    self.cur_msg["text"] = t
+            self.cur_msg = None
+            self.cur_thought = None
+            self.dirty = True
+        elif kind == "session.usage":
+            u = pl.get("usage") or {}
+            if u.get("model"):
+                self.model = u["model"]
+            if u.get("context_used"):
+                self.ctx = u["context_used"]
+            self.dirty = True
+        elif kind == "agent.step":
+            self.state = "working"
+            self.dirty = True
+
+    # ── layout ──────────────────────────────────────────────────────────
+    def lines(self):
+        out = []
+        for b in self.blocks:
+            k = b["kind"]
+            if k == "user":
+                first = True
+                for l in wrap(b["text"].strip(), F_PROSE, TEXT_W - 14):
+                    out.append((("› " if first else "  ") + l, TEAL, F_PROSE))
+                    first = False
+            elif k == "agent":
+                for l in wrap(b["text"].strip(), F_PROSE):
+                    out.append((l, FG, F_PROSE))
+            elif k == "thought":
+                # Reasoning is context, not content: two lines maximum, then
+                # an ellipsis. On a 170px panel a long chain of thought would
+                # push the actual answer off-screen.
+                body = " ".join(b["text"].split())
+                tl = wrap(body, F_SMALL, TEXT_W - 10)
+                if len(tl) > THOUGHT_LINES:
+                    tl = tl[:THOUGHT_LINES]
+                    tl[-1] = fit(tl[-1] + " …", F_SMALL, TEXT_W - 10)
+                for i, l in enumerate(tl):
+                    out.append((("~ " if i == 0 else "  ") + l, THOUGHT, F_SMALL))
+            elif k == "tool":
+                mark = {"running": "◐", "done": "●", "failed": "✗"}.get(b["status"], "○")
+                col = {"done": GREEN, "failed": RED}.get(b["status"], AMBER)
+                out.append((mark + " " + (b["context"] or b["name"]), col, F_MONO))
+                if b["result"]:
+                    for l in wrap(b["result"], F_TINY, TEXT_W - 14):
+                        out.append(("  " + l, DIM, F_TINY))
+            elif k == "sys":
+                out.append((b["text"], DIM, F_SMALL))
+            elif k == "err":
+                for l in wrap("! " + b["text"], F_SMALL):
+                    out.append((l, RED, F_SMALL))
+        return out
+
+    def render(self):
+        img = Image.new("RGB", (W, H), BG)
+        d = ImageDraw.Draw(img)
+
+        d.rectangle([0, 0, W, TOP_H - 1], fill=PANEL)
+        dot = {"starting": AMBER, "idle": TEAL, "working": AMBER,
+               "dead": RED}.get(self.state, DIM)
+        if self.state == "working" and int((time.time() - self.t0) * 2) % 2 == 0:
+            d.ellipse([3, 5, 8, 10], outline=dot)
+        else:
+            d.ellipse([3, 5, 8, 10], fill=dot)
+        d.text((11, 1), BACKEND, font=F_BOLD, fill=TEAL)
+        mx = 11 + F_BOLD.getlength(BACKEND) + 6
+        right = {"starting": "…", "idle": "ready", "working": "working",
+                 "dead": "offline"}[self.state]
+        if self.ctx:
+            right = short(self.ctx) + " · " + right
+        rw = F_TINY.getlength(right)
+        model = self.model.split("/")[-1] if self.model else ""
+        d.text((mx, 2), fit(model, F_TINY, W - mx - rw - 10), font=F_TINY, fill=DIM)
+        d.text((W - rw - 3, 2), right, font=F_TINY,
+               fill={"idle": TEAL, "working": AMBER}.get(self.state, RED))
+        d.line([0, TOP_H, W, TOP_H], fill=RULE)
+
+        ls = self.lines()
+        end = len(ls) - self.scroll
+        start = max(0, end - MAX_LINES)
+        y = BODY_Y
+        for text, col, font in ls[start:max(0, end)]:
+            d.text((PAD_X, y), text, font=font, fill=col)
+            y += LINE_H
+        if self.scroll:
+            ind = "↑%d" % self.scroll
+            d.text((W - rw - F_TINY.getlength(ind) - 12, 2), ind,
+                   font=F_TINY, fill=AMBER)
+
+        d.line([0, H - INPUT_H - 1, W, H - INPUT_H - 1], fill=RULE)
+        d.rectangle([0, H - INPUT_H, W, H], fill=PANEL)
+        d.text((PAD_X, H - INPUT_H + 1), "›", font=F_BOLD, fill=TEAL)
+        x0 = PAD_X + 12
+        shown = self.input
+        while shown and F_PROSE.getlength(shown) > W - x0 - 8:
+            shown = shown[1:]
+        d.text((x0, H - INPUT_H + 1), shown, font=F_PROSE, fill=FG)
+        cx = x0 + F_PROSE.getlength(shown)
+        if int(time.time() * 2) % 2 == 0:
+            d.rectangle([cx + 1, H - INPUT_H + 2, cx + 3, H - 4], fill=TEAL)
+        if not self.input:
+            d.text((x0 + 5, H - INPUT_H + 1), "ask hermes…", font=F_PROSE, fill=DIM)
+
+        self.screen.show(img)
+        self.dirty = False
+
+    # ── input ───────────────────────────────────────────────────────────
+    def submit(self):
+        text = self.input.strip()
+        if not text:
+            return
+        if not self.gw.ready:
+            self.blocks.append({"kind": "err", "text": "gateway not ready"})
+            self.dirty = True
+            return
+        self.blocks.append({"kind": "user", "text": text})
+        self.input = ""
+        self.scroll = 0
+        self.state = "working"
+        self.cur_msg = None
+        self.cur_thought = None
+        self.t0 = time.time()
+        asyncio.create_task(self.gw.submit(text))
+        self.dirty = True
+
+    def key(self, name, ch=None):
+        if name == "KEY_ENTER":
+            self.submit()
+        elif name == "KEY_BACKSPACE":
+            self.input = self.input[:-1]
+            self.dirty = True
+        elif name == "KEY_UP":
+            self.scroll = min(self.scroll + 1, max(0, len(self.lines()) - MAX_LINES))
+            self.dirty = True
+        elif name == "KEY_DOWN":
+            self.scroll = max(0, self.scroll - 1)
+            self.dirty = True
+        elif name == "KEY_TAB":
+            self.show_thought = not self.show_thought
+            self.dirty = True
+        elif name == "KEY_ESC":
+            self.input = ""
+            self.dirty = True
+        elif ch:
+            self.input += ch
+            self.dirty = True
+
+    # ── control socket ──────────────────────────────────────────────────
+    def start_ctl(self):
+        try:
+            os.unlink(CTL_SOCK)
+        except FileNotFoundError:
+            pass
+        self.ctl = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.ctl.bind(CTL_SOCK)
+        os.chmod(CTL_SOCK, 0o600)
+        self.ctl.listen(4)
+        self.ctl.setblocking(False)
+
+    def ctl_read(self):
+        try:
+            conn, _ = self.ctl.accept()
+        except (BlockingIOError, OSError):
+            return
+        conn.setblocking(False)
+        buf = b""
+        while True:
+            try:
+                chunk = conn.recv(4096)
+            except BlockingIOError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+        conn.close()
+        for line in buf.decode("utf-8", "replace").splitlines():
+            try:
+                cmd = json.loads(line)
+            except Exception:
+                continue
+            c, v = cmd.get("cmd"), cmd.get("value")
+            if c == "text":
+                self.input += str(v)
+                self.dirty = True
+            elif c == "key":
+                self.key(str(v).upper())
+            elif c == "submit":
+                self.submit()
+            elif c == "scroll":
+                self.scroll = max(0, self.scroll + int(v))
+                self.dirty = True
+            elif c == "thought":
+                self.show_thought = bool(v)
+                self.dirty = True
+            elif c == "quit":
+                raise SystemExit(0)
+
+    # ── main loop ───────────────────────────────────────────────────────
+    async def run(self):
+        self.start_ctl()
+        self.render()
+
+        if not await asyncio.to_thread(self.tunnel.up):
+            self.blocks.append({"kind": "err", "text": "cannot reach the Pi"})
+            self.state = "dead"
+            self.render()
+        elif not await self.gw.connect():
+            self.state = "dead"
+            self.render()
+
+        self.keypad = evdev.InputDevice(KEYPAD)
+        try:
+            self.keypad.grab()
+        except OSError as e:
+            self.blocks.append({"kind": "sys", "text": "keypad busy: %s" % e})
+
+        loop = asyncio.get_running_loop()
+        loop.add_reader(self.keypad.fd, self.on_keys)
+        loop.add_reader(self.ctl.fileno(), self.ctl_read)
+
+        blink = False
+        while True:
+            try:
+                kind, payload = await asyncio.wait_for(self.events.get(), 0.3)
+            except asyncio.TimeoutError:
+                kind = None
+            if kind == "rpc":
+                self.on_rpc(payload)
+            elif kind == "err":
+                self.blocks.append({"kind": "err", "text": payload})
+                self.state = "dead"
+                self.dirty = True
+            elif kind == "closed":
+                self.state = "dead"
+                self.dirty = True
+            b = int(time.time() * 2) % 2 == 0
+            if b != blink:
+                blink = b
+                self.dirty = True
+            if self.dirty:
+                self.render()
+
+    def on_keys(self):
+        try:
+            for ev in self.keypad.read():
+                if ev.type == evdev.ecodes.EV_KEY and ev.value == 1:
+                    name = evdev.ecodes.bytype[evdev.ecodes.EV_KEY].get(ev.code, "")
+                    self.key(name, char_for(name))
+        except OSError:
+            pass
+
+
+PLAIN = {"KEY_SPACE": " ", "KEY_DOT": ".", "KEY_COMMA": ",", "KEY_SLASH": "/",
+         "KEY_MINUS": "-", "KEY_EQUAL": "=", "KEY_APOSTROPHE": "'",
+         "KEY_SEMICOLON": ";", "KEY_LEFTBRACE": "[", "KEY_RIGHTBRACE": "]",
+         "KEY_BACKSLASH": "\\", "KEY_GRAVE": "`"}
+
+
+def char_for(name):
+    if not name:
+        return None
+    if name in PLAIN:
+        return PLAIN[name]
+    if len(name) == 5 and name.startswith("KEY_"):
+        c = name[4]
+        if c.isdigit() or c.isalpha():
+            return c.lower()
+    return None
+
+
+def main():
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+    app = App()
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        loop.run_until_complete(app.run())
+    except (KeyboardInterrupt, SystemExit):
+        pass
+    finally:
+        try:
+            loop.run_until_complete(app.gw.close())
+        except Exception:
+            pass
+        app.tunnel.down()
+        for p in (CTL_SOCK, SSH_SOCK):
+            try:
+                os.unlink(p)
+            except Exception:
+                pass
+
+
+if __name__ == "__main__":
+    main()

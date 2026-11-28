@@ -1,0 +1,32 @@
+# Secrets — never commit.  Device passwords, build tokens and keys live in
+# ~/.hermes/cache/scratch/ (0600) or an SSH agent, not in this repo.
+.cp-pass
+*.cp-pass
+.lmao-build-token
+*.token
+secrets/
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+.netrc
+credentials.json
+google_token.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local captures / scratch from the framebuffer iteration loop
+*.raw
+*-3x.png
+captures/
