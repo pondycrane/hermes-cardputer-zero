@@ -231,3 +231,39 @@ local gate, not a server-side guarantee; the workflow is what runs regardless.
 
 Device passwords, build tokens and SSH keys belong in
 `~/.hermes/cache/scratch/` (0600) or an SSH agent — never here.
+
+## Branch protection
+
+`main` is protected by an active ruleset: no deletion, no force-push, and no
+direct pushes — **changes must arrive through a pull request**. A direct
+`git push origin main` is rejected by the server regardless of local hooks:
+
+```
+remote: - Changes must be made through a pull request.
+ ! [remote rejected] main -> main (push declined due to repository rule violations)
+```
+
+So the working loop is:
+
+```sh
+git switch -c fix/some-thing      # or feat/, chore/
+git commit -am "..."
+git push -u origin fix/some-thing
+gh pr create --fill               # then merge once CI is green
+gh pr merge --squash --delete-branch
+git switch main && git pull --ff-only
+```
+
+Zero required approvals, so a solo maintainer can self-merge; the review
+requirement exists to force the PR (and its CI run) rather than to gate on a
+second person.
+
+Two consequences worth knowing:
+
+- **Every push is a new branch**, so `.githooks/pre-push` runs constantly. It
+  resolves the base from the fork point or `origin/main` rather than falling
+  back to scanning all history.
+- **A squash merge rewrites the commits**, so the local `main` must be reset to
+  the remote after merging. Use `git pull --ff-only` as above; never force-push
+  `main` — the ruleset refuses it, which is the point.
+
