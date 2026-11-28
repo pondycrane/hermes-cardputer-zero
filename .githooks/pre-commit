@@ -10,8 +10,13 @@
 # Emergency bypass:  ZERO_SKIP_SECRET_SCAN=1 git commit ...
 # (or `git commit --no-verify`; both skip every pre-commit hook).
 #
-# FAILS CLOSED: a missing or too-old gitleaks refuses the commit rather than
-# silently letting a secret through.
+# FAILS CLOSED: a missing, too-old, or non-functional gitleaks refuses the
+# commit rather than silently letting a secret through.
+#
+# Three layers, because each alone has a hole:
+#   1. filename gate      — catches opaque/encrypted keys content scanning misses
+#   2. NUL-byte gate      — catches UTF-16 and binary blobs gitleaks cannot read
+#   3. gitleaks on the index — catches recognisable secrets anywhere else
 
 set -eu
 
@@ -26,34 +31,47 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
 }
 cd "$ROOT"
 
+TMPD=$(mktemp -d)
+trap 'rm -rf "$TMPD"' EXIT
+
+# Raw (unquoted) staged paths, NUL-separated: `--name-only` without -z quotes
+# any path containing a newline, tab or quote, and a quoted "foo\n.pem" would
+# slip past a `*.pem` pattern.
+git diff --cached --name-only --diff-filter=ACMRT -z > "$TMPD/paths.raw"
+tr '\0' '\n' < "$TMPD/paths.raw" > "$TMPD/paths"
+
 # ---------------------------------------------------------------------------
 # 1. Filename gate.
 # A credential file is not always detectable by content (a private key may be
 # opaque or encrypted; a password file is plain text with no recognisable
 # prefix).  Reject the known credential-bearing names outright.
+# Matching is case-insensitive (ID_RSA is the same file on a case-folded
+# filesystem) and ignores trailing spaces.
 # Public keys (.pub) and checked-in templates stay allowed.
 # ---------------------------------------------------------------------------
 bad_paths=""
-while IFS= read -r path; do
-    [ -n "$path" ] || continue
+while IFS= read -r raw; do
+    [ -n "$raw" ] || continue
+    path=$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | sed 's/[[:space:]]*$//')
     case "$path" in
         *.pub) continue ;;
         .env|*/.env|.env.*|*/.env.*)
             case "$path" in
                 *.example|*.sample|*.template) continue ;;
             esac
-            bad_paths="${bad_paths}${path}
+            bad_paths="${bad_paths}${raw}
 " ;;
-        *.pem|*.key|*.p12|*.pfx|*.jks|*.kdbx|.netrc|*/.netrc|\
-id_rsa|*/id_rsa|id_dsa|*/id_dsa|id_ecdsa|*/id_ecdsa|id_ed25519|*/id_ed25519|\
-identity|*/identity|credentials.json|*/credentials.json|google_token.json|*/google_token.json|\
-.cp-pass|*/.cp-pass|*.cp-pass|.lmao-build-token|*/.lmao-build-token|*.token|*/secrets/*)
-            bad_paths="${bad_paths}${path}
+        secrets|secrets/*|*/secrets/*|\
+        *.pem|*.key|*.p12|*.pfx|*.jks|*.kdbx|*.token|\
+        .netrc|*/.netrc|\
+        id_rsa|*/id_rsa|id_dsa|*/id_dsa|id_ecdsa|*/id_ecdsa|id_ed25519|*/id_ed25519|\
+        identity|*/identity|\
+        credentials.json|*/credentials.json|google_token.json|*/google_token.json|\
+        .cp-pass|*/.cp-pass|*.cp-pass|.lmao-build-token|*/.lmao-build-token)
+            bad_paths="${bad_paths}${raw}
 " ;;
     esac
-done <<EOF
-$(git diff --cached --name-only --diff-filter=ACMRT)
-EOF
+done < "$TMPD/paths"
 
 if [ -n "$bad_paths" ]; then
     echo "pre-commit: refusing to commit credential-bearing path(s):" >&2
@@ -65,7 +83,41 @@ if [ -n "$bad_paths" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 2. Locate gitleaks.
+# 2. NUL-byte gate.
+# gitleaks' regexes read UTF-8.  A UTF-16LE file interleaves NUL bytes and a
+# real key inside it passes the content scan untouched.  Refuse any staged file
+# containing NUL that is not an allowlisted binary type.
+# ---------------------------------------------------------------------------
+bad_nul=""
+while IFS= read -r raw; do
+    [ -n "$raw" ] || continue
+    lower=$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')
+    case "$lower" in
+        *.png|*.jpg|*.jpeg|*.gif|*.webp|*.ico|*.bmp|*.pdf|*.zip|*.gz|*.tgz|\
+        *.xz|*.bz2|*.7z|*.tar|*.woff|*.woff2|*.ttf|*.otf|*.mp3|*.mp4|*.wav|\
+        *.ogg|*.so|*.bin|*.img|*.elf|*.pyc|*.raw)
+            continue ;;
+    esac
+    git show ":$raw" > "$TMPD/blob" 2>/dev/null || continue
+    total=$(wc -c < "$TMPD/blob")
+    stripped=$(tr -d '\0' < "$TMPD/blob" | wc -c)
+    if [ "$total" -ne "$stripped" ]; then
+        bad_nul="${bad_nul}${raw}
+"
+    fi
+done < "$TMPD/paths"
+
+if [ -n "$bad_nul" ]; then
+    echo "pre-commit: refusing to commit binary/UTF-16 text file(s):" >&2
+    printf '%s' "$bad_nul" >&2
+    echo "The secret scan reads UTF-8 and cannot see inside these.  Convert to" >&2
+    echo "UTF-8, or add the extension to the binary allowlist if it is really" >&2
+    echo "an asset." >&2
+    exit 1
+fi
+
+# ---------------------------------------------------------------------------
+# 3. Locate gitleaks.
 # ---------------------------------------------------------------------------
 GITLEAKS_BIN="${ZERO_GITLEAKS:-}"
 if [ -z "$GITLEAKS_BIN" ]; then
@@ -104,8 +156,32 @@ if [ "$major" -lt 8 ] || { [ "$major" -eq 8 ] && [ "$minor" -lt 19 ]; }; then
     exit 1
 fi
 
+# A version string is not proof the binary scans: ZERO_GITLEAKS could point at
+# a stub that prints a version and exits 0.  Require it to actually flag a
+# planted fake credential before trusting it with the real commit.
+#
+# The probe is assembled from fragments so this file does not itself contain a
+# PEM header (which gitleaks would flag when the hook is committed).
+mkdir -p "$TMPD/probe"
+{
+    printf '%s%s\n' '-----BEGIN' ' RSA PRIVATE KEY-----'
+    printf 'MIIEowIBAAKCAQEAwJ8f0k3nQ2mZx7Vb1yT4pR9sL6cD5eF8gH2jK3mN4oP5qR6sT7uV8\n'
+    printf '%s%s\n' '-----END' ' RSA PRIVATE KEY-----'
+} > "$TMPD/probe/leak.txt"
+if "$GITLEAKS_BIN" dir "$TMPD/probe" --no-banner --redact \
+        --report-format json --report-path "$TMPD/probe.json" >/dev/null 2>&1; then
+    echo "pre-commit: gitleaks did not detect a planted fake credential —" >&2
+    echo "the binary is not scanning (failing closed)." >&2
+    exit 1
+fi
+if ! grep -q '"RuleID"' "$TMPD/probe.json" 2>/dev/null; then
+    echo "pre-commit: gitleaks exited non-zero but reported no finding —" >&2
+    echo "a crash or a missing rule set, not a working scan (failing closed)." >&2
+    exit 1
+fi
+
 # ---------------------------------------------------------------------------
-# 3. Scan the staged diff.  --redact keeps the secret value out of the
+# 4. Scan the staged diff.  --redact keeps the secret value out of the
 # terminal/CI log; the rule, file and line are still reported.
 # ---------------------------------------------------------------------------
 if ! "$GITLEAKS_BIN" git --pre-commit --staged --redact --verbose --no-banner "$ROOT"; then

@@ -11,10 +11,12 @@ description = "Documentation placeholders that are not credentials"
 regexes = [
   '''dummy-local-noauth''',
   '''api_key\s*=\s*"(?:test|changeme|example|your-key-here)"''',
+  # AWS's own published example key, used as the pre-commit probe and in docs.
+  # It is a fixed, public string, not a credential.
+  '''AKIAIOSFODNN7EXAMPLE''',
 ]
 
-# The hook scripts contain the credential filename patterns they match on.
-paths = [
-  '''\.githooks/pre-commit''',
-  '''tools/install-hooks\.sh''',
-]
+# No path allowlist.  Allowlisting whole files (.githooks/pre-commit,
+# tools/install-hooks.sh) meant a real key pasted into either of them was
+# skipped — exactly where a future secret would land.  The only strings those
+# files contain that look like secrets are the documented placeholders above.

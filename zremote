@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zremote — drive the Cardputer Zero's zeroagent app from the Pi.
+"""zremote — drive the Cardputer Zero's zeroagent app from another machine.
 
 Everything happens over SSH to the Zero; nothing needs installing there beyond
 the app itself. Subcommands:
@@ -10,19 +10,26 @@ the app itself. Subcommands:
   text "..."          append literal text to the prompt
   key KEY_ENTER       send a named key (KEY_ENTER, KEY_BACKSPACE, KEY_UP, ...)
   submit              send the current prompt
-  answer allow_once   answer a pending permission prompt
+  answer once         answer a pending approval/clarify (once|session|always|
+                      deny, or free text for a clarify question)
   scroll -1           scroll the transcript (negative = down)
+  thought 0           hide/show the reasoning blocks
   say "prompt"        text + submit in one step
   wait SECS           sleep, useful between say and cap
   shell CMD           run a raw command on the Zero (escape hatch)
 
 The app's control socket is /tmp/zeroagent.sock, 0600, one JSON object per
-line. PID tracking uses a pidfile so `stop` never has to pattern-match a
-process name (which over `ssh bash -c` matches the shell itself).
+line.  The payload goes over **stdin**, never argv: `ps` on either host would
+otherwise show prompt text, and a prompt can contain a token.
+
+PID tracking uses a pidfile, and `stop` verifies the PID's command line before
+killing it — a stale pidfile after PID reuse must not kill an unrelated
+process.
 """
 import argparse
-import base64
+import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -44,32 +51,45 @@ SSH_OPTS = ["-i", KEY, "-o", "ConnectTimeout=8", "-o", "BatchMode=yes",
 NOISE = ("Please note that SSH may not work", "See http://rptl.io/newuser",
          "There was an error running option")
 
+NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+
+# Reads the JSON line from stdin so the payload never lands in argv.
+CTL_REMOTE = (
+    "import socket,sys\n"
+    "s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)\n"
+    "s.connect(%r)\n"
+    "s.sendall(sys.stdin.buffer.read())\n"
+    "s.close()\n" % SOCK
+)
+
 
 def clean(text):
     return "\n".join(l for l in text.splitlines()
                      if not any(n in l for n in NOISE)).strip()
 
 
-def ssh(cmd, timeout=60):
+def ssh(cmd, timeout=60, stdin_data=None):
     p = subprocess.run(["ssh"] + SSH_OPTS + ["pondycrane@" + HOST, cmd],
-                       capture_output=True, text=True, timeout=timeout)
+                       input=stdin_data, capture_output=True, text=True,
+                       timeout=timeout)
     return p.returncode, clean(p.stdout + p.stderr)
 
 
 def ctl(payload, timeout=30):
-    """Send one JSON line to the app's control socket, over SSH.
+    """Send one JSON line to the app's control socket, over SSH, on stdin.
 
-    Base64 keeps arbitrary prompts safe through two layers of shell quoting
-    (local argv -> ssh -> remote `bash -c` -> python -c).  Naive quoting broke
-    on the first apostrophe and on every embedded double quote.
+    Base64 kept quoting safe but left the payload visible in `ps`; stdin keeps
+    it out of argv on both hosts and survives arbitrary quoting.
     """
-    b64 = base64.b64encode(payload.encode()).decode()
-    cmd = ("python3 -c \"import socket,base64;"
-           "s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);"
-           "s.connect('%s');"
-           "s.sendall(base64.b64decode('%s')+chr(10).encode());"
-           "s.close()\"" % (SOCK, b64))
-    return ssh(cmd, timeout=timeout)
+    line = payload if payload.endswith("\n") else payload + "\n"
+    rc, out = ssh("python3 -c %s" % shlex_quote(CTL_REMOTE), timeout=timeout,
+                  stdin_data=line)
+    return rc, out
+
+
+def shlex_quote(s):
+    import shlex
+    return shlex.quote(s)
 
 
 def cmd_status(args):
@@ -78,6 +98,7 @@ def cmd_status(args):
                   "awk '$2==\"python3\" && $3==\"%s\" {print \"RUNNING pid=\"$1}'; "
                   "ls -l %s 2>/dev/null" % (PIDFILE, APP, SOCK))
     print(out or "(no output)")
+    return rc
 
 
 def cmd_start(args):
@@ -97,13 +118,16 @@ def cmd_start(args):
 
 
 def cmd_stop(args):
-    rc, out = ssh(
+    # Kill only a PID whose command line is still our app.
+    script = (
         "pid=$(cat %s 2>/dev/null); "
-        "[ -n \"$pid\" ] && kill $pid 2>/dev/null; "
+        "if [ -n \"$pid\" ] && tr '\\0' ' ' < /proc/$pid/cmdline 2>/dev/null "
+        "| grep -q '%s'; then kill $pid 2>/dev/null; fi; "
         "pids=$(ps -eo pid,args --no-headers | "
         "awk '$2==\"python3\" && $3==\"%s\" {print $1}'); "
         "[ -n \"$pids\" ] && kill $pids 2>/dev/null; "
-        "rm -f %s; echo stopped" % (PIDFILE, APP, PIDFILE))
+        "rm -f %s; echo stopped" % (PIDFILE, APP, APP, PIDFILE))
+    rc, out = ssh(script)
     print(out)
     return rc
 
@@ -116,79 +140,104 @@ def cmd_restart(args):
 
 def cmd_cap(args):
     name = args.name
+    if not NAME_RE.match(name):
+        print("invalid name %r: use [A-Za-z0-9_-]{1,32}" % name)
+        return 2
     remote = "/tmp/cap-%s.raw" % name
     local = os.path.join(OUT, "%s.raw" % name)
-    rc, out = ssh("dd if=/dev/fb0 of=%s bs=108800 count=1 2>/dev/null; "
-                  "sync; echo ok" % remote)
-    if rc != 0:
-        print("capture failed:", out)
-        return rc
-    subprocess.run(["scp", "-q", "-i", KEY,
-                    "pondycrane@%s:%s" % (HOST, remote), local],
-                   capture_output=True, timeout=60)
-    data = open(local, "rb").read()
-    if len(data) < 108800:
-        print("short read: %d bytes" % len(data))
-        return 1
-    W, Hh, STRIDE = 320, 170, 640
-    rows = []
-    for y in range(Hh):
-        off = y * STRIDE
-        row = b""
-        for x in range(W):
-            px = struct.unpack_from("<H", data, off + x * 2)[0]
-            row += bytes((((px >> 11) & 0x1F) * 255 // 31,
-                          ((px >> 5) & 0x3F) * 255 // 63,
-                          (px & 0x1F) * 255 // 31))
-        rows.append(row)
-    raw = b"".join(b"\x00" + r for r in rows)
+    os.makedirs(OUT, mode=0o700, exist_ok=True)
+    try:
+        rc, out = ssh("dd if=/dev/fb0 of=%s bs=108800 count=1 2>/dev/null; "
+                      "sync; echo ok" % remote)
+        if rc != 0:
+            print("capture failed:", out)
+            return rc
+        p = subprocess.run(["scp", "-q", "-i", KEY,
+                            "pondycrane@%s:%s" % (HOST, remote), local],
+                           capture_output=True, timeout=60)
+        if p.returncode != 0:
+            print("scp failed:", clean(p.stderr.decode("utf-8", "replace")))
+            return p.returncode
+        with open(local, "rb") as f:
+            data = f.read()
+        if len(data) < 108800:
+            print("short read: %d bytes" % len(data))
+            return 1
+        W, Hh, STRIDE = 320, 170, 640
+        rows = []
+        for y in range(Hh):
+            off = y * STRIDE
+            row = bytearray()
+            for x in range(W):
+                px = struct.unpack_from("<H", data, off + x * 2)[0]
+                row += bytes((((px >> 11) & 0x1F) * 255 // 31,
+                              ((px >> 5) & 0x3F) * 255 // 63,
+                              (px & 0x1F) * 255 // 31))
+            rows.append(bytes(row))
+        raw = b"".join(b"\x00" + r for r in rows)
 
-    def chunk(t, d):
-        c = t + d
-        return (struct.pack(">I", len(d)) + c
-                + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF))
+        def chunk(t, d):
+            c = t + d
+            return (struct.pack(">I", len(d)) + c
+                    + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF))
 
-    png = (b"\x89PNG\r\n\x1a\n"
-           + chunk(b"IHDR", struct.pack(">IIBBBBB", W, Hh, 8, 2, 0, 0, 0))
-           + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
-    out1 = os.path.join(OUT, "%s.png" % name)
-    open(out1, "wb").write(png)
+        png = (b"\x89PNG\r\n\x1a\n"
+               + chunk(b"IHDR", struct.pack(">IIBBBBB", W, Hh, 8, 2, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+        out1 = os.path.join(OUT, "%s.png" % name)
+        fd = os.open(out1, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(png)
 
-    from PIL import Image
-    im = Image.open(out1)
-    big = os.path.join(OUT, "%s-3x.png" % name)
-    im.resize((im.width * 3, im.height * 3), Image.NEAREST).save(big)
-    os.unlink(local)
-    print(big)
-    return 0
+        from PIL import Image
+        im = Image.open(out1)
+        big = os.path.join(OUT, "%s-3x.png" % name)
+        fd = os.open(big, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            im.resize((im.width * 3, im.height * 3), Image.NEAREST).save(f, format="PNG")
+        print(big)
+        return 0
+    finally:
+        # the remote raw lives in tmpfs; leaving it behind fills /tmp
+        ssh("rm -f %s" % remote, timeout=30)
+        try:
+            os.unlink(local)
+        except OSError:
+            pass
 
 
 def cmd_text(args):
-    rc, out = ctl('{"cmd":"text","value":%s}' % json_quote(args.value))
+    rc, out = ctl(json.dumps({"cmd": "text", "value": args.value}))
     print(out or "ok")
     return rc
 
 
 def cmd_key(args):
-    rc, out = ctl('{"cmd":"key","value":"%s"}' % args.value)
+    rc, out = ctl(json.dumps({"cmd": "key", "value": args.value}))
     print(out or "ok")
     return rc
 
 
 def cmd_submit(args):
-    rc, out = ctl('{"cmd":"submit"}')
+    rc, out = ctl(json.dumps({"cmd": "submit"}))
     print(out or "ok")
     return rc
 
 
 def cmd_answer(args):
-    rc, out = ctl('{"cmd":"answer","value":"%s"}' % args.value)
+    rc, out = ctl(json.dumps({"cmd": "answer", "value": args.value}))
     print(out or "ok")
     return rc
 
 
 def cmd_scroll(args):
-    rc, out = ctl('{"cmd":"scroll","value":%d}' % args.value)
+    rc, out = ctl(json.dumps({"cmd": "scroll", "value": args.value}))
+    print(out or "ok")
+    return rc
+
+
+def cmd_thought(args):
+    rc, out = ctl(json.dumps({"cmd": "thought", "value": args.value}))
     print(out or "ok")
     return rc
 
@@ -211,11 +260,6 @@ def cmd_shell(args):
     rc, out = ssh(args.command)
     print(out)
     return rc
-
-
-def json_quote(s):
-    import json
-    return json.dumps(s)
 
 
 def main():
@@ -248,6 +292,10 @@ def main():
     p = sub.add_parser("scroll")
     p.add_argument("value", type=int)
     p.set_defaults(fn=cmd_scroll)
+
+    p = sub.add_parser("thought")
+    p.add_argument("value", type=int)
+    p.set_defaults(fn=cmd_thought)
 
     p = sub.add_parser("say")
     p.add_argument("value")

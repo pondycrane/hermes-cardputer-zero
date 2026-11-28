@@ -54,7 +54,13 @@ A `ControlMaster` connection carries both the tunnel and every ticket mint.
 Tickets come from `hermes gateway attach`, which returns
 `{url, ticket, protocols}` where the ticket is passed as a **WebSocket
 subprotocol**. A ticket is a single-use credential — it is held in memory and
-never written to disk.
+never written to disk, and it is scrubbed from any error text that reaches the
+screen or the log.
+
+A dropped WebSocket does not end the session: the app re-establishes the
+tunnel, mints a fresh ticket (single-use means the old one is spent), and
+reconnects with exponential backoff. The status bar goes `starting` while it
+retries and back to `ready` when the turn can be sent again.
 
 ## Install
 
@@ -88,12 +94,16 @@ systemctl --user stop APPLaunch.service   # frees /dev/fb0
 | Key | Action |
 |---|---|
 | printable | edit the prompt |
+| Shift | uppercase and the shifted symbol layer (`!@#$%^&*()_+{}|:"<>?~`) |
 | Enter | send |
-| Backspace | delete |
+| Backspace / Delete | delete |
 | Up / Down | scroll the transcript |
 | Tab | show/hide reasoning |
 | Esc | clear the input |
 | Ctrl+C | quit |
+
+While an approval or clarify request is pending, digits pick a choice and Enter
+confirms.
 
 ## Remote driving
 
@@ -107,15 +117,16 @@ zremote say "prompt"    # type + submit
 zremote text "..."      # type only
 zremote key KEY_UP
 zremote submit
+zremote answer once     # answer a pending approval/clarify (or free text)
 zremote scroll -1
 zremote thought 0       # hide reasoning
 zremote wait 5
 zremote shell "cmd"     # run a shell command on the device
 ```
 
-It talks to `/tmp/zeroagent.sock` (0600, one JSON object per line) through a
-`base64`-encoded payload, because quoting JSON through `ssh → bash → python`
-mangles apostrophes. Process identity is tracked by pidfile rather than
+It talks to `/tmp/zeroagent.sock` (0600, one JSON object per line). Prompts are
+sent as JSON on **stdin**, never on the command line, so they do not appear in
+`ps` on either host. Process identity is tracked by pidfile rather than
 `pkill -f`, which would match its own SSH shell.
 
 ## Notes on the display
@@ -133,8 +144,24 @@ lines for the same reason — it is context, not content.
 
 ## Credentials
 
-This repo is gated. `.githooks/pre-commit` runs `gitleaks --staged` plus a
-filename gate and **fails closed** if gitleaks is missing or too old. Install
-the hook with `tools/install-hooks.sh`. Device passwords, build tokens and SSH
-keys are expected in `~/.hermes/cache/scratch/` (0600) or an SSH agent, never
-here.
+This repo is gated. `.githooks/pre-commit` refuses a commit in three layers,
+because each one alone has a hole:
+
+1. **Filename gate** — `*.pem`, `*.key`, `secrets/`, `id_rsa`, `.env*`, `.cp-pass`,
+   build tokens and Google credential JSON are refused by name, since an opaque
+   or encrypted key is invisible to content scanning. Paths are read NUL-separated
+   (`git diff -z`), so a quoted or newline-bearing filename cannot slip through.
+2. **NUL-byte gate** — a UTF-16 file interleaves NUL bytes and gitleaks' UTF-8
+   regexes read nothing from it; those files are refused unless the extension is
+   an allowlisted asset type.
+3. **gitleaks** — `gitleaks git --pre-commit --staged`, scanning the index rather
+   than the working tree, with the secret value redacted in the report.
+
+It **fails closed**: a missing gitleaks, a version older than 8.19, or a binary
+that prints a version without actually flagging a planted fake key all refuse the
+commit. `tools/install-hooks.sh` installs the hook (`core.hooksPath=.githooks`),
+verifies a downloaded gitleaks against the published SHA-256, and runs the same
+liveness probe before trusting it.
+
+Device passwords, build tokens and SSH keys belong in
+`~/.hermes/cache/scratch/` (0600) or an SSH agent — never here.
