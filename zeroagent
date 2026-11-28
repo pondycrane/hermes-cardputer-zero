@@ -741,7 +741,13 @@ class App:
         elif kind == "reasoning.available":
             t = pl.get("text")
             if t and self.show_thought:
-                self.push(new_block("thought", chunks=[as_text(t)], _text=as_text(t)))
+                txt = as_text(t)
+                # Same content as the reasoning.delta stream we already
+                # rendered; update it in place instead of stacking a copy.
+                if self.cur_thought is not None:
+                    set_text(self.cur_thought, txt)
+                else:
+                    self.push(new_block("thought", chunks=[txt], _text=txt))
                 self.dirty = True
 
         elif kind == "message.interim":

@@ -41,7 +41,15 @@ KEY = os.path.expanduser("~/.ssh/pi_cluster_key")
 OUT = os.path.expanduser("~/.hermes/cache/scratch")
 PIDFILE = "/tmp/zeroagent.pid"
 SOCK = "/tmp/zeroagent.sock"
+LOG = "/tmp/zeroagent.log"
 APP = "/home/pondycrane/bin/zeroagent"
+
+# Match our app by full path, but only where the *interpreter* (field 2 of
+# `ps -eo pid=,args=`) is python.  Matching any occurrence would also match the
+# `bash -c '<script>'` that runs this text — it contains both the app path and
+# the word python — and the script would kill its own shell.
+PS_APP = ("ps -eo pid=,args= | awk -v a='%s' "
+          "'$2 ~ /python/ && index($0,a) {print $1}'") % APP
 
 SSH_OPTS = ["-i", KEY, "-o", "ConnectTimeout=8", "-o", "BatchMode=yes",
             "-o", "LogLevel=ERROR"]
@@ -103,15 +111,16 @@ def cmd_status(args):
 
 def cmd_start(args):
     script = (
-        "pids=$(ps -eo pid,args --no-headers | "
-        "awk '$2==\"python3\" && $3==\"%s\" {print $1}'); "
-        "[ -n \"$pids\" ] && kill $pids 2>/dev/null; sleep 1; "
-        "setsid %s > /tmp/zeroagent.log 2>&1 < /dev/null & "
+        "for p in $(%s); do kill $p 2>/dev/null; done; sleep 1; "
+        "( umask 077; : > %s; chmod 600 %s ); "
+        "setsid %s >> %s 2>&1 < /dev/null & "
         "sleep 3; "
-        "pid=$(ps -eo pid,args --no-headers | "
-        "awk '$2==\"python3\" && $3==\"%s\" {print $1}' | head -1); "
-        "echo $pid > %s; echo \"started pid=$pid\""
-    ) % (APP, APP, APP, PIDFILE)
+        "pid=$(%s | head -1); "
+        "if [ -n \"$pid\" ] && kill -0 $pid 2>/dev/null; then "
+        "echo $pid > %s; echo \"started pid=$pid\"; "
+        "else echo 'FAILED: app exited at startup; last log lines:'; "
+        "tail -n 5 %s; exit 1; fi"
+    ) % (PS_APP, LOG, LOG, APP, LOG, PS_APP, PIDFILE, LOG)
     rc, out = ssh(script)
     print(out)
     return rc
@@ -123,10 +132,8 @@ def cmd_stop(args):
         "pid=$(cat %s 2>/dev/null); "
         "if [ -n \"$pid\" ] && tr '\\0' ' ' < /proc/$pid/cmdline 2>/dev/null "
         "| grep -q '%s'; then kill $pid 2>/dev/null; fi; "
-        "pids=$(ps -eo pid,args --no-headers | "
-        "awk '$2==\"python3\" && $3==\"%s\" {print $1}'); "
-        "[ -n \"$pids\" ] && kill $pids 2>/dev/null; "
-        "rm -f %s; echo stopped" % (PIDFILE, APP, APP, PIDFILE))
+        "for p in $(%s); do kill $p 2>/dev/null; done; "
+        "rm -f %s; echo stopped" % (PIDFILE, APP, PS_APP, PIDFILE))
     rc, out = ssh(script)
     print(out)
     return rc
