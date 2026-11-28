@@ -220,6 +220,13 @@ Inside `pre-commit`, three sub-layers cover what content scanning misses:
 - **gitleaks** — `gitleaks git --pre-commit --staged`, scanning the index rather
   than the working tree, with the secret value redacted in the report.
 
+`.gitleaks.toml` also defines two rules the default set does not actually fire:
+`aws-access-key-id` and `aws-secret-access-key`. gitleaks 8.30.1 ships an
+`aws-access-token` rule, but a high-entropy `AKIA…` key and a matching secret
+scan clean — confirmed on GitHub too, where CI caught a fake GitHub PAT
+(`github-pat`) and passed a fake AWS key. Provider coverage is not uniform, so
+check that a rule fires before trusting it with a provider you care about.
+
 Both hooks **fail closed**: a missing gitleaks, a version older than 8.19, or a
 binary that prints a version without actually flagging a planted fake key all
 refuse the operation. `tools/install-hooks.sh` installs them

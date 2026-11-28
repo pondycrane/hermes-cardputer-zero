@@ -3,6 +3,25 @@ title = "hermes-cardputer-zero"
 [extend]
 useDefault = true
 
+# ── rules the default set does not actually fire ──────────────────────────
+# gitleaks 8.30.1 ships an aws-access-token rule, but it does not report a
+# plain access key ID — verified: a high-entropy `AKIA...` and a matching
+# secret key scanned as "no leaks found".  A CI run proved the same on GitHub:
+# a fake GitHub PAT was caught (`github-pat`) while a fake AWS key passed.
+# These two rules close that hole explicitly.
+
+[[rules]]
+id = "aws-access-key-id"
+description = "AWS access key ID"
+regex = '''\b(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASCA)[0-9A-Z]{16}\b'''
+keywords = ["akia", "asia", "agpa", "aida", "aroa", "aipa", "anpa", "anva", "asca"]
+
+[[rules]]
+id = "aws-secret-access-key"
+description = "AWS secret access key assignment"
+regex = '''(?i)aws[_\- ]{0,3}(?:secret[_\- ]{0,3})?access[_\- ]{0,3}key\s*[:=]\s*['"]?[0-9A-Za-z/+]{40}['"]?'''
+keywords = ["aws"]
+
 # ── allowlists (gitleaks 8.30 deprecates [allowlist] for [[allowlists]]) ──
 
 # Documentation placeholders that are not credentials.
