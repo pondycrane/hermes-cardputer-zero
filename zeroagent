@@ -50,6 +50,7 @@ object per line — {"cmd":"text","value":...}, {"cmd":"submit"},
 import asyncio
 import json
 import os
+import re
 import select
 import signal
 import socket
@@ -497,6 +498,17 @@ class Tunnel:
 
 
 # ── gateway client ──────────────────────────────────────────────────────────
+def scrub(s, secret=None):
+    """Remove a ticket (or anything ticket-shaped) from text that may reach
+    the panel or the log.  An exception's str() can carry a full URI."""
+    s = str(s)
+    if secret:
+        s = s.replace(secret, "[ticket]")
+    s = re.sub(r"(ticket[=:]\s*)[A-Za-z0-9_\-\.]{8,}", r"\1[redacted]", s)
+    s = re.sub(r"\?[^\s'\"]{8,}", "?[redacted]", s)
+    return s
+
+
 class Gateway:
     def __init__(self, tunnel, events):
         self.tunnel = tunnel
@@ -505,6 +517,7 @@ class Gateway:
         self.sid = None
         self.next_id = 10
         self.ready = False
+        self.tkt = None
 
     async def connect(self):
         """Mint a ticket, dial, create a session.  Returns (ok, error)."""
@@ -512,12 +525,20 @@ class Gateway:
         info, err = await asyncio.to_thread(self.tunnel.ticket)
         if not info:
             return False, err
+        # The gateway returns {url, ticket, protocols} and carries the ticket
+        # *inside* the protocols list (one is hermes-gateway-v1, the other
+        # embeds the ticket).  Sending it as a subprotocol is the only auth
+        # channel; assert that rather than silently connecting unauthenticated.
+        tkt = info.get("ticket")
+        self.tkt = tkt
+        if tkt and not any(tkt in p for p in info["protocols"]):
+            return False, "gateway ticket is not carried in the subprotocols"
         try:
             self.ws = await websockets.connect(
                 info["url"], subprotocols=info["protocols"],
                 max_size=MAX_FRAME, ping_interval=20, open_timeout=15)
         except Exception as e:
-            return False, "websocket: %s" % e
+            return False, scrub("websocket: %s" % e, tkt)
         chosen = getattr(self.ws, "subprotocol", None)
         if info["protocols"] and chosen not in info["protocols"]:
             await self.ws.close()
@@ -558,7 +579,7 @@ class Gateway:
                     continue
                 await self.q.put(("rpc", m))
         except Exception as e:
-            await self.q.put(("err", "socket closed: %s" % e))
+            await self.q.put(("err", scrub("socket closed: %s" % e, self.tkt)))
         await self.q.put(("closed", None))
 
     async def submit(self, text):
@@ -1242,11 +1263,11 @@ class App:
         if kind == "rpc":
             self.on_rpc(payload)
         elif kind == "err":
-            self.note(str(payload)[:200], "err")
+            self.note(scrub(payload, self.gw.tkt)[:200], "err")
             self.state = "dead"
             self.dirty = True
         elif kind == "sendfail":
-            self.note(str(payload)[:200], "err")
+            self.note(scrub(payload, self.gw.tkt)[:200], "err")
             self.gw.forget()
             self.state = "dead"
             self.dirty = True
