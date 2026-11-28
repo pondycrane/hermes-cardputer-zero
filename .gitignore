@@ -9,6 +9,10 @@ secrets/
 .env.*
 !.env.example
 !.env.sample
+
+# Live config is per-machine and may hold a token — only the example is tracked.
+config.toml
+zeroagent.toml
 *.pem
 *.key
 *.p12

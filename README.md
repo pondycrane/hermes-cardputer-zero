@@ -74,13 +74,15 @@ On the Zero (needs `python3`, `python3-pil`, `python3-evdev`, `python3-numpy`,
 `python3-websockets`, and DejaVu fonts):
 
 ```sh
-install -m 755 zeroagent ~/bin/zeroagent
-install -m 755 zremote   ~/bin/zremote
+install -m 755 zeroagent  ~/bin/zeroagent
+install -m 755 zremote    ~/bin/zremote
+install -m 644 zeroconf.py ~/bin/zeroconf.py   # both scripts import it
 ```
 
-Adjust `PI_HOSTS`, `PI_USER` and `HERMES` at the top of `zeroagent` for your
-own layout. The gateway's port is `REMOTE_PORT`; if `hermes gateway attach`
-reports a different one, change it there and the `-L` forward.
+Nothing is edited in the source to deploy: hosts, ports, paths and the SSH key
+come from configuration (see **Configuration** below). The defaults in
+`zeroconf.py` already match the usual LAN layout, so a fresh device runs with
+no config file at all.
 
 Launch it from a shell on the device:
 
@@ -88,6 +90,47 @@ Launch it from a shell on the device:
 systemctl --user stop APPLaunch.service   # frees /dev/fb0
 ~/bin/zeroagent
 ```
+
+## Configuration
+
+Deployment values live outside the repo. Precedence is environment > config
+file > defaults:
+
+| where | |
+|---|---|
+| `$ZERO_CONFIG` | explicit path, if set |
+| `~/bin/zeroagent.toml` | next to the script |
+| `~/.config/zeroagent/config.toml` | per-user, the usual choice |
+| `/etc/zeroagent/config.toml` | system-wide |
+
+`config.example.toml` documents every key; copy it and edit. Environment
+overrides exist for one-off runs: `ZERO_HOST`, `ZERO_USER`, `ZERO_KEY`,
+`ZERO_FB`, `ZERO_KEYPAD`, `ZERO_CTL_SOCK`, `ZERO_GATEWAY_HOSTS` (comma
+separated), `ZERO_GATEWAY_USER`, `ZERO_GATEWAY_KEY`, `ZERO_HERMES`,
+`ZERO_LOCAL_PORT`, `ZERO_REMOTE_PORT`.
+
+```sh
+python3 zeroconf.py     # print the effective configuration
+```
+
+The app shows `config: <path>` (or `config: defaults`) as its first line, so
+which file is in force is visible on the device itself.
+
+**Secrets are never source values.** A config that holds one (any key ending in
+`token`, `password` or `secret`) must be mode 0600 and owned by the running
+user, or loading refuses to start — the same rule the commit hook enforces from
+the other side. Prefer indirection so the secret is not in the config text at
+all:
+
+```toml
+[gateway]
+token_file = "~/.config/zeroagent/gateway.token"   # must be 0600
+# or
+token_env  = "ZERO_GATEWAY_TOKEN"
+```
+
+The gateway ticket is not configuration: it is minted per connection by
+`hermes gateway attach`, single-use, and held in memory only.
 
 ## Keys
 

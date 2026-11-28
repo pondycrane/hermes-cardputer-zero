@@ -63,6 +63,10 @@ import evdev
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+# Config lives outside the repo (0600); this module only holds defaults.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from zeroconf import CFG
+
 # ── geometry ────────────────────────────────────────────────────────────────
 W, H = 320, 170
 STRIDE = W * 2                          # RGB565, 2 bytes per pixel
@@ -108,16 +112,16 @@ F_BOLD  = _font("DejaVuSans-Bold.ttf", 12)
 F_SMALL = _font("DejaVuSans.ttf", 10)
 F_TINY  = _font("DejaVuSans.ttf", 9)
 
-FB         = "/dev/fb0"
-KEYPAD     = "/dev/input/by-path/platform-3f804000.i2c-event"
-CTL_SOCK   = "/tmp/zeroagent.sock"
-SSH_SOCK   = "/tmp/zeroagent-ssh.sock"
-LOCAL_PORT = 48630
-REMOTE_PORT = 48629
-PI_HOSTS   = ["selfhost.tailab9655.ts.net", "192.168.50.153"]
-PI_USER    = "pondycrane"
-PI_KEY     = os.path.expanduser("~/.ssh/id_ed25519")
-HERMES     = "/home/pondycrane/.local/bin/hermes"
+FB         = CFG["device"]["fb"]
+KEYPAD     = CFG["device"]["keypad"]
+CTL_SOCK   = CFG["device"]["ctl_sock"]
+SSH_SOCK   = CFG["gateway"]["ssh_ctl"]
+LOCAL_PORT = CFG["gateway"]["local_port"]
+REMOTE_PORT = CFG["gateway"]["remote_port"]
+PI_HOSTS   = CFG["gateway"]["hosts"]
+PI_USER    = CFG["gateway"]["user"]
+PI_KEY     = CFG["gateway"]["ssh_key"]
+HERMES     = CFG["gateway"]["hermes"]
 BACKEND    = "hermes"
 MAX_FRAME  = 4 * 1024 * 1024            # cap a single gateway frame
 
@@ -1456,6 +1460,12 @@ def char_for(name, shift=False):
 
 def main():
     app = App()
+    # Say where configuration came from, but only when it is not the built-in
+    # defaults — a silent start on a fresh device is the normal case.
+    if CFG.get("_loaded_from"):
+        app.note("config: %s" % CFG["_loaded_from"], "sys")
+    else:
+        app.note("config: defaults (no file)", "sys")
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     # SIGTERM sets the same flag Ctrl+C does, so the loop unwinds normally and

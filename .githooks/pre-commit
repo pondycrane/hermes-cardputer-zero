@@ -68,7 +68,8 @@ while IFS= read -r raw; do
         id_rsa|*/id_rsa|id_dsa|*/id_dsa|id_ecdsa|*/id_ecdsa|id_ed25519|*/id_ed25519|\
         identity|*/identity|\
         credentials.json|*/credentials.json|google_token.json|*/google_token.json|\
-        .cp-pass|*/.cp-pass|*.cp-pass|.lmao-build-token|*/.lmao-build-token)
+        .cp-pass|*/.cp-pass|*.cp-pass|.lmao-build-token|*/.lmao-build-token|\
+        config.toml|*/config.toml|zeroagent.toml|*/zeroagent.toml)
             bad_paths="${bad_paths}${raw}
 " ;;
     esac

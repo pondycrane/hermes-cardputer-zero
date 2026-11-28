@@ -36,13 +36,18 @@ import sys
 import time
 import zlib
 
-HOST = os.environ.get("ZERO_HOST", "192.168.50.132")
-KEY = os.path.expanduser("~/.ssh/pi_cluster_key")
-OUT = os.path.expanduser("~/.hermes/cache/scratch")
-PIDFILE = "/tmp/zeroagent.pid"
-SOCK = "/tmp/zeroagent.sock"
-LOG = "/tmp/zeroagent.log"
-APP = "/home/pondycrane/bin/zeroagent"
+# Config lives outside the repo (0600); this module only holds defaults.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from zeroconf import CFG
+
+HOST = CFG["remote"]["host"]
+USER = CFG["remote"]["user"]
+KEY = CFG["remote"]["ssh_key"]
+OUT = os.path.expanduser(os.environ.get("ZERO_OUT", "~/.hermes/cache/scratch"))
+PIDFILE = CFG["remote"]["pidfile"]
+SOCK = CFG["device"]["ctl_sock"]
+LOG = CFG["remote"]["log"]
+APP = os.path.expanduser(os.environ.get("ZERO_APP", "~/bin/zeroagent"))
 
 # Match our app by full path, but only where the *interpreter* (field 2 of
 # `ps -eo pid=,args=`) is python.  Matching any occurrence would also match the
@@ -77,7 +82,7 @@ def clean(text):
 
 
 def ssh(cmd, timeout=60, stdin_data=None):
-    p = subprocess.run(["ssh"] + SSH_OPTS + ["pondycrane@" + HOST, cmd],
+    p = subprocess.run(["ssh"] + SSH_OPTS + [USER + "@" + HOST, cmd],
                        input=stdin_data, capture_output=True, text=True,
                        timeout=timeout)
     return p.returncode, clean(p.stdout + p.stderr)
@@ -160,7 +165,7 @@ def cmd_cap(args):
             print("capture failed:", out)
             return rc
         p = subprocess.run(["scp", "-q", "-i", KEY,
-                            "pondycrane@%s:%s" % (HOST, remote), local],
+                            "%s@%s:%s" % (USER, HOST, remote), local],
                            capture_output=True, timeout=60)
         if p.returncode != 0:
             print("scp failed:", clean(p.stderr.decode("utf-8", "replace")))

@@ -1,0 +1,47 @@
+# Example configuration for zeroagent / zremote.
+#
+# Copy to ~/.config/zeroagent/config.toml and edit.  This file is tracked and
+# therefore public: it must never hold a real credential.  The app works with
+# no config at all (the defaults in zeroconf.py match the usual LAN setup), so
+# this is only needed when the deployment differs.
+#
+# Precedence: environment > config file > built-in defaults.
+# A config that holds a secret (any key ending in token / password / secret,
+# or a *_file reference) must be mode 0600 and owned by the running user, or
+# loading refuses to start.
+
+[device]
+fb      = "/dev/fb0"
+keypad  = "/dev/input/by-path/platform-3f804000.i2c-event"
+ctl_sock = "/tmp/zeroagent.sock"
+
+[gateway]
+# The Pi's tailnet name first, LAN address as fallback.
+hosts       = ["selfhost.tailab9655.ts.net", "192.168.50.153"]
+user        = "pondycrane"
+ssh_key     = "~/.ssh/id_ed25519"
+hermes      = "/home/pondycrane/.local/bin/hermes"
+local_port  = 48630
+remote_port = 48629
+ssh_ctl     = "/tmp/zeroagent-ssh.sock"
+
+# The gateway ticket is NOT configured here.  It is minted at runtime by
+# `hermes gateway attach`, is single-use, and lives in memory only.
+
+[remote]
+# Used by zremote, which runs on the other machine.
+host    = "192.168.50.132"
+user    = "pondycrane"
+ssh_key = "~/.ssh/pi_cluster_key"
+pidfile = "/tmp/zeroagent.pid"
+log     = "/tmp/zeroagent.log"
+
+# ── if a deployment ever needs a token ────────────────────────────────────
+# Prefer indirection so the secret is not in this file at all:
+#
+#   [gateway]
+#   token_file = "~/.config/zeroagent/gateway.token"   # must be 0600
+#   # or:
+#   token_env  = "ZERO_GATEWAY_TOKEN"
+#
+# An inline `token = "..."` is allowed but then this file must be 0600.
