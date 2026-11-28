@@ -98,3 +98,6 @@ echo "self-test: gitleaks flagged a fake credential with a rule id — gate is l
 echo ""
 echo "Hooks installed.  Verify with:  tools/install-hooks.sh"
 echo "Scan full history:  gitleaks git --redact --no-banner ."
+echo ""
+echo "pre-commit gates the STAGED tree; pre-push gates the COMMITS A PUSH"
+echo "WILL SEND — the layer that keeps a secret off GitHub at all."

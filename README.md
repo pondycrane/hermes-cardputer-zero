@@ -149,24 +149,42 @@ lines for the same reason — it is context, not content.
 
 ## Credentials
 
-This repo is gated. `.githooks/pre-commit` refuses a commit in three layers,
-because each one alone has a hole:
+Three layers, because each one alone has a hole:
 
-1. **Filename gate** — `*.pem`, `*.key`, `secrets/`, `id_rsa`, `.env*`, `.cp-pass`,
-   build tokens and Google credential JSON are refused by name, since an opaque
-   or encrypted key is invisible to content scanning. Paths are read NUL-separated
-   (`git diff -z`), so a quoted or newline-bearing filename cannot slip through.
-2. **NUL-byte gate** — a UTF-16 file interleaves NUL bytes and gitleaks' UTF-8
-   regexes read nothing from it; those files are refused unless the extension is
-   an allowlisted asset type.
-3. **gitleaks** — `gitleaks git --pre-commit --staged`, scanning the index rather
-   than the working tree, with the secret value redacted in the report.
+1. **`.githooks/pre-commit`** — refuses a commit whose staged changes carry a
+   credential.
+2. **`.githooks/pre-push`** — pre-commit only sees the staged tree of the
+   commit being made; it cannot see history that already exists locally.
+   Once pushed, the object is on GitHub permanently — deleting or
+   force-pushing does not remove it, and anyone who cloned or forked keeps a
+   copy. So the push itself is gated: `pre-push` scans the commits a push
+   would actually transfer (`remote_sha..local_sha`), while they are still
+   only local, and refuses with the offending fingerprint.
+3. **`.github/workflows/secret-scan.yml`** — the server-side backstop for
+   `--no-verify`, an unset `core.hooksPath`, or a clone that never ran
+   `tools/install-hooks.sh`. Scans full history on every push and PR.
 
-It **fails closed**: a missing gitleaks, a version older than 8.19, or a binary
-that prints a version without actually flagging a planted fake key all refuse the
-commit. `tools/install-hooks.sh` installs the hook (`core.hooksPath=.githooks`),
-verifies a downloaded gitleaks against the published SHA-256, and runs the same
-liveness probe before trusting it.
+Inside `pre-commit`, three sub-layers cover what content scanning misses:
+
+- **Filename gate** — `*.pem`, `*.key`, `secrets/`, `id_rsa`, `.env*`,
+  `.cp-pass`, build tokens and Google credential JSON are refused by name,
+  since an opaque or encrypted key is invisible to content scanning. Paths are
+  read NUL-separated (`git diff -z`), so a quoted or newline-bearing filename
+  cannot slip through.
+- **NUL-byte gate** — a UTF-16 file interleaves NUL bytes and gitleaks' UTF-8
+  regexes read nothing from it; those files are refused unless the extension is
+  an allowlisted asset type.
+- **gitleaks** — `gitleaks git --pre-commit --staged`, scanning the index rather
+  than the working tree, with the secret value redacted in the report.
+
+Both hooks **fail closed**: a missing gitleaks, a version older than 8.19, or a
+binary that prints a version without actually flagging a planted fake key all
+refuse the operation. `tools/install-hooks.sh` installs them
+(`core.hooksPath=.githooks`), verifies a downloaded gitleaks against the
+published SHA-256, and runs a liveness probe before trusting it.
+
+Emergency bypass is `ZERO_SKIP_SECRET_SCAN=1` or `--no-verify` — this is a
+local gate, not a server-side guarantee; the workflow is what runs regardless.
 
 Device passwords, build tokens and SSH keys belong in
 `~/.hermes/cache/scratch/` (0600) or an SSH agent — never here.
