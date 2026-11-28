@@ -56,10 +56,19 @@ while read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
     [ "$LOCAL_SHA" = "0000000000000000000000000000000000000000" ] && continue
 
     if [ "$REMOTE_SHA" = "0000000000000000000000000000000000000000" ]; then
-        # New branch.  Prefer a range the remote genuinely lacks; if we cannot
-        # determine one, the whole history is the honest (if slower) choice.
+        # New branch: the remote has no copy, so the honest range is everything
+        # this branch adds on top of the default branch.  Try, in order:
+        # fork point (branch made off origin/HEAD), merge-base with the
+        # remote's default branch, then origin/main by name.  Scanning the
+        # whole history is only the last resort — with branch protection in
+        # place every push is a new branch, so this runs constantly.
         BASE=$(git merge-base --fork-point origin/HEAD "$LOCAL_SHA" 2>/dev/null || true)
-        [ -n "$BASE" ] || BASE=$(git rev-list --max-parents=0 "$LOCAL_SHA" | tail -n 1)
+        [ -n "$BASE" ] || BASE=$(git merge-base origin/HEAD "$LOCAL_SHA" 2>/dev/null || true)
+        [ -n "$BASE" ] || BASE=$(git merge-base origin/main "$LOCAL_SHA" 2>/dev/null || true)
+        if [ -z "$BASE" ]; then
+            BASE=$(git rev-list --max-parents=0 "$LOCAL_SHA" | tail -n 1)
+            echo "pre-push: no common ancestor with origin — scanning all history" >&2
+        fi
         RANGE="$BASE..$LOCAL_SHA"
     else
         RANGE="$REMOTE_SHA..$LOCAL_SHA"
