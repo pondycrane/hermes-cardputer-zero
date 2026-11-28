@@ -3,11 +3,13 @@ title = "hermes-cardputer-zero"
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Documentation placeholders that are not credentials"
+# ── allowlists (gitleaks 8.30 deprecates [allowlist] for [[allowlists]]) ──
 
+# Documentation placeholders that are not credentials.
 # The local model endpoints authenticate with this literal no-auth value;
 # it is not a secret and must appear in the docs and sample configs.
+[[allowlists]]
+description = "Documentation placeholders that are not credentials"
 regexes = [
   '''dummy-local-noauth''',
   '''api_key\s*=\s*"(?:test|changeme|example|your-key-here)"''',
@@ -15,6 +17,16 @@ regexes = [
   # It is a fixed, public string, not a credential.
   '''AKIAIOSFODNN7EXAMPLE''',
 ]
+
+# 08265a7 (the first commit) carried a fabricated self-test credential in
+# tools/install-hooks.sh: a literal fake key used to prove the gate fires.
+# It was never valid and is long dead; the current installer assembles its
+# probe from fragments so no literal secret exists in the tree.  Scoped by
+# commit AND path so a real key in that file — then or later — still fails.
+[[allowlists]]
+description = "Fabricated self-test credential in the first commit only"
+commits = ["08265a7cc08d1d51a37830948bab612703dd8199"]
+paths = ['''^tools/install-hooks\.sh$''']
 
 # No path allowlist.  Allowlisting whole files (.githooks/pre-commit,
 # tools/install-hooks.sh) meant a real key pasted into either of them was

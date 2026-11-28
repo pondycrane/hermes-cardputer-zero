@@ -1,0 +1,85 @@
+#!/bin/sh
+# hermes-cardputer-zero pre-push secret gate.
+#
+# pre-commit only sees the STAGED tree of the commit being made.  It cannot
+# see history that already exists locally — which is exactly what a push
+# sends to GitHub, where it is there permanently: deleting or force-pushing
+# does not remove the object, and anyone who cloned or forked keeps a copy.
+# This hook closes that hole by scanning the commits a push would actually
+# transfer, while they are still only local.
+#
+# Install:  tools/install-hooks.sh
+# Emergency bypass:  ZERO_SKIP_SECRET_SCAN=1 git push ...
+# (or `git push --no-verify`; both skip every pre-push hook).
+#
+# FAILS CLOSED: a missing, too-old, or non-functional gitleaks refuses the
+# push rather than silently letting a secret reach GitHub.
+
+set -eu
+
+if [ "${ZERO_SKIP_SECRET_SCAN:-0}" = "1" ]; then
+    echo "pre-push: ZERO_SKIP_SECRET_SCAN=1 — secret scan skipped" >&2
+    exit 0
+fi
+
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    echo "pre-push: not inside a git work tree" >&2
+    exit 1
+}
+cd "$ROOT"
+
+# Same resolution as the pre-commit hook: gitleaks is usually not on PATH.
+GITLEAKS_BIN="${ZERO_GITLEAKS:-}"
+if [ -z "$GITLEAKS_BIN" ]; then
+    if command -v gitleaks >/dev/null 2>&1; then
+        GITLEAKS_BIN=$(command -v gitleaks)
+    elif [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/lmao/bin/gitleaks" ]; then
+        GITLEAKS_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/lmao/bin/gitleaks"
+    elif [ -x "$HOME/.local/bin/gitleaks" ]; then
+        GITLEAKS_BIN="$HOME/.local/bin/gitleaks"
+    fi
+fi
+
+if [ -z "$GITLEAKS_BIN" ] || [ ! -x "$GITLEAKS_BIN" ]; then
+    echo "pre-push: gitleaks not found — the secret scan cannot run (failing closed)." >&2
+    echo "Install it:  tools/install-hooks.sh  (downloads gitleaks if needed)" >&2
+    echo "Or put gitleaks on PATH / set ZERO_GITLEAKS=/path/to/gitleaks." >&2
+    exit 1
+fi
+
+# ── which commits is this push actually sending? ──────────────────────────
+# stdin, one line per ref:  <local-ref> <local-sha> <remote-ref> <remote-sha>
+# A deletion (local sha all zeroes) sends nothing to scan.  New branches have
+# an all-zero remote sha, so scan from the first commit the remote already
+# has; failing that, scan everything the branch points at.
+while read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
+    [ "$LOCAL_SHA" = "0000000000000000000000000000000000000000" ] && continue
+
+    if [ "$REMOTE_SHA" = "0000000000000000000000000000000000000000" ]; then
+        # New branch.  Prefer a range the remote genuinely lacks; if we cannot
+        # determine one, the whole history is the honest (if slower) choice.
+        BASE=$(git merge-base --fork-point origin/HEAD "$LOCAL_SHA" 2>/dev/null || true)
+        [ -n "$BASE" ] || BASE=$(git rev-list --max-parents=0 "$LOCAL_SHA" | tail -n 1)
+        RANGE="$BASE..$LOCAL_SHA"
+    else
+        RANGE="$REMOTE_SHA..$LOCAL_SHA"
+    fi
+
+    # A ref the remote already has and we have not moved (e.g. a non-fast-
+    # forward was rejected upstream) yields an empty range; nothing to do.
+    [ -n "$(git rev-list "$RANGE" 2>/dev/null | head -n 1)" ] || continue
+
+    echo "pre-push: scanning $RANGE"
+    if ! "$GITLEAKS_BIN" git --redact --no-banner --verbose "$ROOT" \
+            --log-opts="$RANGE"; then
+        echo "" >&2
+        echo "pre-push: SECRET FOUND in commits about to reach GitHub." >&2
+        echo "  They are in your local history; rewrite before pushing:" >&2
+        echo "    git rebase -i ${RANGE%%..*}" >&2
+        echo "  (or ZERO_SKIP_SECRET_SCAN=1 to override — the commit will be" >&2
+        echo "   permanently public once it lands)." >&2
+        exit 1
+    fi
+done
+
+exit 0
