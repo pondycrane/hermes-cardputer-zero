@@ -103,7 +103,12 @@ systemctl --user stop APPLaunch.service   # frees /dev/fb0
 | Ctrl+C | quit |
 
 While an approval or clarify request is pending, digits pick a choice and Enter
-confirms.
+confirms. A prompt arrives two ways and both are handled: the canonical owner
+publishes it as an `approval.request` / `clarify.request` **event**, answered
+with `approval.respond` / `clarify.respond` (`prompt_id` +
+`execution_generation`); an older owner sends it as a server→client **request**,
+answered inline with the JSON-RPC id. A client that only speaks one of the two
+never sees the prompt and the turn stalls until the approval times out.
 
 ## Remote driving
 

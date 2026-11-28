@@ -192,6 +192,12 @@ def wrap(text, font, max_px=TEXT_W):
 
 
 def fit(text, font, max_px):
+    # A negative budget (a wide status bar on a 320px line) would strip every
+    # character and still return "…", overflowing the caller.  If not even the
+    # ellipsis fits, draw nothing rather than overrun the budget.
+    ell = font.getlength("…")
+    if max_px < ell:
+        return ""
     if font.getlength(text) <= max_px:
         return text
     while text and font.getlength(text + "…") > max_px:
@@ -200,7 +206,11 @@ def fit(text, font, max_px):
 
 
 def short(n):
-    return "%dk" % (n // 1000) if n >= 1000 else str(n)
+    if n >= 999_500:
+        return "%.1fM" % (n / 1_000_000)
+    if n >= 1000:
+        return "%dk" % round(n / 1000)
+    return str(n)
 
 
 def as_text(v):
@@ -518,6 +528,7 @@ class Gateway:
         self.next_id = 10
         self.ready = False
         self.tkt = None
+        self.inflight = {}          # request id -> method, for error attribution
 
     async def connect(self):
         """Mint a ticket, dial, create a session.  Returns (ok, error)."""
@@ -553,10 +564,12 @@ class Gateway:
     async def _rpc(self, method, params):
         self.next_id += 1
         rid = self.next_id
+        self.inflight[rid] = method
         try:
             await self.ws.send(json.dumps({"jsonrpc": "2.0", "id": rid,
                                            "method": method, "params": params}))
         except Exception as e:
+            self.inflight.pop(rid, None)
             await self.q.put(("sendfail", "send failed: %s" % e))
             return None
         return rid
@@ -565,6 +578,19 @@ class Gateway:
         try:
             await self.ws.send(json.dumps({"jsonrpc": "2.0", "id": req_id,
                                            "result": result}))
+            return True
+        except Exception as e:
+            await self.q.put(("sendfail", "answer failed: %s" % e))
+            return False
+
+    async def respond_err(self, req_id, code, message):
+        """Answer a server request we cannot handle with a JSON-RPC error.
+        Silently replying {} would tell the gateway the request succeeded; a
+        -32601 makes it fail fast instead of parking the agent."""
+        try:
+            await self.ws.send(json.dumps({"jsonrpc": "2.0", "id": req_id,
+                                           "error": {"code": code,
+                                                     "message": message}}))
             return True
         except Exception as e:
             await self.q.put(("sendfail", "answer failed: %s" % e))
@@ -634,6 +660,8 @@ class App:
         self.t0 = time.time()
         self.reconnects = 0
         self.reconnecting = False
+        self.stop = False           # set by Ctrl+C or the control socket's quit
+        self.img = Image.new("RGB", (W, H), BG)     # reused every frame
 
     # ── transcript ─────────────────────────────────────────────────────
     def push(self, b):
@@ -671,11 +699,21 @@ class App:
         method = m.get("method")
         if method and m.get("id") is not None:
             if method in ("approval", "clarify"):
-                self.on_request(m)
+                self.on_request(method, m.get("params"), req_id=m["id"],
+                                via="request")
             else:
+                # Advertise nothing we cannot render: an unsupported request
+                # answered with {} would look like success and let the agent
+                # act on an answer nobody gave.
                 self.note("%s requested (unsupported)" % method, "err")
-                asyncio.create_task(self.gw.respond(m["id"], {}))
+                asyncio.create_task(self.gw.respond_err(
+                    m["id"], -32601, "no handler for %s on this client" % method))
             return
+
+        # Response to one of our requests: correlate it by id so an error is
+        # attributed to the method that caused it instead of a generic row.
+        rid = m.get("id")
+        who = self.gw.inflight.pop(rid, None) if rid is not None else None
 
         res = m.get("result")
         if isinstance(res, dict) and res.get("session_id") and not self.gw.sid:
@@ -683,12 +721,19 @@ class App:
             self.gw.ready = True
             self.state = "idle"
             self.reconnects = 0
+            # Without this the gateway treats us as a build older than
+            # server->client requests and withdraws every approval/clarify
+            # instead of sending it ("the attached client cannot answer").
+            asyncio.create_task(self.gw._rpc("client.capabilities",
+                                             {"server_requests": True}))
             self.note("connected · gateway")
             self.dirty = True
             return
         if "error" in m:
             e = m["error"]
-            self.note(str(e.get("message", e))[:200], "err")
+            msg = e.get("message") if isinstance(e, dict) else e
+            prefix = ("%s failed: " % who) if who else ""
+            self.note(prefix + as_text(msg or "request failed")[:180], "err")
             self.state = "idle"
             self.dirty = True
             return
@@ -734,9 +779,12 @@ class App:
 
         elif kind in ("thinking.delta", "reasoning.delta"):
             t = pl.get("text")
-            if t and self.show_thought:
+            if t:
+                # Buffered even when reasoning is hidden, so Tab can reveal it
+                # afterwards instead of showing nothing.
                 add_chunk(self.current_thought(), as_text(t))
-                self.dirty = True
+                if self.show_thought:
+                    self.dirty = True
 
         elif kind == "reasoning.available":
             t = pl.get("text")
@@ -855,33 +903,68 @@ class App:
 
         elif kind == "agent.step":
             self.state = "working"
+            self.t0 = time.time()           # restart the status pulse phase
             self.dirty = True
 
-        elif kind in ("approval.cancelled",):
+        elif kind == "approval.request":
+            # canonical owner: an event, not a server request
+            self.on_request("approval", pl, via="event")
+
+        elif kind == "clarify.request":
+            self.on_request("clarify", pl, via="event")
+
+        elif kind in ("approval.cancelled", "approval.settled", "clarify.settled"):
             if self.pending:
                 self.pending = None
-                self.note("approval cancelled", "err")
+                if self.state == "ask":
+                    self.state = "working"   # never sit in ask with no prompt to answer
+                self.note("%s" % kind.replace(".", " "),
+                          "err" if kind.endswith("cancelled") else "sys")
             self.dirty = True
 
-    def on_request(self, m):
-        self.pending = {"id": m["id"], "method": m["method"],
-                        "params": m.get("params") or {}}
+    def gw_call(self, method, params):
+        """Call a gateway method, carrying the session id it needs."""
+        p = dict(params)
+        if self.gw.sid:
+            p["session_id"] = self.gw.sid
+        asyncio.create_task(self.gw._rpc(method, p))
+
+    def on_request(self, method, pl, req_id=None, via="request"):
+        """Show an approval/clarify prompt.
+
+        Two transports exist for these and both must be handled: the canonical
+        owner publishes them as ``approval.request`` / ``clarify.request``
+        *events* answered with ``approval.respond`` / ``clarify.respond``, while
+        an older owner sends them as server->client *requests* answered inline.
+        A client that only knows one shape never sees the prompt at all.
+        """
+        pl = pl if isinstance(pl, dict) else {}
+        key = req_id if req_id is not None else (pl.get("prompt_id") or "req")
+        self.pending = {"key": key, "method": method, "id": req_id, "via": via,
+                        "prompt_id": pl.get("prompt_id"),
+                        "generation": pl.get("execution_generation"),
+                        "params": pl}
         self.pick = 0
-        pl = self.pending["params"]
-        if m["method"] == "approval":
+        if method == "approval":
             cmd = as_text(pl.get("command"))[:120]
-            self.push(new_block("req", id=m["id"], status="approval",
-                                context=cmd or as_text(pl.get("description")),
+            self.push(new_block("req", id=key, status="approval",
+                                context=cmd or as_text(pl.get("description"))[:120],
                                 choices=list(pl.get("choices") or
                                              ["once", "session", "always", "deny"]),
                                 result=""))
         else:
             qs = pl.get("questions") or []
-            q = qs[0] if qs else {}
-            self.push(new_block("req", id=m["id"], status="clarify",
-                                context=as_text(q.get("question"))[:160],
-                                choices=list(q.get("choices") or []),
-                                qid=q.get("qid"), result=""))
+            if qs:
+                q = qs[0] if isinstance(qs[0], dict) else {}
+                ctx = as_text(q.get("question"))[:160]
+                choices = list(q.get("choices") or [])
+                qid = q.get("qid")
+            else:                       # canonical single-question card
+                ctx = as_text(pl.get("question"))[:160]
+                choices = list(pl.get("choices") or [])
+                qid = pl.get("prompt_id") or "q0"
+            self.push(new_block("req", id=key, status="clarify", context=ctx,
+                                choices=choices, qid=qid, result=""))
         self.state = "ask"
         self.dirty = True
 
@@ -890,27 +973,42 @@ class App:
             return
         req = self.pending
         pl = req["params"]
+        via = req["via"]
         if req["method"] == "approval":
             choices = list(pl.get("choices") or ["once", "session", "always", "deny"])
             if choice is None:
                 choice = choices[min(self.pick, len(choices) - 1)]
-            result = {"choice": choice}
+            if choice not in choices:
+                choice = "deny"        # never send an answer the server did not offer
+            if via == "event":
+                self.gw_call("approval.respond",
+                             {"prompt_id": req["prompt_id"],
+                              "execution_generation": req["generation"],
+                              "choice": choice})
+            else:
+                asyncio.create_task(self.gw.respond(req["id"], {"choice": choice}))
         else:
-            qs = pl.get("questions") or []
-            q = qs[0] if qs else {}
             ans = choice if choice is not None else ""
-            answers = {q.get("qid"): ans} if q.get("qid") else {}
-            for extra in qs[1:]:
-                answers.setdefault(extra.get("qid"), None)   # skipped
-            result = {"answers": answers, "outcome": "submitted"}
+            if via == "event":
+                self.gw_call("clarify.respond",
+                             {"prompt_id": req["prompt_id"],
+                              "execution_generation": req["generation"],
+                              "answer": str(ans)})
+            else:
+                qs = pl.get("questions") or []
+                q = qs[0] if qs else {}
+                answers = {q.get("qid"): ans} if q.get("qid") else {}
+                for extra in qs[1:]:
+                    answers.setdefault(extra.get("qid"), None)   # skipped
+                asyncio.create_task(self.gw.respond(
+                    req["id"], {"answers": answers, "outcome": "submitted"}))
         for b in self.blocks:
-            if b["kind"] == "req" and b.get("id") == req["id"]:
+            if b["kind"] == "req" and b.get("id") == req["key"]:
                 b["result"] = str(choice if choice is not None else self.pick + 1)
                 b["_lines"] = None
         self.pending = None
         self.state = "working"
         self.dirty = True
-        asyncio.create_task(self.gw.respond(req["id"], result))
 
     # ── layout ──────────────────────────────────────────────────────────
     def block_lines(self, b):
@@ -919,6 +1017,9 @@ class App:
         out = []
         k = b["kind"]
         text = btext(b)
+        if k in ("user", "agent", "thought") and not text.strip():
+            b["_lines"] = []            # nothing to draw; don't emit a blank row
+            return []
         if k == "user":
             first = True
             for l in wrap(text.strip(), F_PROSE, TEXT_W - 14):
@@ -951,7 +1052,7 @@ class App:
             for l in wrap(b.get("context") or "", F_SMALL, TEXT_W - 10):
                 out.append(("  " + l, FG, F_SMALL))
             if b.get("choices"):
-                sel = self.pick if self.pending and self.pending["id"] == b["id"] else -1
+                sel = self.pick if self.pending and self.pending["key"] == b["id"] else -1
                 parts = []
                 for i, c in enumerate(b["choices"]):
                     parts.append(("[%d]%s%s" % (i + 1, c, "*" if i == sel else "")))
@@ -973,8 +1074,9 @@ class App:
         return out
 
     def render(self):
-        img = Image.new("RGB", (W, H), BG)
+        img = self.img
         d = ImageDraw.Draw(img)
+        d.rectangle([0, 0, W, H], fill=BG)      # clear in place: no new Image
 
         d.rectangle([0, 0, W, TOP_H - 1], fill=PANEL)
         dot = {"starting": AMBER, "idle": TEAL, "working": AMBER,
@@ -986,7 +1088,7 @@ class App:
         d.text((11, 1), BACKEND, font=F_BOLD, fill=TEAL)
         mx = 11 + F_BOLD.getlength(BACKEND) + 6
         right = {"starting": "…", "idle": "ready", "working": "working",
-                 "ask": "answer?", "dead": "offline"}[self.state]
+                 "ask": "answer?", "dead": "offline"}.get(self.state, "…")
         if self.ctx:
             right = short(self.ctx) + " · " + right
         rw = F_TINY.getlength(right)
@@ -1059,7 +1161,7 @@ class App:
             self.pick = int(ch) - 1
             if self.pending["method"] == "approval":
                 for b in self.blocks:
-                    if b["kind"] == "req" and b.get("id") == self.pending["id"]:
+                    if b["kind"] == "req" and b.get("id") == self.pending["key"]:
                         b["_lines"] = None
             self.dirty = True
         elif name == "KEY_ENTER":
@@ -1164,7 +1266,7 @@ class App:
                     b["_lines"] = None
                 self.dirty = True
             elif c == "quit":
-                raise SystemExit(0)
+                self.stop = True            # let run() unwind its own tasks
         except SystemExit:
             raise
         except Exception as e:
@@ -1241,7 +1343,7 @@ class App:
 
         last_render = 0.0
         last_tick = int(time.time() * 2)
-        while True:
+        while not self.stop:
             try:
                 kind, payload = await asyncio.wait_for(self.events.get(), 0.25)
             except asyncio.TimeoutError:
@@ -1304,7 +1406,8 @@ class App:
                     continue
                 if self.ctrl and name == "KEY_C":
                     self.note("quit (Ctrl+C)")
-                    raise SystemExit(0)
+                    self.stop = True            # break the loop, don't raise
+                    return
                 # A numpad Enter is Enter; Delete deletes like Backspace.
                 if name == "KEY_KPENTER":
                     name = "KEY_ENTER"
@@ -1352,25 +1455,42 @@ def char_for(name, shift=False):
 
 
 def main():
-    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
     app = App()
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
+    # SIGTERM sets the same flag Ctrl+C does, so the loop unwinds normally and
+    # the keypad is released rather than the process dying mid-grab.
+    loop.add_signal_handler(signal.SIGTERM, lambda: setattr(app, "stop", True))
     try:
         loop.run_until_complete(app.run())
-    except (KeyboardInterrupt, SystemExit):
+    except KeyboardInterrupt:
         pass
     finally:
+        # Cancel everything still pending (reader, reconnect guard, rpc sends)
+        # so loop.close() does not print "Task was destroyed but it is pending".
+        pending = [t for t in asyncio.all_tasks(loop) if not t.done()]
+        for t in pending:
+            t.cancel()
+        if pending:
+            loop.run_until_complete(
+                asyncio.gather(*pending, return_exceptions=True))
         try:
             loop.run_until_complete(app.gw.close())
         except Exception:
             pass
+        if app.keypad is not None:
+            try:
+                app.keypad.ungrab()
+                app.keypad.close()
+            except Exception:
+                pass
         app.tunnel.down()
         for p in (CTL_SOCK, SSH_SOCK):
             try:
                 os.unlink(p)
             except Exception:
                 pass
+        loop.close()
 
 
 if __name__ == "__main__":

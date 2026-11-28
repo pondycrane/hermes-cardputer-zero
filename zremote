@@ -171,16 +171,27 @@ def cmd_cap(args):
             print("short read: %d bytes" % len(data))
             return 1
         W, Hh, STRIDE = 320, 170, 640
-        rows = []
-        for y in range(Hh):
-            off = y * STRIDE
-            row = bytearray()
-            for x in range(W):
-                px = struct.unpack_from("<H", data, off + x * 2)[0]
-                row += bytes((((px >> 11) & 0x1F) * 255 // 31,
-                              ((px >> 5) & 0x3F) * 255 // 63,
-                              (px & 0x1F) * 255 // 31))
-            rows.append(bytes(row))
+        # dd reads one frame; the panel refreshes at up to 10 Hz, so a read can
+        # straddle two frames and tear.  Acceptable for debugging captures.
+        try:
+            import numpy as np
+            a = np.frombuffer(data, dtype="<u2")[:W * Hh].reshape(Hh, W)
+            rgb = np.empty((Hh, W, 3), dtype=np.uint8)
+            rgb[..., 0] = ((a >> 11) & 0x1F) * 255 // 31
+            rgb[..., 1] = ((a >> 5) & 0x3F) * 255 // 63
+            rgb[..., 2] = (a & 0x1F) * 255 // 31
+            rows = [rgb[y].tobytes() for y in range(Hh)]
+        except ImportError:
+            rows = []
+            for y in range(Hh):
+                off = y * STRIDE
+                row = bytearray()
+                for x in range(W):
+                    px = struct.unpack_from("<H", data, off + x * 2)[0]
+                    row += bytes((((px >> 11) & 0x1F) * 255 // 31,
+                                  ((px >> 5) & 0x3F) * 255 // 63,
+                                  (px & 0x1F) * 255 // 31))
+                rows.append(bytes(row))
         raw = b"".join(b"\x00" + r for r in rows)
 
         def chunk(t, d):
@@ -197,11 +208,12 @@ def cmd_cap(args):
             f.write(png)
 
         from PIL import Image
-        im = Image.open(out1)
-        big = os.path.join(OUT, "%s-3x.png" % name)
-        fd = os.open(big, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "wb") as f:
-            im.resize((im.width * 3, im.height * 3), Image.NEAREST).save(f, format="PNG")
+        with Image.open(out1) as im:
+            big = os.path.join(OUT, "%s-3x.png" % name)
+            fd = os.open(big, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                im.resize((im.width * 3, im.height * 3),
+                          Image.NEAREST).save(f, format="PNG")
         print(big)
         return 0
     finally:

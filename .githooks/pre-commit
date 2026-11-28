@@ -61,8 +61,9 @@ while IFS= read -r raw; do
             esac
             bad_paths="${bad_paths}${raw}
 " ;;
-        secrets|secrets/*|*/secrets/*|\
-        *.pem|*.key|*.p12|*.pfx|*.jks|*.kdbx|*.token|\
+        secrets|secrets/*|*/secrets/*|secrets.txt|*/secrets.txt|\
+        *.pem|*.key|*.p12|*.pfx|*.jks|*.kdbx|*.kdb|*.keystore|*.token|\
+        *.asc|*.ppk|*.ovpn|*_token.txt|\
         .netrc|*/.netrc|\
         id_rsa|*/id_rsa|id_dsa|*/id_dsa|id_ecdsa|*/id_ecdsa|id_ed25519|*/id_ed25519|\
         identity|*/identity|\
