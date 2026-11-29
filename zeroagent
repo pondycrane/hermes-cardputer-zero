@@ -41,6 +41,11 @@ Keys: printable edit, Enter sends, Backspace deletes, Up/Down scroll,
 Tab toggles reasoning, Esc clears input, Ctrl+C quits.  While an approval or
 clarify request is pending, digits pick a choice and Enter confirms.
 
+Launched from the gh0st grid, the shell owns the keypad and the hold-Esc
+gesture; zeroagent reads the keypad passively and exits on SIGTERM.  Started
+from a shell with APPLaunch stopped it takes EVIOCGRAB itself; while a gh0st
+shell is running it refuses rather than become a second panel writer.
+
 Control socket for remote driving (tests): /tmp/zeroagent.sock, one JSON
 object per line — {"cmd":"text","value":...}, {"cmd":"submit"},
 {"cmd":"key","value":"KEY_UP"}, {"cmd":"scroll","value":-1},
@@ -48,6 +53,8 @@ object per line — {"cmd":"text","value":...}, {"cmd":"submit"},
 {"cmd":"quit"}.
 """
 import asyncio
+import ctypes
+import fcntl
 import json
 import os
 import re
@@ -115,6 +122,7 @@ F_TINY  = _font("DejaVuSans.ttf", 9)
 FB         = CFG["device"]["fb"]
 KEYPAD     = CFG["device"]["keypad"]
 CTL_SOCK   = CFG["device"]["ctl_sock"]
+LOCK       = CTL_SOCK + ".lock"          # single-instance flock, same owner
 SSH_SOCK   = CFG["gateway"]["ssh_ctl"]
 LOCAL_PORT = CFG["gateway"]["local_port"]
 REMOTE_PORT = CFG["gateway"]["remote_port"]
@@ -500,15 +508,41 @@ class Tunnel:
             "protocols": info.get("protocols") or []}, None
 
     def down(self):
+        """Close the master and leave no ssh behind.
+
+        ControlPersist lets the master outlive the Popen child, so stopping
+        that child alone can strand `ssh -N -L` holding the forward port.
+        Kill by control path too, briefly and without a long graceful wait:
+        this runs on the hold-Esc exit path, where a slow close invites the
+        shell's SIGKILL fallback.
+        """
         if self.proc and self.proc.poll() is None:
             try:
                 self.proc.terminate()
-                self.proc.wait(timeout=5)
+                self.proc.wait(timeout=0.8)
             except Exception:
                 try:
                     self.proc.kill()
                 except Exception:
                     pass
+        pids = self._stale_pids()
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        deadline = time.time() + 0.8
+        while time.time() < deadline and self._stale_pids():
+            time.sleep(0.05)
+        for pid in self._stale_pids():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        try:
+            os.unlink(SSH_SOCK)
+        except FileNotFoundError:
+            pass
 
 
 # ── gateway client ──────────────────────────────────────────────────────────
@@ -661,6 +695,10 @@ class App:
         self.dirty = True
         self.ctl = None
         self.keypad = None
+        self.grabbed = False
+        self.lockfd = None
+        self.lock_failed = False    # a loser must not unlink the winner's sockets
+        self.launcher = None        # "grid", "shell" or None, set in run()
         self.t0 = time.time()
         self.reconnects = 0
         self.reconnecting = False
@@ -1193,6 +1231,41 @@ class App:
             self.dirty = True
 
     # ── control socket ──────────────────────────────────────────────────
+    def acquire_lock(self):
+        """Refuse a second writer before touching the socket or /dev/fb0.
+
+        The shell gives the panel to its child, but a hand-started
+        `zremote start` can race a grid launch.  flock is released by the
+        kernel on exit (including SIGKILL), so a stale lock file is harmless.
+        """
+        try:
+            fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW |
+                         os.O_CLOEXEC, 0o600)
+            os.fchmod(fd, 0o600)
+        except OSError as e:
+            self.lock_failed = True
+            raise SystemExit("zeroagent lock unusable (%s): %s" % (LOCK, e))
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            self.lock_failed = True
+            raise SystemExit("zeroagent already running (lock %s held)" % LOCK)
+        try:
+            os.ftruncate(fd, 0)
+            os.write(fd, str(os.getpid()).encode())
+        except OSError:
+            pass
+        self.lockfd = fd
+
+    def wake(self):
+        """SIGTERM: set the stop flag and break the 0.25 s loop wait now."""
+        self.stop = True
+        try:
+            self.events.put_nowait(("wake", None))
+        except Exception:
+            pass
+
     def start_ctl(self):
         # 0177 umask: the socket is private from the instant it exists, closing
         # the bind→chmod window where another local user could connect.
@@ -1319,7 +1392,12 @@ class App:
         asyncio.create_task(guard())
 
     async def run(self):
+        self.acquire_lock()
         self.start_ctl()
+        self.launcher = launched_by_gh0st()
+        if self.launcher == "shell":
+            raise SystemExit("gh0st is running; launch Zeroagent from the grid, "
+                             "or stop APPLaunch.service first")
         self.render()
 
         if not await asyncio.to_thread(self.tunnel.up):
@@ -1330,10 +1408,17 @@ class App:
 
         try:
             self.keypad = evdev.InputDevice(KEYPAD)
-            try:
-                self.keypad.grab()
-            except OSError as e:
-                self.note("keypad busy: %s" % e)
+            if self.launcher == "grid":
+                # gh0st is watching this same device for hold-Esc.  Two
+                # EVIOCGRABs cannot coexist; the shell must win so it can see
+                # the gesture, and our passive read still feeds the editor.
+                pass
+            else:
+                try:
+                    self.keypad.grab()
+                    self.grabbed = True
+                except OSError as e:
+                    self.note("keypad busy: %s" % e)
         except Exception as e:
             self.keypad = None
             self.note("no keypad (%s) — drive via /tmp/zeroagent.sock" % e)
@@ -1458,7 +1543,52 @@ def char_for(name, shift=False):
     return None
 
 
+def gh0st_running():
+    """True when a gh0st shell process exists, whoever our parent is."""
+    try:
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open("/proc/%s/comm" % pid, "r") as f:
+                    if f.read().strip() == "gh0st":
+                        return True
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return False
+
+
+def launched_by_gh0st():
+    """Return "grid" when the shell spawned us, "shell" when one is running.
+
+    The shell passes GH0ST_SHELL_FD to every child app, which is the only
+    launcher mode.  A start from an SSH session or a gh0st terminal has no fd
+    but does have a running shell: refuse rather than become a second writer
+    of /dev/fb0 and grab the keypad out from under it.
+    """
+    if os.environ.get("GH0ST_SHELL_FD"):
+        return "grid"
+    if gh0st_running():
+        return "shell"
+    return None
+
+
+def set_process_name():
+    """Make `pgrep -x zeroagent` see this process, not its interpreter."""
+    try:
+        libc = ctypes.CDLL(None)
+        libc.prctl.argtypes = [ctypes.c_int, ctypes.c_char_p,
+                               ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+        libc.prctl.restype = ctypes.c_int
+        libc.prctl(15, b"zeroagent", 0, 0, 0)  # PR_SET_NAME
+    except Exception:
+        pass
+
+
 def main():
+    set_process_name()
     app = App()
     # Say where configuration came from, but only when it is not the built-in
     # defaults — a silent start on a fresh device is the normal case.
@@ -1469,8 +1599,9 @@ def main():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     # SIGTERM sets the same flag Ctrl+C does, so the loop unwinds normally and
-    # the keypad is released rather than the process dying mid-grab.
-    loop.add_signal_handler(signal.SIGTERM, lambda: setattr(app, "stop", True))
+    # the keypad is released rather than the process dying mid-grab.  The
+    # sentinel wakes the 0.25 s wait immediately: hold-Esc must feel instant.
+    loop.add_signal_handler(signal.SIGTERM, app.wake)
     try:
         loop.run_until_complete(app.run())
     except KeyboardInterrupt:
@@ -1490,14 +1621,23 @@ def main():
             pass
         if app.keypad is not None:
             try:
-                app.keypad.ungrab()
+                if app.grabbed:
+                    app.keypad.ungrab()
                 app.keypad.close()
             except Exception:
                 pass
-        app.tunnel.down()
-        for p in (CTL_SOCK, SSH_SOCK):
+        if not app.lock_failed:
+            app.tunnel.down()
+            for p in (CTL_SOCK, SSH_SOCK):
+                try:
+                    os.unlink(p)
+                except Exception:
+                    pass
+        # Keep the lock file: unlinking it would let a later instance create a
+        # new inode while this process still holds the old one.
+        if app.lockfd is not None:
             try:
-                os.unlink(p)
+                os.close(app.lockfd)
             except Exception:
                 pass
         loop.close()
