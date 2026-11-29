@@ -50,6 +50,20 @@ APP=${ZEROAGENT_APP:-$TARGET_HOME/bin/zeroagent}
     exit 1
 }
 
+# The app is installed as ~/bin/zeroagent.py behind the tiny Exec launcher, so
+# CPython can load its .pyc instead of recompiling the source on every launch.
+# The launcher imports zeroagent.py; without it the desktop Exec would crash on
+# tap, so refuse rather than install a broken tile.
+if [ ! -f "${APP}.py" ]; then
+    echo "error: ${APP}.py not found; install the app as a module (README, Install)." >&2
+    echo "       $APP is the launcher and imports zeroagent.py; the tile would crash on tap." >&2
+    exit 1
+fi
+python3 -m py_compile "${APP}.py"
+if [ "$(id -u)" -eq 0 ]; then
+    chown -R "$TARGET_USER" "$(dirname "$APP")/__pycache__" 2>/dev/null || true
+fi
+
 # ── enablement key: app_desktop_<filename with . -> _>_<fnv1a32(filename)> ──
 KEY=$(python3 - "$DESKTOP" <<'PY'
 import sys

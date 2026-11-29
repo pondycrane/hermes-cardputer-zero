@@ -66,8 +66,6 @@ import sys
 import time
 import urllib.parse
 
-import evdev
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 # Config lives outside the repo (0600); this module only holds defaults.
@@ -135,26 +133,39 @@ MAX_FRAME  = 4 * 1024 * 1024            # cap a single gateway frame
 
 
 # ── framebuffer ─────────────────────────────────────────────────────────────
+# RGB565 pack without numpy: per-channel translation tables plus two big-int
+# ORs do the bit slicing in C.  numpy cost ~640 ms of import on the Zero for
+# this one operation; the tables cost nothing and a full 320x170 pack is ~8 ms.
+T_R  = bytes((i & 0xF8) for i in range(256))          # r high bits
+T_GH = bytes((i >> 5) for i in range(256))            # g top 3 bits
+T_GL = bytes(((i << 3) & 0xE0) for i in range(256))   # g low 3 bits
+T_B  = bytes((i >> 3) for i in range(256))            # b 5 bits
+
+
+def pack_rgb565(im):
+    """Pillow RGB image -> little-endian RGB565 bytes."""
+    raw = im.convert("RGB").tobytes()
+    n = len(raw) // 3
+    hi = (int.from_bytes(raw[0::3].translate(T_R), "big")
+          | int.from_bytes(raw[1::3].translate(T_GH), "big")).to_bytes(n, "big")
+    lo = (int.from_bytes(raw[1::3].translate(T_GL), "big")
+          | int.from_bytes(raw[2::3].translate(T_B), "big")).to_bytes(n, "big")
+    out = bytearray(2 * n)
+    out[0::2] = lo          # little-endian: low byte first
+    out[1::2] = hi
+    return bytes(out)
+
+
 class Screen:
-    """Writes RGB565 frames to /dev/fb0 with preallocated buffers."""
+    """Writes RGB565 frames to /dev/fb0 with a preallocated output buffer."""
 
     def __init__(self):
         self.fd = os.open(FB, os.O_RDWR)
-        self.rgb = np.empty((H, W, 3), dtype=np.uint16)
-        self.px = np.empty((H, W), dtype="<u2")
-        self.tmp = np.empty((H, W), dtype=np.uint16)
+        self.out = bytearray(FB_BYTES)
 
     def show(self, img):
-        self.rgb[:] = np.asarray(img.convert("RGB"), dtype=np.uint16)
-        r, g, b = self.rgb[:, :, 0], self.rgb[:, :, 1], self.rgb[:, :, 2]
-        np.right_shift(r, 3, out=self.px)
-        np.left_shift(self.px, 11, out=self.px)
-        np.right_shift(g, 2, out=self.tmp)
-        np.left_shift(self.tmp, 5, out=self.tmp)
-        np.bitwise_or(self.px, self.tmp, out=self.px)
-        np.right_shift(b, 3, out=self.tmp)
-        np.bitwise_or(self.px, self.tmp, out=self.px)
-        n = os.pwrite(self.fd, self.px.tobytes(), 0)
+        self.out[:] = pack_rgb565(img)
+        n = os.pwrite(self.fd, self.out, 0)
         if n != FB_BYTES:               # a short write leaves a torn frame
             raise OSError("short framebuffer write: %d of %d" % (n, FB_BYTES))
 
@@ -1407,6 +1418,7 @@ class App:
             self.render()
 
         try:
+            import evdev                 # ~560 ms; after first paint
             self.keypad = evdev.InputDevice(KEYPAD)
             if self.launcher == "grid":
                 # gh0st is watching this same device for hold-Esc.  Two
@@ -1476,6 +1488,7 @@ class App:
             self.ensure_reconnect()
 
     def on_keys(self):
+        import evdev                     # already imported by run(); cached
         try:
             for ev in self.keypad.read():
                 if ev.type != evdev.ecodes.EV_KEY:

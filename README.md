@@ -70,14 +70,29 @@ On the host running Hermes:
 hermes gateway attach     # sanity check: prints JSON with a url
 ```
 
-On the Zero (needs `python3`, `python3-pil`, `python3-evdev`, `python3-numpy`,
-`python3-websockets`, and DejaVu fonts):
+On the Zero (needs `python3`, `python3-pil`, `python3-evdev`,
+`python3-websockets`, and DejaVu fonts; `numpy` is no longer needed):
 
 ```sh
-install -m 755 zeroagent  ~/bin/zeroagent
-install -m 755 zremote    ~/bin/zremote
-install -m 644 zeroconf.py ~/bin/zeroconf.py   # both scripts import it
+install -m 644 zeroagent        ~/bin/zeroagent.py
+install -m 755 packaging/zeroagent-launcher ~/bin/zeroagent
+install -m 644 zeroconf.py      ~/bin/zeroconf.py   # both scripts import it
+install -m 755 zremote          ~/bin/zremote
+python3 -m py_compile ~/bin/zeroagent.py   # ship the .pyc: no recompile per launch
 ```
+
+The tiny launcher is the desktop `Exec`; it imports `zeroagent.py`, so CPython
+loads the precompiled `.pyc` instead of compiling the 64 KB source on every
+tile tap.  `zeroagent` also avoids importing `numpy` (the RGB565 pack is done
+with stdlib byte operations) and imports `evdev`/`websockets` only after the
+first frame is on the panel, removing the startup cost that left the panel
+black for ~1.5 s.
+
+`py_compile` writes `~/bin/__pycache__/zeroagent.cpython-*.pyc`; `~/bin` (and
+that cache directory) must be writable by the device user, or the cache is not
+refreshed after an upgrade.  `tools/install-launcher.sh` recompiles it when it
+runs, and refuses if `~/bin/zeroagent.py` is missing rather than install a
+desktop entry whose launcher would crash on tap.
 
 Nothing is edited in the source to deploy: hosts, ports, paths and the SSH key
 come from configuration (see **Configuration** below). The defaults in

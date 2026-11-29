@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Tiny Exec entry for the gh0st grid: run the precompiled zeroagent module.
+
+The app is installed as ~/bin/zeroagent.py so CPython reads its .pyc instead
+of recompiling the ~64 KB source on every tile tap.  Keeping this launcher at
+the desktop entry's Exec path means the installed desktop file does not have
+to change, and `ps` still shows the app path zremote matches on.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from zeroagent import main
+
+main()
