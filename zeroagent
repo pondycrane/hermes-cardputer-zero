@@ -63,6 +63,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 
@@ -81,6 +82,7 @@ BODY_Y = TOP_H + 1
 BODY_H = H - TOP_H - INPUT_H - 1
 LINE_H = 14
 MAX_LINES = BODY_H // LINE_H            # 10
+PICKER_ROWS = MAX_LINES - 1             # one body line for the page hint
 THOUGHT_LINES = 2                       # reasoning is capped, not scrolled
 PAD_X = 4
 TEXT_W = W - PAD_X * 2
@@ -130,6 +132,146 @@ PI_KEY     = CFG["gateway"]["ssh_key"]
 HERMES     = CFG["gateway"]["hermes"]
 BACKEND    = "hermes"
 MAX_FRAME  = 4 * 1024 * 1024            # cap a single gateway frame
+
+# ── sym layer (device keymap) ───────────────────────────────────────────────
+# The DT keymap has no punctuation; the sym layer comes from this file.  Parse
+# it once so the mapping follows the device instead of being baked in.  A
+# missing, truncated or undecodable file yields {} and char_for() remains the
+# fallback.
+KEYMAP_PATH = "/usr/share/keymaps/tca8418_keypad_m5stack_keymap.map"
+
+KEYSYM = {"exclam": "!", "at": "@", "numbersign": "#", "dollar": "$",
+          "percent": "%", "asciicircum": "^", "ampersand": "&",
+          "asterisk": "*", "parenleft": "(", "parenright": ")",
+          "asciitilde": "~", "grave": "`", "underscore": "_", "minus": "-",
+          "plus": "+", "equal": "=", "bracketleft": "[", "bracketright": "]",
+          "braceleft": "{", "braceright": "}", "semicolon": ";", "colon": ":",
+          "apostrophe": "'", "quotedbl": '"', "less": "<", "greater": ">",
+          "backslash": "\\", "bar": "|", "comma": ",", "period": ".",
+          "slash": "/", "question": "?"}
+
+
+def load_sym_map(path=KEYMAP_PATH):
+    """keycode -> char for the sym layer, parsed from the device keymap."""
+    out = {}
+    try:
+        with open(path, encoding="utf-8", errors="strict") as f:
+            lines = f.readlines()
+    except (OSError, UnicodeDecodeError, ValueError):
+        # Missing, unreadable or undecodable: the sym layer is gone but the
+        # client must still start, exactly as for a missing file.
+        return {}
+    for line in lines:
+        line = line.split("#", 1)[0].strip()
+        if not line.startswith("keycode "):
+            continue
+        lhs, _, rhs = line.partition("=")
+        try:
+            code = int(lhs.split()[1])
+        except (IndexError, ValueError):
+            continue
+        name = rhs.strip().split()[0] if rhs.strip() else ""
+        if name in KEYSYM:
+            out[code] = KEYSYM[name]
+    return out
+
+
+SYM = load_sym_map()
+
+
+def evdev_keycode(name):
+    """Linux keycode for an evdev name, or None when it cannot be resolved."""
+    if not name:
+        return None
+    try:
+        import evdev
+        # evdev.ecodes.ecodes is name -> code; ecodes.KEY is code -> name.
+        code = evdev.ecodes.ecodes.get(name)
+        if isinstance(code, list):
+            code = code[0] if code else None
+        return code
+    except Exception:
+        return None
+
+
+# ── last session ────────────────────────────────────────────────────────────
+# One full session id, 0600, atomic replace.  It is not a credential: losing it
+# costs one new session, and a corrupt file is repaired on the next create.
+LAST_SESSION   = os.path.expanduser("~/.config/zeroagent/last_session")
+RESUME_TIMEOUT = 10.0
+RESUME_TAIL    = 40
+PICKER_LIMIT   = 100     # the gateway returns 0 rows for a larger limit
+
+
+def read_last_session():
+    try:
+        with open(LAST_SESSION, "r", encoding="utf-8") as f:
+            sid = f.read(256).strip()
+    except (OSError, UnicodeError):
+        return None
+    if not sid or len(sid) < 8 or len(sid) > 128 or any(c.isspace() for c in sid):
+        return None
+    return sid
+
+
+def write_last_session(sid):
+    if not sid:
+        return
+    d = os.path.dirname(LAST_SESSION)
+    tmp = None
+    try:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".last_session.", dir=d)
+        try:
+            os.fchmod(fd, 0o600)
+            os.write(fd, (sid + "\n").encode("utf-8"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, LAST_SESSION)
+        tmp = None
+    except OSError:
+        pass
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+def clear_last_session():
+    try:
+        os.unlink(LAST_SESSION)
+    except OSError:
+        pass
+
+
+def remember_session(res):
+    # Only a store key may be persisted: session.resume answers with
+    # session_key (and resumed), session.create with stored_session_id.  A
+    # runtime id in last_session cannot be resumed after a restart, so when
+    # the reply carries no store key we simply do not write — the old value
+    # (if any) stays what the next start resumes.
+    sid = (res.get("stored_session_id") or res.get("session_key")
+           or res.get("resumed"))
+    if isinstance(sid, str) and sid:
+        write_last_session(sid)
+
+
+def session_row_sid(row):
+    """Stored session id from a session.list row.
+
+    session.list rows are store-scope; ``id`` is the key to resume.  A row may
+    also carry a ``session_id`` from a previous gateway run, and resuming that
+    runtime id lands in the wrong (often empty) session.  Prefer the stored
+    keys and fall back to ``session_id`` only when nothing else exists.
+    """
+    for key in ("id", "session_key", "resolved_id", "session_id"):
+        v = row.get(key)
+        if isinstance(v, str) and v:
+            return v
+    return None
 
 
 # ── framebuffer ─────────────────────────────────────────────────────────────
@@ -573,14 +715,21 @@ class Gateway:
         self.tunnel = tunnel
         self.q = events
         self.ws = None
-        self.sid = None
+        self.sid = None             # runtime id, the one prompt.submit wants
+        self.stored_sid = None      # store key, the one session.list rows carry
         self.next_id = 10
         self.ready = False
         self.tkt = None
         self.inflight = {}          # request id -> method, for error attribution
+        self.timers = {}            # request id -> loop timer, session requests only
+        self.list_purpose = {}      # request id -> ("resume-check", sid)
 
     async def connect(self):
-        """Mint a ticket, dial, create a session.  Returns (ok, error)."""
+        """Mint a ticket, dial, then either check the stored session or create.
+
+        A stored id is resumed only after a session.list row confirms it is a
+        store key the gateway still knows; an unknown id means the file is
+        stale, and is cleared rather than resumed."""
         import websockets
         info, err = await asyncio.to_thread(self.tunnel.ticket)
         if not info:
@@ -604,11 +753,44 @@ class Gateway:
             await self.ws.close()
             return False, "gateway selected subprotocol %r" % chosen
         self.sid = None
+        self.stored_sid = None
         self.ready = False
         await self.q.put(("connected", None))
         asyncio.create_task(self._reader())
-        await self._rpc("session.create", {})
+        last = read_last_session()
+        if last:
+            # session.list first: resuming an id the store no longer has must
+            # clear the file and create, not error into a resume fallback.
+            rid = await self._rpc("session.list",
+                                  {"scope": "stored", "limit": PICKER_LIMIT,
+                                   "picker": True})
+            if rid is not None:
+                self.list_purpose[rid] = ("resume-check", last)
+                self.arm(rid, "session.list", "check")
+        else:
+            rid = await self._rpc("session.create", {"source": "cli"})
+            if rid is not None:
+                self.arm(rid, "session.create", "create")
         return True, None
+
+    def arm(self, rid, method, kind, payload=None):
+        """Fire ("timeout", (kind, payload)) if rid is not answered in time.
+
+        A reply cancels the timer; a fire pops the request itself, so a late
+        reply is attributed to nothing and dropped."""
+        def fire():
+            if self.inflight.get(rid) != method:
+                return
+            self.inflight.pop(rid, None)
+            self.timers.pop(rid, None)
+            self.q.put_nowait(("timeout", (kind, payload)))
+        self.timers[rid] = asyncio.get_running_loop().call_later(
+            RESUME_TIMEOUT, fire)
+
+    def disarm(self, rid):
+        t = self.timers.pop(rid, None)
+        if t:
+            t.cancel()
 
     async def _rpc(self, method, params):
         self.next_id += 1
@@ -619,6 +801,8 @@ class Gateway:
                                            "method": method, "params": params}))
         except Exception as e:
             self.inflight.pop(rid, None)
+            self.disarm(rid)
+            self.list_purpose.pop(rid, None)
             await self.q.put(("sendfail", "send failed: %s" % e))
             return None
         return rid
@@ -670,6 +854,7 @@ class Gateway:
     def forget(self):
         self.ready = False
         self.sid = None
+        self.stored_sid = None
 
     async def close(self):
         if self.ws:
@@ -696,6 +881,8 @@ class App:
         self.state = "starting"
         self.model = ""
         self.ctx = 0
+        self.session_title = ""     # picker title of the current session, if known
+        self.session_marker = ""    # short identity rendered in the top bar
         self.show_thought = True
         self.cur_msg = None
         self.cur_thought = None
@@ -703,6 +890,9 @@ class App:
         self.seg_off = {}          # (turn_id, segment) -> applied UTF-16 offset
         self.pending = None        # {id, method, params}
         self.pick = 0              # selected choice index for a pending request
+        self.picker = None         # session.list rows while /resume is open
+        self.picker_page = 0
+        self.await_list = False    # a session.list round-trip is outstanding
         self.dirty = True
         self.ctl = None
         self.keypad = None
@@ -717,6 +907,29 @@ class App:
         self.img = Image.new("RGB", (W, H), BG)     # reused every frame
 
     # ── transcript ─────────────────────────────────────────────────────
+    def marker_for(self, title=None, sid=None):
+        """Short session identity for the top bar: title, else store-id tail."""
+        if title:
+            return fit(title, F_TINY, 84)
+        if isinstance(sid, str) and sid:
+            return sid[-8:]
+        return ""
+
+    def reset_transcript(self):
+        """Drop every row of the current session (before a new session paints)."""
+        self.blocks = []
+        self.cur_msg = None
+        self.cur_thought = None
+        self.turn_id = None
+        self.seg_off = {}
+        self.scroll = 0
+        self.picker = None
+        self.picker_page = 0
+        self.pick = 0
+        # A new session takes over; an outstanding /resume list reply must
+        # not pop a picker over it when it finally lands.
+        self.await_list = False
+
     def push(self, b):
         self.blocks.append(b)
         if len(self.blocks) > MAX_BLOCKS:
@@ -736,6 +949,202 @@ class App:
 
     def note(self, text, kind="sys"):
         self.push(new_block(kind, chunks=[text], _text=text))
+
+    def load_transcript(self, rows):
+        """Replace the transcript with the tail of a resumed session.
+
+        The display projection can be long; the panel only ever shows the last
+        MAX_LINES, so restoring the last RESUME_TAIL blocks is enough and keeps
+        first paint fast.  Walk backwards so empty assistant rows beside tool
+        rows do not eat the budget.
+        """
+        self.blocks = []
+        self.cur_msg = None
+        self.cur_thought = None
+        self.turn_id = None
+        self.seg_off = {}
+        self.scroll = 0
+        self.state = "idle"
+        if not isinstance(rows, list):
+            rows = []
+        tail = []
+        for row in reversed(rows):
+            if len(tail) >= RESUME_TAIL:
+                break
+            if not isinstance(row, dict):
+                continue
+            role = row.get("role")
+            # session.resume/session.history rows carry the gateway's message
+            # shape: ``content`` (and ``tool_name``), not the UI's ``text``.
+            text = as_text(row.get("content")) or as_text(row.get("text"))
+            if role == "user":
+                tail.append(new_block("user", chunks=[text], _text=text))
+            elif role == "assistant":
+                if text.strip():
+                    tail.append(new_block("agent", chunks=[text], _text=text))
+            elif role == "tool":
+                name = (as_text(row.get("tool_name")) or as_text(row.get("name"))
+                        or "tool")
+                tail.append(new_block("tool", name=name, context=name,
+                                      status="done", result=""))
+        for b in reversed(tail):
+            self.push(b)
+        self.dirty = True
+
+    def update_meta(self, res):
+        for src in (res.get("info"), res.get("usage")):
+            if not isinstance(src, dict):
+                continue
+            model = src.get("model")
+            if isinstance(model, str) and model:
+                self.model = model
+            used = src.get("context_used")
+            if isinstance(used, (int, float)):
+                self.ctx = int(used)
+
+    async def _request_history(self):
+        """Fetch the stored transcript for a resumed live session."""
+        rid = await self.gw._rpc("session.history",
+                                 {"session_id": self.gw.sid})
+        if rid is not None:
+            self.gw.arm(rid, "session.history", "history")
+
+    def create_session(self):
+        """session.create with the shared timeout: /new and every fallback."""
+        self.state = "starting"
+        self.dirty = True
+
+        async def go():
+            rid = await self.gw._rpc("session.create", {"source": "cli"})
+            if rid is not None:
+                self.gw.arm(rid, "session.create", "create")
+        asyncio.create_task(go())
+
+    def resume_session(self, sid):
+        """session.resume with the shared timeout; the transcript is dropped
+        before the round-trip, never carried across the swap."""
+        self.reset_transcript()
+        self.session_marker = ""
+        self.state = "starting"
+        self.dirty = True
+
+        async def go():
+            rid = await self.gw._rpc("session.resume", {"session_id": sid})
+            if rid is not None:
+                self.gw.arm(rid, "session.resume", "resume")
+        asyncio.create_task(go())
+
+    def resume_checked(self, last, res):
+        """The startup membership check answered.
+
+        Resume the row that still carries the stored id; an id the store no
+        longer knows means the file is stale: clear it and start fresh instead
+        of resuming or erroring.  When the list came back at its limit the
+        absence is inconclusive (rows may exist beyond the cap), so the resume
+        is attempted and its own not_found path clears the file."""
+        rows = res.get("sessions") if isinstance(res, dict) else None
+        row = None
+        if isinstance(rows, list):
+            for r in rows:
+                if isinstance(r, dict) and session_row_sid(r) == last:
+                    row = r
+                    break
+        if row is None:
+            if isinstance(rows, list) and len(rows) >= PICKER_LIMIT:
+                # list truncated: absence proves nothing, let resume decide
+                self.note("last session not listed · trying resume")
+                self.resume_session(last)
+                return
+            clear_last_session()
+            self.note("last session gone · new session", "err")
+            self.state = "starting"
+            self.dirty = True
+            self.create_session()
+            return
+        sid = session_row_sid(row)
+        self.gw.stored_sid = sid     # a store key, validated against session.list
+        self.session_title = as_text(row.get("title")) or ""
+        self.note("resuming last session")
+        self.resume_session(sid)
+
+    def on_session_timeout(self, spec):
+        """One handler for every session request that never answered.
+
+        A socket that stays open but stops replying must not leave the panel
+        in ``starting`` or ``pick``: each kind has a way out."""
+        kind, payload = spec if isinstance(spec, tuple) else (spec, None)
+        if kind == "resume":
+            # The resume round-trip died silently (startup or picker swap).
+            self.gw.sid = None
+            self.gw.stored_sid = None
+            self.gw.ready = False
+            self.reset_transcript()
+            self.session_title = ""
+            self.session_marker = ""
+            self.note("resume timed out · new session", "err")
+            self.create_session()
+        elif kind == "check":
+            # The membership list never answered; do not resume blind, and
+            # leave last_session alone (it may still be valid next start).
+            self.note("resume check timed out · new session", "err")
+            self.create_session()
+        elif kind == "create":
+            self.note("session create timed out · reconnecting", "err")
+            self.gw.forget()
+            self.state = "dead"
+            self.dirty = True
+            asyncio.create_task(self.gw.close())
+            self.ensure_reconnect()
+        elif kind == "list":
+            self.await_list = False
+            self.note("session list timed out", "err")
+            self.state = "idle"
+            self.dirty = True
+        elif kind == "history":
+            self.note("transcript timed out", "err")
+            self.state = "idle"
+            self.dirty = True
+
+    def show_picker(self, res):
+        rows = res.get("sessions") if isinstance(res, dict) else None
+        if not isinstance(rows, list):
+            rows = []
+        rows = [r for r in rows
+                if isinstance(r, dict) and session_row_sid(r)
+                and session_row_sid(r) != self.gw.stored_sid
+                and session_row_sid(r) != self.gw.sid]
+        if not rows:
+            self.note("no stored sessions", "err")
+            self.state = "idle"
+            self.dirty = True
+            return
+        self.picker = rows
+        self.pick = 0
+        self.picker_page = 0
+        self.scroll = 0
+        self.state = "pick"
+        self.dirty = True
+
+    def picker_lines(self):
+        rows = self.picker or []
+        page = self.picker_page
+        visible = rows[page:page + PICKER_ROWS]
+        out = []
+        for i, r in enumerate(visible):
+            title = as_text(r.get("title")) or "(untitled)"
+            count = r.get("message_count")
+            count = str(count) if isinstance(count, int) else "?"
+            label = "%d. %s · %s msgs" % (
+                i + 1, fit(title, F_SMALL, TEXT_W - 90), count)
+            col = TEAL if (page + i) == self.pick else FG
+            out.append((label, col, F_SMALL))
+        if len(rows) > PICKER_ROWS:
+            out.append(("↑/↓ page %d/%d · %d sessions" %
+                        (page // PICKER_ROWS + 1,
+                         (len(rows) + PICKER_ROWS - 1) // PICKER_ROWS,
+                         len(rows)),
+                        DIM, F_SMALL))
+        return out
 
     # ── events ─────────────────────────────────────────────────────────
     def on_rpc(self, m):
@@ -767,28 +1176,125 @@ class App:
         # attributed to the method that caused it instead of a generic row.
         rid = m.get("id")
         who = self.gw.inflight.pop(rid, None) if rid is not None else None
+        self.gw.disarm(rid)
 
         res = m.get("result")
-        if isinstance(res, dict) and res.get("session_id") and not self.gw.sid:
+        if isinstance(res, dict) and res.get("session_id") and \
+                who in ("session.create", "session.resume"):
+            # A duplicate create reply must not re-arm an already-live session.
+            # A resume is allowed to replace the current one (the picker path).
+            if who == "session.create" and self.gw.sid:
+                return
             self.gw.sid = res["session_id"]
+            # session.resume answers with session_key/resumed (the store key);
+            # session.create answers with stored_session_id.  session_id is the
+            # runtime id and must never become stored_sid: the picker filter and
+            # last_session both need the key a restart can resume.  When the
+            # reply carries no store key we keep the one session.list already
+            # validated (the resume was issued from it) — a store key, never a
+            # runtime id.
+            self.gw.stored_sid = (res.get("stored_session_id")
+                                  or res.get("session_key")
+                                  or res.get("resumed")
+                                  or self.gw.stored_sid)
             self.gw.ready = True
             self.state = "idle"
             self.reconnects = 0
+            remember_session(res)
+            if who == "session.resume":
+                msgs = res.get("messages") or []
+                self.update_meta(res)
+                self.session_marker = self.marker_for(
+                    title=self.session_title, sid=self.gw.stored_sid)
+                if msgs:
+                    self.load_transcript(msgs)
+                    self.note("resumed · gateway")
+                else:
+                    # A live session reattached by the gateway can report no
+                    # display messages; session.history reads the stored
+                    # transcript for the live session.
+                    self.state = "starting"
+                    self.note("loading transcript…")
+                    asyncio.create_task(self._request_history())
+            else:
+                self.session_title = ""
+                self.session_marker = self.marker_for(sid=self.gw.stored_sid)
+                self.note("connected · gateway")
             # Without this the gateway treats us as a build older than
             # server->client requests and withdraws every approval/clarify
             # instead of sending it ("the attached client cannot answer").
             asyncio.create_task(self.gw._rpc("client.capabilities",
                                              {"server_requests": True}))
-            self.note("connected · gateway")
             self.dirty = True
             return
         if "error" in m:
             e = m["error"]
             msg = e.get("message") if isinstance(e, dict) else e
+            code = e.get("code") if isinstance(e, dict) else None
+            text = as_text(msg or "request failed")
+            if who == "session.history":
+                self.note("transcript failed: %s" % text[:160], "err")
+                self.state = "idle"
+                self.dirty = True
+                return
+            if who == "session.list":
+                purpose = self.gw.list_purpose.pop(rid, None)
+                self.await_list = False
+                if purpose and purpose[0] == "resume-check":
+                    # The membership check itself failed (gateway error, bad
+                    # params): do not resume blind, start fresh instead.
+                    self.reset_transcript()
+                    self.session_title = ""
+                    self.session_marker = ""
+                    self.note("resume check failed · new session", "err")
+                    self.create_session()
+                    return
+                self.note("session list failed: %s" % text[:160], "err")
+                self.state = "idle"
+                self.dirty = True
+                return
+            if who == "session.resume":
+                self.gw.sid = None
+                self.gw.stored_sid = None
+                self.gw.ready = False
+                # The create fallback below is a different session; leaving the
+                # resumed session's blocks on screen would show one session's
+                # dialog while the client is in another.
+                self.reset_transcript()
+                self.session_title = ""
+                self.session_marker = ""
+                low = text.lower()
+                if code == 4001 or "runtime_coordination_required" in low:
+                    self.note("session busy · new session", "err")
+                elif "not_found" in low or "not found" in low:
+                    clear_last_session()
+                    self.note("last session gone · new session", "err")
+                else:
+                    self.note("resume failed: %s" % text[:160])
+                self.create_session()
+                return
             prefix = ("%s failed: " % who) if who else ""
-            self.note(prefix + as_text(msg or "request failed")[:180], "err")
+            self.note(prefix + text[:180], "err")
             self.state = "idle"
             self.dirty = True
+            return
+        if who == "session.history":
+            msgs = res.get("messages") if isinstance(res, dict) else None
+            self.load_transcript(msgs or [])
+            self.state = "idle"
+            self.note("resumed · gateway")
+            self.dirty = True
+            return
+        if who == "session.list":
+            purpose = self.gw.list_purpose.pop(rid, None)
+            was_awaited = self.await_list
+            self.await_list = False
+            if purpose and purpose[0] == "resume-check":
+                self.resume_checked(purpose[1], res)
+                return
+            if not was_awaited:
+                return              # cancelled with Esc: a late list reply
+            self.show_picker(res)
             return
         if m.get("method") != "event":
             return
@@ -951,7 +1457,8 @@ class App:
         elif kind == "session.reclaimed":
             self.gw.forget()
             self.note("session reclaimed · re-creating", "err")
-            asyncio.create_task(self.gw._rpc("session.create", {}))
+            asyncio.create_task(self.gw._rpc("session.create",
+                                             {"source": "cli"}))
             self.dirty = True
 
         elif kind == "agent.step":
@@ -993,6 +1500,11 @@ class App:
         """
         pl = pl if isinstance(pl, dict) else {}
         key = req_id if req_id is not None else (pl.get("prompt_id") or "req")
+        # An approval/clarify must not stay hidden behind the /resume picker.
+        if self.picker is not None:
+            self.picker = None
+            self.picker_page = 0
+            self.scroll = 0
         self.pending = {"key": key, "method": method, "id": req_id, "via": via,
                         "prompt_id": pl.get("prompt_id"),
                         "generation": pl.get("execution_generation"),
@@ -1133,25 +1645,30 @@ class App:
 
         d.rectangle([0, 0, W, TOP_H - 1], fill=PANEL)
         dot = {"starting": AMBER, "idle": TEAL, "working": AMBER,
-               "ask": AMBER, "dead": RED}.get(self.state, DIM)
-        if self.state in ("working", "ask") and int((time.time() - self.t0) * 2) % 2 == 0:
+               "ask": AMBER, "pick": AMBER, "dead": RED}.get(self.state, DIM)
+        if self.state in ("working", "ask", "pick") and int((time.time() - self.t0) * 2) % 2 == 0:
             d.ellipse([3, 5, 8, 10], outline=dot)
         else:
             d.ellipse([3, 5, 8, 10], fill=dot)
         d.text((11, 1), BACKEND, font=F_BOLD, fill=TEAL)
         mx = 11 + F_BOLD.getlength(BACKEND) + 6
+        marker = self.session_marker
+        if marker:
+            d.text((mx, 2), marker, font=F_TINY, fill=TEAL)
+            mx += F_TINY.getlength(marker) + 6
         right = {"starting": "…", "idle": "ready", "working": "working",
-                 "ask": "answer?", "dead": "offline"}.get(self.state, "…")
+                 "ask": "answer?", "pick": "resume?", "dead": "offline"}.get(self.state, "…")
         if self.ctx:
             right = short(self.ctx) + " · " + right
         rw = F_TINY.getlength(right)
         model = self.model.split("/")[-1] if self.model else ""
         d.text((mx, 2), fit(model, F_TINY, W - mx - rw - 10), font=F_TINY, fill=DIM)
         d.text((W - rw - 3, 2), right, font=F_TINY,
-               fill={"idle": TEAL, "working": AMBER, "ask": AMBER}.get(self.state, RED))
+               fill={"idle": TEAL, "working": AMBER, "ask": AMBER,
+                     "pick": AMBER}.get(self.state, RED))
         d.line([0, TOP_H, W, TOP_H], fill=RULE)
 
-        ls = self.lines()
+        ls = self.picker_lines() if self.picker is not None else self.lines()
         self.nlines = len(ls)           # cached: keys clamp against this, not a re-wrap
         end = len(ls) - self.scroll
         start = max(0, end - MAX_LINES)
@@ -1176,20 +1693,125 @@ class App:
         if int(time.time() * 2) % 2 == 0:
             d.rectangle([cx + 1, H - INPUT_H + 2, cx + 3, H - 4], fill=TEAL)
         if not self.input:
-            hint = "pick 1-9, Enter" if self.pending else "ask hermes…"
+            hint = ("pick 1-9, Enter" if (self.pending or self.picker is not None)
+                    else "ask hermes…")
             d.text((x0 + 5, H - INPUT_H + 1), hint, font=F_PROSE, fill=DIM)
 
         self.screen.show(img)
         self.dirty = False
+
+    # ── slash commands ──────────────────────────────────────────────────
+    def cmd_new(self):
+        if not self.gw.ready or not self.gw.sid:
+            self.note("gateway not ready", "err")
+            self.dirty = True
+            return
+        self.reset_transcript()
+        self.session_title = ""
+        self.session_marker = ""
+        self.gw.forget()
+        self.note("new session")
+        self.create_session()
+
+    def cmd_resume(self):
+        if not self.gw.ready or not self.gw.sid:
+            self.note("gateway not ready", "err")
+            self.dirty = True
+            return
+        self.state = "starting"
+        self.await_list = True     # Esc cancels the wait; a late reply is dropped
+        self.dirty = True
+
+        async def go():
+            rid = await self.gw._rpc("session.list",
+                                     {"scope": "stored", "limit": PICKER_LIMIT,
+                                      "picker": True})
+            if rid is not None:
+                self.gw.arm(rid, "session.list", "list")
+        asyncio.create_task(go())
+
+    def cmd_help(self):
+        self.note("commands: /new · /resume · /help · /quit")
+        self.dirty = True
+
+    def resume_selected(self):
+        if not self.picker or not (0 <= self.pick < len(self.picker)):
+            return
+        if not self.gw.ready:
+            self.picker = None
+            self.picker_page = 0
+            self.state = "idle"
+            self.note("gateway not ready", "err")
+            self.dirty = True
+            return
+        row = self.picker[self.pick]
+        sid = session_row_sid(row)
+        title = as_text(row.get("title")) or "(untitled)"
+        self.picker = None
+        self.pick = 0
+        self.picker_page = 0
+        self.scroll = 0
+        if not sid:
+            self.note("session has no id", "err")
+            self.state = "idle"
+            self.dirty = True
+            return
+        # Drop the previous session's rows before the resume round-trip; the
+        # resumed transcript replaces them when the reply lands.  Waiting for
+        # the reply would leave the old dialog on screen.
+        self.gw.forget()
+        self.gw.stored_sid = sid   # a store key, straight from session.list
+        self.session_title = as_text(row.get("title")) or ""
+        self.note("resuming: %s" % title[:60])
+        self.resume_session(sid)
+
+    def slash(self, text):
+        parts = text.split(None, 1)
+        cmd = parts[0].lower()
+        rest = parts[1].strip() if len(parts) > 1 else ""
+        if cmd in ("/new", "/resume", "/help") and rest:
+            self.note("usage: %s (no arguments)" % cmd, "err")
+            self.dirty = True
+        elif cmd == "/new":
+            self.cmd_new()
+        elif cmd == "/resume":
+            self.cmd_resume()
+        elif cmd == "/help":
+            self.cmd_help()
+        elif cmd == "/quit":
+            self.stop = True
+        else:
+            self.note("unknown command: %s" % cmd, "err")
+            self.dirty = True
 
     # ── input ───────────────────────────────────────────────────────────
     def submit(self):
         text = self.input.strip()
         if not text:
             return
+        escaped = text.startswith("//")
+        if escaped:
+            text = text[1:]         # //text sends the literal "/text"
         if self.pending:
+            if text.startswith("/") and not escaped:
+                self.note("finish the pending prompt first", "err")
+                self.input = ""
+                self.dirty = True
+                return
             self.answer(text)
             self.input = ""
+            return
+        if self.picker is not None:
+            # Same guard key() has: typed text must not slip past an open
+            # picker into the gateway (the control socket can still send it).
+            self.note("picker open — ↑/↓ choose, Enter resume, Esc cancel", "err")
+            self.input = ""
+            self.dirty = True
+            return
+        if text.startswith("/") and not escaped:
+            self.slash(text)
+            self.input = ""
+            self.dirty = True
             return
         if not self.gw.ready:
             self.note("gateway not ready", "err")
@@ -1208,6 +1830,42 @@ class App:
         self.dirty = True
 
     def key(self, name, ch=None):
+        # Resolve here, not at the call site: the control socket calls key()
+        # with no ch, and the physical path must not let char_for() turn
+        # KEY_LEFTBRACE into "[" before the device sym map gets a look.
+        # SYM-first precedence is deliberate: the device keymap gives exactly
+        # one char per keycode (keycode 92 = slash), so the sym keys are
+        # single-purpose and shift is ignored for them.  The SHIFTED entries
+        # whose keycodes are also in SYM (KEY_LEFTBRACE "{", KEY_BACKSLASH
+        # "|"...) are therefore dead on this device — every one of those chars
+        # also has a dedicated sym key.  Do not "restore" shift behaviour here.
+        if ch is None:
+            ch = SYM.get(evdev_keycode(name)) or char_for(name, self.shift)
+        if self.picker is not None:
+            if name == "KEY_ENTER":
+                self.resume_selected()
+            elif name == "KEY_ESC":
+                self.picker = None
+                self.pick = 0
+                self.picker_page = 0
+                self.state = "idle"
+                self.note("resume cancelled")
+                self.dirty = True
+            elif ch and ch.isdigit() and ch != "0":
+                idx = self.picker_page + int(ch) - 1
+                if 0 <= idx < len(self.picker):
+                    self.pick = idx
+                    self.dirty = True
+            elif name == "KEY_UP":
+                self.picker_page = max(0, self.picker_page - PICKER_ROWS)
+                self.pick = self.picker_page
+                self.dirty = True
+            elif name == "KEY_DOWN":
+                last = ((len(self.picker) - 1) // PICKER_ROWS) * PICKER_ROWS
+                self.picker_page = min(last, self.picker_page + PICKER_ROWS)
+                self.pick = self.picker_page
+                self.dirty = True
+            return
         if self.pending and name == "KEY_ENTER":
             self.answer()
         elif self.pending and ch and ch.isdigit() and ch != "0":
@@ -1233,6 +1891,13 @@ class App:
             self.show_thought = not self.show_thought
             for b in self.blocks:
                 b["_lines"] = None
+            self.dirty = True
+        elif name == "KEY_ESC" and self.await_list:
+            # /resume's list is still outstanding: cancel it rather than
+            # leaving the panel in a wait no reply may ever end.
+            self.await_list = False
+            self.state = "idle"
+            self.note("resume list cancelled")
             self.dirty = True
         elif name == "KEY_ESC":
             self.input = ""
@@ -1471,6 +2136,17 @@ class App:
     def dispatch(self, kind, payload):
         if kind == "rpc":
             self.on_rpc(payload)
+        elif kind == "reset":
+            self.reset_transcript()
+            self.session_title = ""
+            self.session_marker = ""
+            self.state = "starting"
+            self.dirty = True
+        elif kind == "note":
+            self.note(scrub(payload, self.gw.tkt)[:200])
+            self.dirty = True
+        elif kind == "timeout":
+            self.on_session_timeout(payload)
         elif kind == "err":
             self.note(scrub(payload, self.gw.tkt)[:200], "err")
             self.state = "dead"
@@ -1515,7 +2191,7 @@ class App:
                     name = "KEY_ENTER"
                 elif name == "KEY_DELETE":
                     name = "KEY_BACKSPACE"
-                self.key(name, char_for(name, self.shift))
+                self.key(name)
         except OSError:
             pass
 
