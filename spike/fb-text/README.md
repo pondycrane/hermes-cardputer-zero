@@ -32,33 +32,32 @@ It prints `cold_us=... peak_rss_kb=... text_px=...`.
 
 ## Measured on the Zero
 
-Measured on `192.168.50.132` (320×170 RGB565, stride 640) by the ticket owner
-with the static aarch64-musl binary built from this source (same binary, no
-rebuild).
+Measured on `192.168.50.132` (320×170 RGB565, stride 640) by the worker with the
+static aarch64-musl binary built from this source. The binary was copied to the
+Zero; `zeroagent` was stopped for the measurement and restarted afterwards.
 
 | measure | value |
 |---|---|
 | binary size | **1,249,432 bytes** (`ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped`) |
-| cold start (exec → exit) | **~1.6 ms** steady state; 4.19 ms first run after transfer (page-cache penalty), 1.64 ms and 1.69 ms after |
-| peak RSS | **712 KB** (`VmHWM`) |
-| render (one full-frame write) | **~1.6 ms** in-process, including font parse, layout and the 108,800-byte write |
+| cold start (exec → exit) | **3.93 ms** steady-state median over 5 runs (3.88–4.05 ms); 5.63 ms first run after transfer (page-cache penalty) |
+| in-process cold path | **1.55 ms** steady-state median (1.53–1.57 ms); 2.55 ms first run; includes font parse, layout and the 108,800-byte write |
+| peak RSS | **716 KB** max (`VmHWM`; 712–716 KB across 5 runs) |
 | text width | `text_px=77.8` for `hermes · ready` at 12 px, matching PIL's `getlength()` |
-
-Wall-clock for the three cold-start runs: 7.1 ms, 4.4 ms, 4.7 ms (including
-fork/exec).
+| panel capture | `zremote cap`; the captured frame is pixel-identical to the same program's frame on the build host; ink bbox x=4..81, y=12..22 (78×11 px); legible at native size |
 
 Against the Python baseline measured on the same device:
 
 | | Python `zeroagent` | Rust spike | ratio |
 |---|---|---|---|
-| cold start | 1.04 s | ~1.6 ms | ~650× |
-| peak RSS | 50.4 MB | 712 KB | ~72× |
+| cold start (exec → exit) | 1.04 s | 3.93 ms | ~265× |
+| peak RSS | 50.4 MB | 716 KB | ~72× |
 | binary/apt runtime | 21.9 MB | 1.25 MB | ~18× |
-| frame work | 41.9 ms | ~1.6 ms | ~26× |
+| frame work | 41.9 ms | ~1.55 ms | ~27× |
 
 This measures the framebuffer + text path, not the client: no gateway, no SSH,
 no keypad, no event stream. The visual check on the device: `hermes · ready`
-renders at 12 px, baseline y=20, x=4, white on black; legible at native size.
+renders at 12 px, baseline y=20, x=4, white on black; the ticket owner confirmed
+it is legible at native size.
 
 ## Font
 
