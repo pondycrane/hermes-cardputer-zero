@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Zeroagent
+Name=TinyHermes
 Comment=Chat with the Hermes agent
 Exec=@APP@
 TryExec=@APP@

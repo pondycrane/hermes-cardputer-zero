@@ -1407,7 +1407,7 @@ class App:
         self.start_ctl()
         self.launcher = launched_by_gh0st()
         if self.launcher == "shell":
-            raise SystemExit("gh0st is running; launch Zeroagent from the grid, "
+            raise SystemExit("gh0st is running; launch TinyHermes from the grid, "
                              "or stop APPLaunch.service first")
         self.render()
 
