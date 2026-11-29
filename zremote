@@ -24,7 +24,9 @@ otherwise show prompt text, and a prompt can contain a token.
 
 PID tracking uses a pidfile, and `stop` verifies the PID's command line before
 killing it — a stale pidfile after PID reuse must not kill an unrelated
-process.
+process.  `start` refuses while any instance is running (including one launched
+from the gh0st grid); the app itself also holds an flock, so a race cannot
+produce two writers to /dev/fb0.
 """
 import argparse
 import json
@@ -46,6 +48,7 @@ KEY = CFG["remote"]["ssh_key"]
 OUT = os.path.expanduser(os.environ.get("ZERO_OUT", "~/.hermes/cache/scratch"))
 PIDFILE = CFG["remote"]["pidfile"]
 SOCK = CFG["device"]["ctl_sock"]
+LOCK = SOCK + ".lock"                   # zeroagent's single-instance flock
 LOG = CFG["remote"]["log"]
 APP = os.path.expanduser(os.environ.get("ZERO_APP", "~/bin/zeroagent"))
 
@@ -106,17 +109,52 @@ def shlex_quote(s):
 
 
 def cmd_status(args):
-    rc, out = ssh("cat %s 2>/dev/null; "
-                  "ps -eo pid,args --no-headers | "
-                  "awk '$2==\"python3\" && $3==\"%s\" {print \"RUNNING pid=\"$1}'; "
-                  "ls -l %s 2>/dev/null" % (PIDFILE, APP, SOCK))
+    # Walk the parent chain so a grid-launched instance is labelled as such;
+    # PS_APP catches both the SSH-started and the shell-spawned process.
+    script = (
+        "pids=$(%s); "
+        "if [ -z \"$pids\" ]; then echo 'not running'; else "
+        "for pid in $pids; do "
+        "p=$pid; who=manual; "
+        "while [ \"$p\" -gt 1 ] 2>/dev/null; do "
+        "c=$(cat /proc/$p/comm 2>/dev/null); "
+        "if [ \"$c\" = gh0st ]; then who=launcher; break; fi; "
+        "p=$(awk '{print $4}' /proc/$p/stat 2>/dev/null); "
+        "case \"$p\" in ''|*[!0-9]*) break;; esac; "
+        "done; "
+        "echo \"RUNNING pid=$pid ($who)\"; "
+        "done; fi; "
+        "pidf=$(cat %s 2>/dev/null); "
+        "[ -n \"$pidf\" ] && echo \"pidfile=$pidf\"; "
+        "ls -l %s 2>/dev/null"
+    ) % (PS_APP, PIDFILE, SOCK)
+    rc, out = ssh(script)
     print(out or "(no output)")
     return rc
 
 
 def cmd_start(args):
+    # Refuse rather than kill: the launcher owns the panel while its child
+    # runs.  The app's flock is the final backstop against a race.
     script = (
-        "for p in $(%s); do kill $p 2>/dev/null; done; sleep 1; "
+        "pids=$(%s); "
+        "if [ -n \"$pids\" ]; then "
+        "echo \"refusing: zeroagent already running (pid $pids); zremote stop it first\"; "
+        "exit 3; fi; "
+        "pidf=$(cat %s 2>/dev/null); "
+        "case \"$pidf\" in ''|*[!0-9]*) pidf=;; esac; "
+        "if [ -n \"$pidf\" ] && tr '\\0' ' ' < /proc/$pidf/cmdline 2>/dev/null "
+        "| grep -Fq -- '%s'; then "
+        "echo \"refusing: zeroagent already running (pid $pidf); zremote stop it first\"; "
+        "exit 3; fi; "
+        "if command -v flock >/dev/null 2>&1 && ! flock -n %s true 2>/dev/null; then "
+        "echo 'refusing: zeroagent holds the instance lock; zremote stop it first'; "
+        "exit 3; fi; "
+        "shell=$(pgrep -x gh0st 2>/dev/null | head -1); "
+        "if [ -n \"$shell\" ]; then "
+        "echo \"refusing: the gh0st shell is running (pid $shell); stop APPLaunch.service first\"; "
+        "exit 3; fi; "
+        "rm -f %s; "
         "( umask 077; : > %s; chmod 600 %s ); "
         "setsid %s >> %s 2>&1 < /dev/null & "
         "sleep 3; "
@@ -125,27 +163,49 @@ def cmd_start(args):
         "echo $pid > %s; echo \"started pid=$pid\"; "
         "else echo 'FAILED: app exited at startup; last log lines:'; "
         "tail -n 5 %s; exit 1; fi"
-    ) % (PS_APP, LOG, LOG, APP, LOG, PS_APP, PIDFILE, LOG)
+    ) % (PS_APP, PIDFILE, APP, LOCK, PIDFILE, LOG, LOG, APP, LOG,
+         PS_APP, PIDFILE, LOG)
     rc, out = ssh(script)
     print(out)
     return rc
 
 
 def cmd_stop(args):
-    # Kill only a PID whose command line is still our app.
+    # SIGTERM every instance (the grid-launched one has no pidfile), wait for
+    # the shell to see its child gone and repaint home, then clear the pidfile.
     script = (
-        "pid=$(cat %s 2>/dev/null); "
-        "if [ -n \"$pid\" ] && tr '\\0' ' ' < /proc/$pid/cmdline 2>/dev/null "
-        "| grep -q '%s'; then kill $pid 2>/dev/null; fi; "
-        "for p in $(%s); do kill $p 2>/dev/null; done; "
-        "rm -f %s; echo stopped" % (PIDFILE, APP, PS_APP, PIDFILE))
+        "pids=$(%s); "
+        "pidf=$(cat %s 2>/dev/null); "
+        "case \"$pidf\" in ''|*[!0-9]*) pidf=;; esac; "
+        "if [ -n \"$pidf\" ] && tr '\\0' ' ' < /proc/$pidf/cmdline 2>/dev/null "
+        "| grep -Fq -- '%s'; then pids=\"$pids $pidf\"; fi; "
+        "pids=$(printf '%%s\\n' $pids | sed '/^$/d' | sort -u | tr '\\n' ' '); "
+        "if [ -z \"$pids\" ]; then "
+        "if command -v flock >/dev/null 2>&1 && ! flock -n %s true 2>/dev/null; then "
+        "echo 'zeroagent holds the instance lock but no matching PID; stop it manually'; "
+        "exit 1; fi; "
+        "rm -f %s; echo 'not running'; exit 0; fi; "
+        "for p in $pids; do kill -TERM $p 2>/dev/null; done; "
+        "i=0; alive=\"$pids\"; "
+        "while [ $i -lt 40 ]; do "
+        "alive=''; "
+        "for p in $pids; do kill -0 $p 2>/dev/null && alive=\"$alive $p\"; done; "
+        "[ -z \"$alive\" ] && break; "
+        "i=$((i+1)); sleep 0.25; "
+        "done; "
+        "rm -f %s; "
+        "if [ -n \"$alive\" ]; then echo \"still running:$alive\"; exit 1; fi; "
+        "echo \"stopped pid(s):$pids\""
+    ) % (PS_APP, PIDFILE, APP, LOCK, PIDFILE, PIDFILE)
     rc, out = ssh(script)
     print(out)
     return rc
 
 
 def cmd_restart(args):
-    cmd_stop(args)
+    rc = cmd_stop(args)
+    if rc != 0:
+        return rc
     time.sleep(1)
     return cmd_start(args)
 
