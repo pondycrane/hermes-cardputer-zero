@@ -1,0 +1,6 @@
+# Injected evidence for docs/p2 (issue #10, phase P2): ESC pressed and
+# never released — the hold check fires at 0.7 s and the demo exits 0,
+# unlinking its pidfile and socket. Run WITHOUT --hold:
+#   input-demo --replay p2-esc-exit.txt
+1 1
+delay 900

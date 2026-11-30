@@ -1,0 +1,73 @@
+# Injected evidence for docs/p2 (issue #10, phase P2).
+# These events are DRIVEN INTO the input layer by input-demo --replay:
+# the device's /dev/uinput is root-owned 0600 and there is no sudo, so no
+# uinput device can be created. The same Tracker, renderer and exits run
+# as for physical keys, but this is injection, not physical typing.
+# Lines: "<keycode> <value>" evdev events (1=press 0=release), "delay <ms>".
+# Physical keypad typing remains NOT VERIFIED here — the human presses.
+
+# ESC tap: press + release under the 0.7 s hold threshold — clears input.
+1 1
+1 0
+delay 60
+# "rust "
+19 1
+19 0
+22 1
+22 0
+31 1
+31 0
+20 1
+20 0
+57 1
+57 0
+# "inputt"
+23 1
+23 0
+49 1
+49 0
+25 1
+25 0
+22 1
+22 0
+20 1
+20 0
+20 1
+20 0
+# backspace once: "rust inputt" -> "rust input"
+14 1
+14 0
+# shift layer: shift + 7 = '&'; shift stays down for '@' (shift + 2)
+42 1
+7 1
+7 0
+2 1
+2 0
+# sym layer from the device keymap (shift down: sym-first, shift ignored):
+# 92='/' 71='-' 73='=' 79=';' 89='|' 86='\'
+92 1
+92 0
+71 1
+71 0
+73 1
+73 0
+79 1
+79 0
+89 1
+89 0
+86 1
+86 0
+# arrows: up, up, down -> scroll lands on 1
+103 1
+103 0
+103 1
+103 0
+108 1
+108 0
+# tab off, tab on (hints row hides, then returns)
+15 1
+15 0
+15 1
+15 0
+# shift is still down here: the HUD shows it, and the capture pins it
+delay 500

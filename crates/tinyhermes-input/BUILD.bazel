@@ -1,6 +1,6 @@
 # P0 skeleton; input is P2.
 
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -10,5 +10,16 @@ rust_library(
     edition = "2021",
     deps = [
         "@crates//:libc",
+    ],
+)
+
+# The host-side tests: the keymap parser against the real device file
+# (testdata/keymap.map, read with include_str! at test compile time), the
+# chord state machine and the evdev record parser. No device needed.
+rust_test(
+    name = "tinyhermes_input_test",
+    crate = ":tinyhermes_input",
+    compile_data = [
+        "//crates/tinyhermes-input/testdata:keymap.map",
     ],
 )

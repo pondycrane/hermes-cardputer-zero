@@ -78,3 +78,16 @@ rust_binary(
         "//crates/tinyhermes-panel:tinyhermes_panel",
     ],
 )
+
+# The P2 demo: the input line on the device panel through tinyhermes-input —
+# the live read loop (no grab) or a replay script through the same tracker.
+rust_binary(
+    name = "input_demo",
+    srcs = ["src/bin/input_demo.rs"],
+    edition = "2021",
+    deps = [
+        ":tinyhermes",
+        "//crates/tinyhermes-input:tinyhermes_input",
+        "//crates/tinyhermes-panel:tinyhermes_panel",
+    ],
+)
