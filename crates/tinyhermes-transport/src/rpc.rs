@@ -61,8 +61,11 @@ pub enum Reply {
 pub enum Event {
     /// The dial succeeded and the subprotocol was accepted.
     Connected,
-    /// A response to one of our requests, attributed to its method.
-    Response { id: u64, method: String, reply: Reply },
+    /// A response to one of our requests, attributed to its method. `kind`
+    /// is the watchdog name the request was armed with ("check" vs "list"
+    /// for a `session.list`, say) — the app layer routes on it, the way
+    /// zeroagent's `list_purpose` did.
+    Response { id: u64, method: String, kind: Option<String>, reply: Reply },
     /// A gateway event (method with no id): `message.delta`,
     /// `approval.request`, `session.usage`, …
     GatewayEvent { kind: String, params: Value },
@@ -640,6 +643,7 @@ fn classify(shared: &Arc<Shared>, events: &std::sync::mpsc::Sender<Event>, msg: 
     let _ = events.send(Event::Response {
         id: rid,
         method: entry.method,
+        kind: entry.kind,
         reply,
     });
 }

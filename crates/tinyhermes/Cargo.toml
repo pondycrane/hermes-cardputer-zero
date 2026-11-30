@@ -12,6 +12,7 @@ tinyhermes-panel = { path = "../tinyhermes-panel" }
 tinyhermes-input = { path = "../tinyhermes-input" }
 tinyhermes-transport = { path = "../tinyhermes-transport" }
 serde_json.workspace = true
+libc.workspace = true
 gh0st-app.workspace = true
 
 # gh0st-ui's own dependency set, declared here so crate_universe generates

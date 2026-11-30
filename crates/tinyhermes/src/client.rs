@@ -1,0 +1,573 @@
+//! The real client: the app loop that owns the panel, the keypad, the
+//! control socket and the transport — the binary half of P4, with the
+//! [`App`] model from `tinyhermes-core` and the [`Link`] implemented over
+//! `tinyhermes-transport`'s [`Gateway`].
+//!
+//! Shape (zeroagent's `run` + `main`, threaded where Python was async):
+//!
+//! - the **loop thread** owns the [`App`]: it drains one combined event
+//!   channel (gateway events, control commands, keypad actions), renders
+//!   at most 10 Hz when something changed, and blinks at 2 Hz;
+//! - a **keypad thread** reads evdev (never grabbed) and resolves
+//!   [`Action`]s; in standalone mode it owns the held-Esc exit;
+//! - a **control thread** accepts on `/tmp/tinyhermes.sock` (0600) and
+//!   applies one JSON command per line;
+//! - the **reconnect thread** mints and dials with the 2→30 s backoff, and
+//!   a single-instance `flock` keeps a second panel writer out.
+
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use tinyhermes_core::app::{App as Model, Link, Reply, State};
+use tinyhermes_core::config::{log_path, lock_path, pidfile_path, DeviceConfig};
+use tinyhermes_core::control::{log_line, InstanceLock};
+use tinyhermes_core::session::migrate_legacy;
+use tinyhermes_input::chords::{Action, Tracker, ESC_HOLD_MS};
+use tinyhermes_input::keymap::{keymap_path, load_sym_map, SymMap};
+use tinyhermes_input::reader::Reader;
+use tinyhermes_input::signals;
+use tinyhermes_panel::canvas::Canvas;
+use tinyhermes_panel::font::FontStore;
+use tinyhermes_panel::screen::Screen;
+use tinyhermes_panel::theme;
+use tinyhermes_panel::{PANEL_H, PANEL_W};
+use tinyhermes_transport::{Event, Gateway, GatewayConfig, Reconnect, Tunnel};
+
+use crate::render::{draw, lines, picker_lines};
+
+/// Render coalescing cap (`FRAME_HZ` = 10).
+const FRAME_PERIOD: Duration = Duration::from_millis(100);
+/// The loop's wait quantum (Python's `asyncio.wait_for(..., 0.25)`), which
+/// is also the 2 Hz blink's granularity.
+const LOOP_TICK: Duration = Duration::from_millis(250);
+
+/// What one channel delivers to the loop thread.
+pub enum Msg {
+    Gw(Event),
+    Ctl(Value),
+    Key(Action),
+    /// The keypad thread noticed the held-Esc exit (standalone mode).
+    Quit(String),
+}
+
+/// The transport half of [`Link`]: the real [`Gateway`], plus the reconnect
+/// loop handle and the shared `last_session` id the loop re-reads (so a
+/// drop after /new reattaches the new session, not the old one).
+pub struct Glue {
+    gw: Gateway,
+    tunnel: Arc<Mutex<Tunnel>>,
+    last: Arc<Mutex<Option<String>>>,
+    reconnect: Mutex<Option<Reconnect>>,
+    tx: Sender<Msg>,
+}
+
+impl Glue {
+    pub fn new(
+        gw: Gateway,
+        tunnel: Arc<Mutex<Tunnel>>,
+        last: Arc<Mutex<Option<String>>>,
+        tx: Sender<Msg>,
+    ) -> Glue {
+        Glue { gw, tunnel, last, reconnect: Mutex::new(None), tx }
+    }
+
+    pub fn gw(&self) -> &Gateway {
+        &self.gw
+    }
+}
+
+impl Link for Glue {
+    fn call(&mut self, method: &str, params: Value) -> Option<u64> {
+        self.gw.call(method, params)
+    }
+
+    fn call_armed(&mut self, method: &str, params: Value, kind: &str) -> Option<u64> {
+        self.gw.call_armed(method, params, kind, None)
+    }
+
+    fn respond(&mut self, req_id: u64, result: Value) -> bool {
+        self.gw.respond(req_id, result)
+    }
+
+    fn respond_err(&mut self, req_id: u64, code: i64, message: &str) -> bool {
+        self.gw.respond_err(req_id, code, message)
+    }
+
+    fn set_session(&mut self, sid: Option<String>, stored_sid: Option<String>, ready: bool) {
+        self.gw.set_session(sid, stored_sid, ready);
+        *self.last.lock().unwrap() = read_last_file();
+    }
+
+    fn forget(&mut self) {
+        self.gw.forget();
+    }
+
+    fn close(&mut self) {
+        self.gw.close();
+    }
+
+    fn reconnect(&mut self) {
+        // Started at most once, however many close frames arrive.
+        let mut slot = self.reconnect.lock().unwrap();
+        let running = slot.as_ref().map(|r| r.is_running()).unwrap_or(false);
+        if running {
+            return;
+        }
+        let events = self.gw.event_sender();
+        *slot = Some(Reconnect::spawn(
+            self.tunnel.clone(),
+            self.gw.clone(),
+            self.last.clone(),
+            events,
+        ));
+    }
+
+    fn quit(&mut self) {
+        let _ = self.tx.send(Msg::Quit("quit".to_owned()));
+    }
+}
+
+fn read_last_file() -> Option<String> {
+    tinyhermes_core::session::read_last_session(
+        &tinyhermes_core::config::last_session_path(),
+    )
+}
+
+/// The transport reply → the model's reply (same shapes).
+fn core_reply(r: tinyhermes_transport::Reply) -> Reply {
+    match r {
+        tinyhermes_transport::Reply::Result(v) => Reply::Result(v),
+        tinyhermes_transport::Reply::Error { code, message } => Reply::Error { code, message },
+    }
+}
+
+/// Whether a gh0st shell process exists (`zeroagent`'s `gh0st_running`).
+pub fn gh0st_running() -> bool {
+    let Ok(dir) = std::fs::read_dir("/proc") else { return false };
+    for entry in dir.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !name.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        if let Ok(comm) = std::fs::read_to_string(format!("/proc/{name}/comm")) {
+            if comm.trim() == "gh0st" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// `zeroagent`'s `launched_by_gh0st`: [`Launcher::Grid`] when the shell
+/// spawned us (it passes `GH0ST_SHELL_FD`), [`Launcher::Refuse`] when one
+/// runs without having spawned us — a refusal, not a mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Launcher {
+    Grid,
+    Refuse,
+    Standalone,
+}
+
+pub fn launcher() -> Launcher {
+    if std::env::var_os("GH0ST_SHELL_FD").is_some() {
+        Launcher::Grid
+    } else if gh0st_running() {
+        Launcher::Refuse
+    } else {
+        Launcher::Standalone
+    }
+}
+
+/// The panel path: what the shell tells us first (its env channel wins over
+/// a config file), then `ZERO_FB` via the config, then `/dev/fb0`.
+pub fn fb_path(dev: &DeviceConfig) -> String {
+    std::env::var("LV_LINUX_FBDEV_DEVICE")
+        .or_else(|_| std::env::var("APPLAUNCH_LINUX_FBDEV_DEVICE"))
+        .unwrap_or_else(|_| dev.fb.clone())
+}
+
+struct Args {
+    fb: Option<String>,
+    map: Option<String>,
+    keypad: Vec<String>,
+    ctl_sock: Option<String>,
+}
+
+fn parse_args() -> Args {
+    let mut a = Args { fb: None, map: None, keypad: vec![], ctl_sock: None };
+    let mut it = std::env::args().skip(1);
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--fb" => a.fb = it.next(),
+            "--map" => a.map = it.next(),
+            "--keypad" => {
+                if let Some(p) = it.next() {
+                    a.keypad.push(p)
+                }
+            }
+            "--ctl-sock" => a.ctl_sock = it.next(),
+            other => {
+                eprintln!("tinyhermes: unknown argument {other}");
+                eprintln!(
+                    "usage: tinyhermes [--fb PATH] [--map PATH] [--keypad PATH]… [--ctl-sock PATH]"
+                );
+                std::process::exit(2);
+            }
+        }
+    }
+    a
+}
+
+/// `zeroagent`'s `main` + `run`: everything above the model. Returns the
+/// process exit code.
+pub fn run() -> i32 {
+    let args = parse_args();
+    let dev = DeviceConfig::load();
+    let gw_cfg = GatewayConfig::load();
+
+    // Adopt the Python client's last_session on first run, then read ours.
+    migrate_legacy(
+        &tinyhermes_core::config::legacy_last_session_path(),
+        &tinyhermes_core::config::last_session_path(),
+    );
+    let last = read_last_file();
+
+    let log = log_path(&dev.ctl_sock);
+    let ctl_sock = args
+        .ctl_sock
+        .clone()
+        .unwrap_or_else(|| std::env::var("ZERO_CTL_SOCK").unwrap_or_else(|_| dev.ctl_sock.clone()));
+
+    // ── the panel ──────────────────────────────────────────────────────
+    let fonts = FontStore::load();
+    for n in &fonts.notes {
+        log_line(&log, &format!("font: {n}"));
+    }
+    let fb = args.fb.clone().unwrap_or_else(|| fb_path(&dev));
+    let mut screen = match Screen::open_path(&fb) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("tinyhermes: cannot open the panel {fb}: {e}");
+            return 1;
+        }
+    };
+    let mut canvas = Canvas::filled(PANEL_W as usize, PANEL_H as usize, theme::BG);
+
+    // ── guards before the app touches anything else ────────────────────
+    let grid = launcher();
+    match grid {
+        Launcher::Refuse => {
+            eprintln!(
+                "tinyhermes: gh0st is running; launch TinyHermes from the grid, \
+                 or stop APPLaunch.service first"
+            );
+            return 1;
+        }
+        Launcher::Grid => log_line(&log, "launch: gh0st grid (passive keypad)"),
+        Launcher::Standalone => log_line(&log, "launch: standalone"),
+    }
+    let lock = match InstanceLock::acquire(&lock_path(&ctl_sock)) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
+    let pidfile = pidfile_path(&ctl_sock);
+    let _ = std::fs::write(&pidfile, format!("{}\n", std::process::id()));
+    // zeroagent's 0177 umask around the bind: the socket is private from
+    // the instant it exists. No thread exists yet, so the process-global
+    // umask is safe here (Control::open itself never touches it).
+    let control = {
+        let old = unsafe { libc::umask(0o177) };
+        let opened = tinyhermes_core::control::Control::open(&ctl_sock);
+        unsafe { libc::umask(old) };
+        match opened {
+            Ok(c) => Some(c),
+            Err(e) => {
+                eprintln!("tinyhermes: control socket {ctl_sock}: {e}");
+                return 1;
+            }
+        }
+    };
+
+    // ── the model and its channels ─────────────────────────────────────
+    let (tx, rx): (Sender<Msg>, Receiver<Msg>) = channel();
+    let (gw, gw_rx) = Gateway::new();
+    let tunnel = Arc::new(Mutex::new(Tunnel::new(gw_cfg.clone())));
+    let last_shared = Arc::new(Mutex::new(last.clone()));
+    let mut glue = Glue::new(gw.clone(), tunnel.clone(), last_shared.clone(), tx.clone());
+    let mut model = Model::new(tinyhermes_core::config::last_session_path());
+    // The startup resume-check target: the file's store key, if any.
+    model.resume_check = last.clone();
+
+    // First paint, then bring the gateway up in the background (Python
+    // renders before tunnel.up, so the panel never sits dark).
+    render_frame(&mut canvas, &mut model, &fonts, &mut screen, true);
+    glue.reconnect();
+
+    // ── the keypad thread ──────────────────────────────────────────────
+    let key_tx = tx.clone();
+    let keypad_paths: Vec<String> = if args.keypad.is_empty() {
+        tinyhermes_input::reader::scan_keypads()
+    } else {
+        args.keypad.clone()
+    };
+    let sym = load_sym_map(&keymap_path(args.map.as_deref()));
+    let ctl_sym_sym = sym.clone();
+    let keypad_handle = std::thread::Builder::new()
+        .name("keypad".into())
+        .spawn(move || keypad_loop(keypad_paths, sym, key_tx, grid == Launcher::Grid));
+
+    // ── the control thread ─────────────────────────────────────────────
+    let ctl_tx = tx.clone();
+    let ctl_sym = ctl_sym_sym;
+    let ctl_handle = std::thread::Builder::new()
+        .name("control".into())
+        .spawn(move || {
+            let control = control.expect("the control socket was opened above");
+            loop {
+            for cmd in control.read_commands() {
+                // `key` is resolved here, not at the call site: the control
+                // path must see the same sym layer the physical keys do
+                // (zeroagent's `key()` resolves in the app; here the app
+                // model has no device map, so the socket thread carries it).
+                if ctl_tx.send(Msg::Ctl(ctl_cmd_with_char(cmd, &ctl_sym))).is_err() {
+                    return;
+                }
+            }
+            }
+        });
+
+    // ── the gateway event pump ─────────────────────────────────────────
+    let pump_tx = tx.clone();
+    let pump_handle = std::thread::Builder::new()
+        .name("gateway-events".into())
+        .spawn(move || {
+            for ev in gw_rx {
+                if pump_tx.send(Msg::Gw(ev)).is_err() {
+                    return;
+                }
+            }
+        });
+
+    // ── the loop ───────────────────────────────────────────────────────
+    let term = signals::install();
+    let mut dirty = true;
+    let mut last_render = Instant::now() - FRAME_PERIOD;
+    let mut last_tick = blink_tick();
+    let mut exit_note = String::new();
+    loop {
+        if term.load(Ordering::SeqCst) {
+            exit_note = "SIGTERM — exiting".to_owned();
+            model.stop = true;
+        }
+        if model.stop {
+            break;
+        }
+        match rx.recv_timeout(LOOP_TICK) {
+            Ok(Msg::Gw(ev)) => {
+                apply_event(&mut model, &mut glue, ev, &log);
+                dirty = true;
+            }
+            Ok(Msg::Ctl(cmd)) => {
+                model.ctl_cmd(&cmd, &mut glue);
+                dirty = true;
+            }
+            Ok(Msg::Key(a)) => {
+                apply_action(&mut model, a, &mut glue);
+                dirty = true;
+            }
+            Ok(Msg::Quit(why)) => {
+                exit_note = why;
+                model.stop = true;
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        let tick = blink_tick();
+        if tick != last_tick {
+            last_tick = tick;
+            dirty = true;
+        }
+        if dirty && last_render.elapsed() >= FRAME_PERIOD {
+            render_frame(&mut canvas, &mut model, &fonts, &mut screen, false);
+            last_render = Instant::now();
+            dirty = false;
+        }
+    }
+
+    // ── teardown (zeroagent's `finally`) ───────────────────────────────
+    log_line(&log, &exit_note);
+    glue.close();
+    drop(glue);
+    drop(pump_handle);
+    drop(keypad_handle);
+    drop(ctl_handle);
+    let _ = std::fs::remove_file(&pidfile);
+    // the control thread owns the listener; unlink the path so the next
+    // start binds fresh
+    let _ = std::fs::remove_file(&ctl_sock);
+    drop(lock);
+    // leaving the SSH master behind strands the forward port; zeroagent's
+    // `tunnel.down()` runs on every clean exit
+    tunnel.lock().unwrap().down();
+    0
+}
+
+/// Enrich `{"cmd":"key","value":"KEY_X"}` with the char the device layers
+/// give that name, so the model's `key()` sees what the physical path sees.
+fn ctl_cmd_with_char(mut cmd: Value, sym: &SymMap) -> Value {
+    if cmd.get("cmd").and_then(Value::as_str) == Some("key") {
+        let name = cmd
+            .get("value")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_uppercase();
+        // SYM-first precedence, then the builtin layers unshifted: the
+        // control socket has no held-shift state.
+        let ch = sym.char_for_name(&name).or_else(|| {
+            tinyhermes_input::keys::char_for(&name, false)
+        });
+        if let Some(obj) = cmd.as_object_mut() {
+            obj.insert("ch".to_owned(), Value::from(ch.map(|c| c.to_string())));
+        }
+    }
+    cmd
+}
+
+fn blink_tick() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64 / 500)
+        .unwrap_or(0)
+}
+
+/// One gateway event into the model.
+fn apply_event(model: &mut Model, glue: &mut Glue, ev: Event, log: &str) {
+    match ev {
+        Event::Connected => model.on_connected(),
+        Event::Response { id: _, method, kind, reply } => {
+            model.on_response(&method, kind.as_deref(), &core_reply(reply), glue)
+        }
+        Event::GatewayEvent { kind, params } => model.on_gateway_event(&kind, &params, glue),
+        Event::ServerRequest { id, method, params } => {
+            model.on_server_request(id, &method, &params, glue)
+        }
+        Event::Timeout { kind, payload: _ } => model.on_timeout(&kind, glue),
+        Event::SendFail(text) => {
+            let secret = glue.gw().ticket_secret();
+            model.on_sendfail(&tinyhermes_transport::scrub(&text, secret.as_deref()), glue)
+        }
+        Event::Closed(err) => {
+            let secret = glue.gw().ticket_secret();
+            let err = err.map(|e| tinyhermes_transport::scrub(&e, secret.as_deref()));
+            model.on_closed(err.as_deref(), glue)
+        }
+        Event::ReconnectFailed { attempt: _, reason } => {
+            log_line(log, &format!("reconnect failed: {reason}"));
+            model.on_reconnect_failed(&reason)
+        }
+        Event::Reconnected => {}
+        Event::Note { text, err } => {
+            if err {
+                model.note_err(&text)
+            } else {
+                model.note(&text)
+            }
+        }
+    }
+}
+
+/// One keypad action into the model (`zeroagent`'s `on_keys` + `key`).
+fn apply_action(model: &mut Model, a: Action, glue: &mut Glue) {
+    match a {
+        Action::Char(c) => model.key("", Some(c), glue),
+        Action::Enter => model.key("KEY_ENTER", None, glue),
+        Action::Backspace => model.key("KEY_BACKSPACE", None, glue),
+        Action::Up => model.key("KEY_UP", None, glue),
+        Action::Down => model.key("KEY_DOWN", None, glue),
+        Action::Left | Action::Right => {}
+        Action::Tab => model.key("KEY_TAB", None, glue),
+        Action::Esc => model.key("KEY_ESC", None, glue),
+        Action::Quit => {
+            model.note("quit (Ctrl+C)");
+            model.stop = true;
+        }
+    }
+}
+
+/// Compose and flush one frame. `first` uses the full-frame `pwrite`
+/// (`Screen::show_all`), later frames write only dirty rows.
+fn render_frame(
+    canvas: &mut Canvas,
+    model: &mut Model,
+    fonts: &FontStore,
+    screen: &mut Screen,
+    first: bool,
+) {
+    let text_w = theme::TEXT_W;
+    let ls = if model.picker.is_some() {
+        picker_lines(model, fonts, text_w)
+    } else {
+        lines(model, fonts, text_w)
+    };
+    model.nlines = ls.len();
+    let blink = blink_tick() % 2 == 0;
+    // the working pulse phase, from the status pulse's own clock (Python's
+    // `int((time.time() - self.t0) * 2) % 2`)
+    let pulse = matches!(model.state, State::Working | State::Ask | State::Pick)
+        && (model.t0.elapsed().as_millis() as u64 / 500) % 2 == 0;
+    draw(canvas, model, fonts, &ls, blink, pulse);
+    let _ = if first { screen.show_all(canvas) } else { screen.show(canvas) };
+}
+
+/// The keypad read loop (never grabbed): resolve EV_KEY events into
+/// [`Action`]s and send them; in standalone mode the held-Esc gesture
+/// exits, in grid mode the shell owns the gesture and SIGTERMs us.
+fn keypad_loop(
+    keypads: Vec<String>,
+    sym: SymMap,
+    tx: Sender<Msg>,
+    grid: bool,
+) {
+    let mut reader = match Reader::open_paths(&keypads) {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = tx.send(Msg::Gw(Event::Note {
+                text: format!("no keypad ({e}) — drive via the control socket"),
+                err: false,
+            }));
+            return;
+        }
+    };
+    let mut tracker = Tracker::new(sym);
+    let started = Instant::now();
+    loop {
+        let now_ms = started.elapsed().as_millis() as u64;
+        if !grid && tracker.esc_held_ms(now_ms).map(|h| h >= ESC_HOLD_MS).unwrap_or(false) {
+            let _ = tx.send(Msg::Quit("esc held — exiting".to_owned()));
+            return;
+        }
+        match reader.wait(50) {
+            Ok(events) => {
+                for ev in events {
+                    if let Some(a) = tracker.on_event(ev.code, ev.value, now_ms) {
+                        if tx.send(Msg::Key(a)).is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+            Err(_) => return, // every device gone: the loop cannot read keys
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,1584 @@
+//! The app model: transcript reducer, session flows, slash commands, the
+//! picker and the approval/clarify prompt — the port of `zeroagent`'s `App`
+//! (issue #10, P4), with its outbound gateway calls behind the [`Link`]
+//! trait so the flow suite can drive it exactly the way the Python harness
+//! does: app + a fake transport, real code under test.
+//!
+//! Everything the Python client does on the UI thread lives here; the
+//! binary (`crates/tinyhermes`) owns the panel, the keypad, the control
+//! socket and the real transport, and feeds this model.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use serde_json::{json, Value};
+
+use crate::blocks::{as_text, field_text, tool_failed, tool_result_text, Block, Kind, ToolStatus};
+use crate::session::{clear_last_session, read_last_session, remember_session, session_row_sid};
+
+/// The transcript tail a resume restores (`RESUME_TAIL`): the panel only
+/// ever shows the last rows, so restoring 40 blocks is enough and keeps
+/// first paint fast.
+pub const RESUME_TAIL: usize = 40;
+/// `session.list` rows asked for (`PICKER_LIMIT`): the gateway returns 0
+/// rows for a larger limit. A list at this size makes the absence of a row
+/// inconclusive — the resume's own `not_found` path decides.
+pub const PICKER_LIMIT: usize = 100;
+/// Transcript rows visible at once (`MAX_LINES`, the panel geometry).
+pub const MAX_LINES: usize = 10;
+/// Body rows the resume picker keeps for its page hint (`PICKER_ROWS`).
+pub const PICKER_ROWS: usize = MAX_LINES - 1;
+
+/// The panel's states (`zeroagent`'s strings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Starting,
+    Idle,
+    Working,
+    Ask,
+    Pick,
+    Dead,
+}
+
+impl State {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            State::Starting => "starting",
+            State::Idle => "idle",
+            State::Working => "working",
+            State::Ask => "ask",
+            State::Pick => "pick",
+            State::Dead => "dead",
+        }
+    }
+}
+
+/// How a pending approval/clarify arrived: the canonical owner publishes
+/// `approval.request` / `clarify.request` *events* answered with the
+/// `approval.respond` / `clarify.respond` methods, an older owner sends a
+/// server→client *request* answered inline with the JSON-RPC id. A client
+/// that only knows one shape never sees the prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Via {
+    Event,
+    Request,
+}
+
+/// The correlated reply to one of our requests.
+#[derive(Clone, Debug)]
+pub enum Reply {
+    Result(Value),
+    Error { code: i64, message: String },
+}
+
+/// A pending approval/clarify prompt (`zeroagent`'s `self.pending`).
+#[derive(Clone, Debug)]
+pub struct Pending {
+    /// The block id the prompt card was stored under.
+    pub key: String,
+    pub method: String,
+    /// The server request's id, for the inline transport.
+    pub id: Option<u64>,
+    pub via: Via,
+    pub prompt_id: Option<String>,
+    pub generation: Option<Value>,
+    pub params: Value,
+}
+
+/// The outbound gateway half the App calls into. The real transport
+/// implements it in the binary; the flow suite implements it with a fake
+/// that records what was sent — the port of the Python harness's `FakeWS`.
+pub trait Link {
+    /// Send a request; `Some(id)` when the send reached the socket.
+    fn call(&mut self, method: &str, params: Value) -> Option<u64>;
+    /// Send a request with the watchdog armed: `Event::Timeout{kind}` fires
+    /// when it is not answered in time, and a late reply is attributed to
+    /// nothing (popped by the fire).
+    fn call_armed(&mut self, method: &str, params: Value, kind: &str) -> Option<u64>;
+    /// Answer a server request with a result (inline transport).
+    fn respond(&mut self, req_id: u64, result: Value) -> bool;
+    /// Answer a server request with a JSON-RPC error.
+    fn respond_err(&mut self, req_id: u64, code: i64, message: &str) -> bool;
+    /// Mirror the App's session state down into the transport, whose
+    /// reconnect loop and submit guard read it.
+    fn set_session(&mut self, sid: Option<String>, stored_sid: Option<String>, ready: bool);
+    /// `zeroagent`'s `forget`: the session is gone, however alive the socket.
+    fn forget(&mut self);
+    /// Drop the socket; the reconnect loop takes over.
+    fn close(&mut self);
+    /// Start (at most once) the reconnect loop.
+    fn reconnect(&mut self);
+    /// Leave the run loop.
+    fn quit(&mut self);
+}
+
+/// The session-identity state the App owns. The rules it follows are the
+/// issue's session-identity section: a runtime id is for `prompt.submit`, a
+/// store key is what `session.list` rows carry, what survives a restart and
+/// what the picker filters on — and one must never become the other.
+#[derive(Clone, Debug, Default)]
+pub struct Session {
+    /// Runtime id (`session_id`), the one `prompt.submit` wants.
+    pub sid: Option<String>,
+    /// Store key (`stored_session_id` / `session_key` / `resumed`), never a
+    /// runtime id.
+    pub stored_sid: Option<String>,
+    pub ready: bool,
+}
+
+/// The app model.
+pub struct App {
+    pub blocks: Vec<Block>,
+    pub input: String,
+    pub scroll: usize,
+    pub state: State,
+    pub model: String,
+    pub ctx: i64,
+    /// Picker title of the current session, when known.
+    pub session_title: String,
+    /// Short session identity for the top bar: the title when known, else
+    /// the store id's tail (the renderer fits it).
+    pub session_marker: String,
+    pub show_thought: bool,
+    pub session: Session,
+    /// The line count the renderer reported last frame; the scroll clamp
+    /// reads it (Python sets `self.nlines` in `render`).
+    pub nlines: usize,
+    /// Bumped on every structural change of `blocks` (reset, restore,
+    /// trim), for the renderer's line cache.
+    pub epoch: u64,
+    /// Outstanding approval/clarify.
+    pub pending: Option<Pending>,
+    /// Selected choice index for the pending prompt, or the picker row.
+    pub pick: usize,
+    /// `session.list` rows while /resume is open.
+    pub picker: Option<Vec<Value>>,
+    pub picker_page: usize,
+    /// A `session.list` round-trip is outstanding; Esc cancels the wait and
+    /// a late reply is dropped.
+    pub await_list: bool,
+    /// The stored id the startup resume-check was issued for, so its
+    /// `session.list` reply is attributed to the check and not the picker.
+    pub resume_check: Option<String>,
+    /// `last_session` path (`~/.config/tinyhermes/last_session`).
+    pub last_session: PathBuf,
+    /// The status pulse phase restarts on an `agent.step` (Python's `t0`).
+    pub t0: Instant,
+    /// Whether the app should leave the run loop (Ctrl+C, /quit, SIGTERM).
+    pub stop: bool,
+    turn_id: Option<String>,
+    cur_msg: Option<usize>,
+    cur_thought: Option<usize>,
+    seg_off: HashMap<(Option<String>, Option<String>), usize>,
+    submissions: u64,
+}
+
+impl App {
+    pub fn new(last_session: PathBuf) -> App {
+        App {
+            blocks: Vec::new(),
+            input: String::new(),
+            scroll: 0,
+            state: State::Starting,
+            model: String::new(),
+            ctx: 0,
+            session_title: String::new(),
+            session_marker: String::new(),
+            show_thought: true,
+            session: Session::default(),
+            nlines: 0,
+            epoch: 0,
+            pending: None,
+            pick: 0,
+            picker: None,
+            picker_page: 0,
+            await_list: false,
+            resume_check: None,
+            last_session,
+            t0: Instant::now(),
+            stop: false,
+            turn_id: None,
+            cur_msg: None,
+            cur_thought: None,
+            seg_off: HashMap::new(),
+            submissions: 0,
+        }
+    }
+
+    /// `zeroagent`'s read: the id to resume, if the file carries one.
+    pub fn last(&self) -> Option<String> {
+        read_last_session(&self.last_session)
+    }
+
+    // ── transcript ─────────────────────────────────────────────────────
+    /// Short session identity for the top bar: title, else store-id tail.
+    fn marker_for(&self, title: Option<&str>, sid: Option<&str>) -> String {
+        if let Some(t) = title {
+            if !t.is_empty() {
+                return t.to_owned();
+            }
+        }
+        match sid {
+            Some(s) if !s.is_empty() => s.chars().rev().take(8).collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect(),
+            _ => String::new(),
+        }
+    }
+
+    /// Drop every row of the current session (before a new session paints).
+    pub fn reset_transcript(&mut self) {
+        self.blocks.clear();
+        self.cur_msg = None;
+        self.cur_thought = None;
+        self.turn_id = None;
+        self.seg_off.clear();
+        self.scroll = 0;
+        self.picker = None;
+        self.picker_page = 0;
+        self.pick = 0;
+        // A new session takes over; an outstanding /resume list reply must
+        // not pop a picker over it when it finally lands.
+        self.await_list = false;
+        self.epoch += 1;
+    }
+
+    fn push(&mut self, b: Block) -> usize {
+        self.blocks.push(b);
+        if self.blocks.len() > crate::blocks::MAX_BLOCKS {
+            let drop = self.blocks.len() - crate::blocks::MAX_BLOCKS;
+            self.blocks.drain(..drop);
+            if let Some(i) = self.cur_msg.as_mut() {
+                *i = i.saturating_sub(drop);
+            }
+            if let Some(i) = self.cur_thought.as_mut() {
+                *i = i.saturating_sub(drop);
+            }
+            self.epoch += 1;
+        }
+        self.blocks.len() - 1
+    }
+
+    /// The streaming reply block, created on first delta.
+    fn current_msg(&mut self) -> usize {
+        match self.cur_msg {
+            Some(i) => i,
+            None => {
+                let i = self.push(Block::new(Kind::Agent));
+                self.cur_msg = Some(i);
+                i
+            }
+        }
+    }
+
+    /// The streaming reasoning block, created on first delta.
+    fn current_thought(&mut self) -> usize {
+        match self.cur_thought {
+            Some(i) => i,
+            None => {
+                let i = self.push(Block::new(Kind::Thought));
+                self.cur_thought = Some(i);
+                i
+            }
+        }
+    }
+
+    pub fn note(&mut self, text: &str) {
+        let mut b = Block::new(Kind::Sys);
+        b.set_text(text);
+        self.push(b);
+    }
+
+    pub fn note_err(&mut self, text: &str) {
+        let mut b = Block::new(Kind::Err);
+        b.set_text(text);
+        self.push(b);
+    }
+
+    /// Replace the transcript with the tail of a resumed session.
+    ///
+    /// The display projection can be long; the panel only ever shows the
+    /// last rows, so restoring the last [`RESUME_TAIL`] blocks is enough and
+    /// keeps first paint fast. Walk backwards so empty assistant rows beside
+    /// tool rows do not eat the budget.
+    pub fn load_transcript(&mut self, rows: &Value) {
+        self.blocks.clear();
+        self.cur_msg = None;
+        self.cur_thought = None;
+        self.turn_id = None;
+        self.seg_off.clear();
+        self.scroll = 0;
+        self.state = State::Idle;
+        self.epoch += 1;
+        let rows = match rows {
+            Value::Array(a) => a,
+            _ => return,
+        };
+        let mut tail: Vec<Block> = Vec::new();
+        for row in rows.iter().rev() {
+            if tail.len() >= RESUME_TAIL {
+                break;
+            }
+            if !row.is_object() {
+                continue;
+            }
+            let role = field_text(row, "role");
+            // session.resume/session.history rows carry the gateway's message
+            // shape: `content` (and `tool_name`), not the UI's `text`.
+            let mut text = field_text(row, "content");
+            if text.is_empty() {
+                text = field_text(row, "text");
+            }
+            match role.as_str() {
+                "user" => {
+                    let mut b = Block::new(Kind::User);
+                    b.set_text(&text);
+                    tail.push(b);
+                }
+                "assistant" => {
+                    if !text.trim().is_empty() {
+                        let mut b = Block::new(Kind::Agent);
+                        b.set_text(&text);
+                        tail.push(b);
+                    }
+                }
+                "tool" => {
+                    let mut name = field_text(row, "tool_name");
+                    if name.is_empty() {
+                        name = field_text(row, "name");
+                    }
+                    if name.is_empty() {
+                        name = "tool".to_owned();
+                    }
+                    let mut b = Block::new(Kind::Tool);
+                    b.name = name.clone();
+                    b.context = name;
+                    b.status = Some(ToolStatus::Done);
+                    tail.push(b);
+                }
+                _ => {}
+            }
+        }
+        for b in tail.into_iter().rev() {
+            self.push(b);
+        }
+    }
+
+    fn update_meta(&mut self, res: &Value) {
+        for key in ["info", "usage"] {
+            let Some(src) = res.get(key).filter(|v| v.is_object()) else {
+                continue;
+            };
+            if let Some(Value::String(m)) = src.get("model") {
+                if !m.is_empty() {
+                    self.model = m.clone();
+                }
+            }
+            if let Some(used) = src.get("context_used").and_then(Value::as_f64) {
+                self.ctx = used as i64;
+            }
+        }
+    }
+
+    /// Fetch the stored transcript for a resumed live session.
+    fn request_history(&mut self, link: &mut dyn Link) {
+        if let Some(sid) = self.session.sid.clone() {
+            link.call_armed("session.history", json!({"session_id": sid}), "history");
+        }
+    }
+
+    /// `session.create` with the shared timeout: /new and every fallback.
+    pub fn create_session(&mut self, link: &mut dyn Link) {
+        self.state = State::Starting;
+        link.call_armed("session.create", json!({"source": "cli"}), "create");
+    }
+
+    /// `session.resume` with the shared timeout; the transcript is dropped
+    /// before the round-trip, never carried across the swap.
+    pub fn resume_session(&mut self, sid: &str, link: &mut dyn Link) {
+        self.reset_transcript();
+        // The picker title survives: the reply's marker wants it (only the
+        // marker itself is dropped — zeroagent's resume_session).
+        self.session_marker.clear();
+        self.state = State::Starting;
+        link.call_armed("session.resume", json!({"session_id": sid}), "resume");
+    }
+
+    /// The startup membership check answered (`zeroagent`'s
+    /// `resume_checked`).
+    ///
+    /// Resume the row that still carries the stored id; an id the store no
+    /// longer knows means the file is stale: clear it and start fresh
+    /// instead of resuming or erroring. When the list came back at its limit
+    /// the absence is inconclusive (rows may exist beyond the cap), so the
+    /// resume is attempted and its own not_found path clears the file.
+    pub fn resume_checked(&mut self, last: &str, res: &Value, link: &mut dyn Link) {
+        let rows = res.get("sessions").filter(|v| v.is_array()).and_then(Value::as_array);
+        let mut row: Option<&Value> = None;
+        if let Some(rows) = rows {
+            for r in rows {
+                if session_row_sid(r) == Some(last) {
+                    row = Some(r);
+                    break;
+                }
+            }
+        }
+        match row {
+            None => {
+                if let Some(rows) = rows {
+                    if rows.len() >= PICKER_LIMIT {
+                        // list truncated: absence proves nothing, let resume decide
+                        self.note("last session not listed · trying resume");
+                        self.resume_session(last, link);
+                        return;
+                    }
+                }
+                clear_last_session(&self.last_session);
+                self.note_err("last session gone · new session");
+                self.state = State::Starting;
+                self.create_session(link);
+            }
+            Some(row) => {
+                let sid = session_row_sid(row).unwrap_or(last).to_owned();
+                // a store key, validated against session.list
+                self.session.stored_sid = Some(sid.clone());
+                self.session_title = field_text(row, "title");
+                self.note("resuming last session");
+                self.resume_session(&sid, link);
+            }
+        }
+    }
+
+    /// One handler for every session request that never answered.
+    ///
+    /// A socket that stays open but stops replying must not leave the panel
+    /// in `starting` or `pick`: each kind has a way out.
+    pub fn on_timeout(&mut self, kind: &str, link: &mut dyn Link) {
+        match kind {
+            "resume" => {
+                // The resume round-trip died silently (startup or picker swap).
+                self.session.sid = None;
+                self.session.stored_sid = None;
+                self.session.ready = false;
+                self.reset_transcript();
+                self.session_title.clear();
+                self.session_marker.clear();
+                self.note_err("resume timed out · new session");
+                self.create_session(link);
+            }
+            "check" => {
+                // The membership list never answered; do not resume blind,
+                // and leave last_session alone (it may still be valid next
+                // start). The check itself is dead: a later one validates
+                // against whatever the file holds then.
+                self.resume_check = None;
+                self.note_err("resume check timed out · new session");
+                self.create_session(link);
+            }
+            "create" => {
+                self.note_err("session create timed out · reconnecting");
+                self.forget(link);
+                self.state = State::Dead;
+                link.close();
+                link.reconnect();
+            }
+            "list" => {
+                self.await_list = false;
+                self.note_err("session list timed out");
+                self.state = State::Idle;
+            }
+            "history" => {
+                self.note_err("transcript timed out");
+                self.state = State::Idle;
+            }
+            _ => {}
+        }
+    }
+
+    fn forget(&mut self, link: &mut dyn Link) {
+        self.session.ready = false;
+        self.session.sid = None;
+        self.session.stored_sid = None;
+        link.set_session(None, None, false);
+    }
+
+    /// Show the /resume picker from a `session.list` reply: rows with an id,
+    /// minus the current session's two ids.
+    pub fn show_picker(&mut self, res: &Value) {
+        let rows = res.get("sessions").and_then(Value::as_array);
+        let mut rows: Vec<Value> = rows
+            .map(|a| {
+                a.iter()
+                    .filter(|r| {
+                        r.is_object()
+                            && session_row_sid(r)
+                                .filter(|sid| {
+                                    Some(*sid) != self.session.stored_sid.as_deref()
+                                        && Some(*sid) != self.session.sid.as_deref()
+                                })
+                                .is_some()
+                    })
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if rows.is_empty() {
+            self.note_err("no stored sessions");
+            self.state = State::Idle;
+            return;
+        }
+        rows.shrink_to_fit();
+        self.picker = Some(rows);
+        self.pick = 0;
+        self.picker_page = 0;
+        self.scroll = 0;
+        self.state = State::Pick;
+    }
+
+    /// The picker rows' `(id, title, message_count)` for the renderer.
+    pub fn picker_rows(&self) -> Vec<(String, String, String)> {
+        let rows = self.picker.as_deref().unwrap_or(&[]);
+        rows.iter()
+            .map(|r| {
+                let mut title = field_text(r, "title");
+                if title.is_empty() {
+                    title = "(untitled)".to_owned();
+                }
+                let count = match r.get("message_count") {
+                    Some(Value::Number(n)) => n.to_string(),
+                    _ => "?".to_owned(),
+                };
+                (
+                    session_row_sid(r).unwrap_or_default().to_owned(),
+                    title,
+                    count,
+                )
+            })
+            .collect()
+    }
+
+    /// Resume the picker row `self.pick` points at.
+    pub fn resume_selected(&mut self, link: &mut dyn Link) {
+        // Copy what the row says before the picker is dropped: the borrow
+        // cannot outlive the reassignment below.
+        let Some(rows) = self.picker.as_deref() else { return };
+        if self.pick >= rows.len() {
+            return;
+        }
+        if !self.session.ready {
+            self.picker = None;
+            self.picker_page = 0;
+            self.state = State::Idle;
+            self.note_err("gateway not ready");
+            return;
+        }
+        let row = &rows[self.pick];
+        let sid = session_row_sid(row).unwrap_or_default().to_owned();
+        let mut title = field_text(row, "title");
+        if title.is_empty() {
+            title = "(untitled)".to_owned();
+        }
+        let row_title = field_text(row, "title");
+        self.picker = None;
+        self.pick = 0;
+        self.picker_page = 0;
+        self.scroll = 0;
+        if sid.is_empty() {
+            self.note_err("session has no id");
+            self.state = State::Idle;
+            return;
+        }
+        // Drop the previous session's rows before the resume round-trip; the
+        // resumed transcript replaces them when the reply lands. Waiting for
+        // the reply would leave the old dialog on screen.
+        self.forget(link);
+        // a store key, straight from session.list
+        self.session.stored_sid = Some(sid.clone());
+        self.session_title = row_title;
+        self.note(&format!("resuming: {}", title.chars().take(60).collect::<String>()));
+        self.resume_session(&sid, link);
+    }
+
+    // ── gateway events in ──────────────────────────────────────────────
+    /// A server→client request (method + id): `approval` / `clarify` inline,
+    /// or anything else — which is answered `-32601`, because an empty `{}`
+    /// result would look like success and let the agent act on an answer
+    /// nobody gave.
+    pub fn on_server_request(
+        &mut self,
+        id: u64,
+        method: &str,
+        params: &Value,
+        link: &mut dyn Link,
+    ) {
+        if method == "approval" || method == "clarify" {
+            self.on_request(method, params, Some(id), Via::Request, link);
+        } else {
+            self.note_err(&format!("{method} requested (unsupported)"));
+            link.respond_err(id, -32601, &format!("no handler for {method} on this client"));
+        }
+    }
+
+    /// A gateway event (method with no id) — the reducer.
+    ///
+    /// The wire shape is an envelope: `{"method": "event", "params":
+    /// {"type": "message.delta", "payload": {…}}}` — zeroagent's `_on_rpc`
+    /// unwraps it exactly here, and so does this entry: a `kind` of
+    /// `"event"` carrying a `type` is unwrapped, anything else (the flow
+    /// suite's direct calls, already-unwrapped shapes) is taken as-is.
+    pub fn on_gateway_event(&mut self, kind: &str, pl: &Value, link: &mut dyn Link) {
+        if kind == "event" {
+            if let Some(Value::String(t)) = pl.get("type") {
+                let payload = pl.get("payload").cloned().unwrap_or(Value::Null);
+                return self.on_gateway_event(t, &payload, link);
+            }
+        }
+        match kind {
+            "message.start" => {
+                let tid = pl.get("turn_id").and_then(Value::as_str).map(String::from);
+                if tid.is_some() && tid == self.turn_id {
+                    return; // re-sent frame of the turn we have
+                }
+                self.turn_id = tid;
+                self.state = State::Working;
+                self.cur_msg = None;
+                // an interrupted turn's thought ends here
+                self.cur_thought = None;
+                self.seg_off.clear();
+                let disp = field_text(pl, "display_text");
+                if !disp.is_empty() {
+                    self.note(&disp);
+                }
+            }
+            "message.delta" => {
+                let Some(t) = pl.get("text") else { return }; // segment boundary
+                let seg = pl.get("segment").and_then(Value::as_str).map(String::from);
+                let off = pl.get("offset").and_then(Value::as_i64);
+                let tid = pl
+                    .get("turn_id")
+                    .and_then(Value::as_str)
+                    .map(String::from)
+                    .or_else(|| self.turn_id.clone());
+                if let (Some(seg), Some(off)) = (seg.clone(), off) {
+                    let key = (tid.clone(), Some(seg));
+                    let applied = *self.seg_off.get(&key).unwrap_or(&0);
+                    if off < applied as i64 {
+                        return; // already applied this chunk
+                    }
+                    let len = as_text(t).chars().count() as i64;
+                    self.seg_off.insert(key, (off + len) as usize);
+                }
+                let t = as_text(t);
+                let i = self.current_msg();
+                self.blocks[i].add_chunk(&t);
+                self.state = State::Working;
+            }
+            "thinking.delta" | "reasoning.delta" => {
+                let Some(t) = pl.get("text") else { return };
+                if as_text(t).is_empty() {
+                    return;
+                }
+                // Buffered even when reasoning is hidden, so Tab can reveal
+                // it afterwards instead of showing nothing.
+                let t = as_text(t);
+                let i = self.current_thought();
+                self.blocks[i].add_chunk(&t);
+            }
+            "reasoning.available" => {
+                let Some(t) = pl.get("text") else { return };
+                let txt = as_text(t);
+                if txt.is_empty() {
+                    return;
+                }
+                // Same content as the reasoning.delta stream we already
+                // rendered; update it in place instead of stacking a copy.
+                match self.cur_thought {
+                    Some(i) => self.blocks[i].set_text(&txt),
+                    None => {
+                        let i = self.push(Block::new(Kind::Thought));
+                        self.blocks[i].set_text(&txt);
+                        self.cur_thought = Some(i);
+                    }
+                }
+            }
+            "message.interim" => {
+                let Some(t) = pl.get("text") else { return };
+                let t = as_text(t);
+                if t.is_empty() {
+                    return;
+                }
+                let mut b = Block::new(Kind::Agent);
+                b.set_text(&t);
+                self.push(b);
+            }
+            "tool.generating" => {
+                self.cur_thought = None;
+                self.cur_msg = None;
+                let mut b = Block::new(Kind::Tool);
+                b.tool_id = None;
+                b.name = pl.get("name").and_then(Value::as_str).unwrap_or("tool").to_owned();
+                b.context = field_text(pl, "context");
+                b.status = Some(ToolStatus::Generating);
+                self.push(b);
+            }
+            "tool.start" => {
+                self.cur_thought = None;
+                self.cur_msg = None;
+                // a "generating" placeholder for this call becomes the real row
+                if matches!(
+                    self.blocks.last().map(|b| (&b.kind, &b.status)),
+                    Some((Kind::Tool, Some(ToolStatus::Generating)))
+                ) {
+                    self.blocks.pop();
+                }
+                let tid = pl.get("tool_id").and_then(Value::as_str).map(String::from);
+                // Re-sent start for a call already on screen: update, don't
+                // duplicate.
+                if let Some(tid) = &tid {
+                    for b in self.blocks.iter_mut().rev() {
+                        if b.kind == Kind::Tool && b.tool_id.as_deref() == Some(tid) {
+                            b.status = Some(ToolStatus::Running);
+                            b.version += 1;
+                            return;
+                        }
+                    }
+                }
+                let mut b = Block::new(Kind::Tool);
+                b.tool_id = tid;
+                b.name = pl.get("name").and_then(Value::as_str).unwrap_or("tool").to_owned();
+                b.context = ["context", "preview", "args_text"]
+                    .iter()
+                    .map(|k| field_text(pl, k))
+                    .find(|s| !s.is_empty())
+                    .unwrap_or_default();
+                b.status = Some(ToolStatus::Running);
+                self.push(b);
+            }
+            "tool.complete" => {
+                let tid = pl.get("tool_id").and_then(Value::as_str).map(String::from);
+                // Newest first, then stop: a duplicate tool_id must not
+                // rewrite every earlier row. A result with no matching start
+                // still gets a row, so a lost tool output is never silently
+                // invisible.
+                let mut hit: Option<usize> = None;
+                if let Some(tid) = &tid {
+                    for (i, b) in self.blocks.iter().enumerate().rev() {
+                        if b.kind == Kind::Tool && b.tool_id.as_deref() == Some(tid) {
+                            hit = Some(i);
+                            break;
+                        }
+                    }
+                }
+                let i = match hit {
+                    Some(i) => i,
+                    None => {
+                        let mut b = Block::new(Kind::Tool);
+                        b.tool_id = tid;
+                        b.name =
+                            pl.get("name").and_then(Value::as_str).unwrap_or("tool").to_owned();
+                        b.context = "(result with no start)".to_owned();
+                        b.status = Some(ToolStatus::Running);
+                        self.push(b)
+                    }
+                };
+                let b = &mut self.blocks[i];
+                b.status = Some(if tool_failed(pl) { ToolStatus::Failed } else { ToolStatus::Done });
+                b.result = tool_result_text(pl);
+                b.version += 1;
+            }
+            "message.complete" => {
+                let status = field_text(pl, "status");
+                let mut err = field_text(pl, "error");
+                if err.is_empty() {
+                    err = field_text(pl, "failure_reason");
+                }
+                let mut t = field_text(pl, "text");
+                if t.is_empty() {
+                    t = field_text(pl, "rendered");
+                }
+                if !t.is_empty() {
+                    match self.cur_msg {
+                        None => {
+                            let mut b = Block::new(Kind::Agent);
+                            b.set_text(&t);
+                            self.push(b);
+                        }
+                        Some(i) => self.blocks[i].set_text(&t),
+                    }
+                }
+                let r = field_text(pl, "reasoning");
+                if !r.is_empty() && self.show_thought && self.cur_thought.is_none() {
+                    let i = self.push(Block::new(Kind::Thought));
+                    self.blocks[i].set_text(&r);
+                }
+                let warn = field_text(pl, "warning");
+                if !warn.is_empty() {
+                    let warn = warn.chars().take(200).collect::<String>();
+                    self.note_err(&warn);
+                }
+                if status == "error" || !err.is_empty() {
+                    let err = if err.is_empty() { "turn failed".to_owned() } else { err };
+                    self.note_err(&err.chars().take(200).collect::<String>());
+                    self.state = State::Dead;
+                } else if status == "interrupted" {
+                    self.note_err("interrupted");
+                    self.state = State::Idle;
+                } else {
+                    self.state = State::Idle;
+                }
+                self.cur_msg = None;
+                self.cur_thought = None;
+                self.turn_id = None;
+            }
+            "session.usage" => {
+                let u = pl.get("usage");
+                if let Some(obj) = u.filter(|v| v.is_object()) {
+                    if let Some(Value::String(m)) = obj.get("model") {
+                        if !m.is_empty() {
+                            self.model = m.clone();
+                        }
+                    }
+                    if let Some(cu) = obj.get("context_used").and_then(Value::as_f64) {
+                        self.ctx = cu as i64; // a reported 0 is a real 0
+                    }
+                }
+            }
+            "error" => {
+                let m = field_text(pl, "message");
+                self.note_err(&m.chars().take(200).collect::<String>());
+                self.state = State::Idle;
+            }
+            "session.reclaimed" => {
+                self.forget(link);
+                self.note_err("session reclaimed · re-creating");
+                link.call("session.create", json!({"source": "cli"}));
+            }
+            "agent.step" => {
+                self.state = State::Working;
+                self.t0 = Instant::now(); // restart the status pulse phase
+            }
+            "approval.request" => {
+                // canonical owner: an event, not a server request
+                self.on_request("approval", pl, None, Via::Event, link);
+            }
+            "clarify.request" => {
+                self.on_request("clarify", pl, None, Via::Event, link);
+            }
+            "approval.cancelled" | "approval.settled" | "clarify.settled" => {
+                if self.pending.is_some() {
+                    self.pending = None;
+                    if self.state == State::Ask {
+                        // never sit in ask with no prompt to answer
+                        self.state = State::Working;
+                    }
+                    if kind.ends_with("cancelled") {
+                        self.note_err(kind.replace('.', " ").as_str());
+                    } else {
+                        self.note(&kind.replace('.', " "));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Show an approval/clarify prompt (`zeroagent`'s `on_request`).
+    pub fn on_request(
+        &mut self,
+        method: &str,
+        pl: &Value,
+        req_id: Option<u64>,
+        via: Via,
+        _link: &mut dyn Link,
+    ) {
+        let key = match req_id {
+            Some(id) => id.to_string(),
+            None => pl
+                .get("prompt_id")
+                .and_then(Value::as_str)
+                .unwrap_or("req")
+                .to_owned(),
+        };
+        // An approval/clarify must not stay hidden behind the /resume picker.
+        if self.picker.is_some() {
+            self.picker = None;
+            self.picker_page = 0;
+            self.scroll = 0;
+        }
+        self.pending = Some(Pending {
+            key: key.clone(),
+            method: method.to_owned(),
+            id: req_id,
+            via,
+            prompt_id: pl.get("prompt_id").and_then(Value::as_str).map(String::from),
+            generation: pl.get("execution_generation").cloned(),
+            params: pl.clone(),
+        });
+        self.pick = 0;
+        let mut b = Block::new(Kind::Req);
+        b.name = key;
+        if method == "approval" {
+            let cmd = field_text(pl, "command");
+            let cmd = cmd.chars().take(120).collect::<String>();
+            b.context = if cmd.is_empty() {
+                let d = field_text(pl, "description");
+                d.chars().take(120).collect::<String>()
+            } else {
+                cmd
+            };
+            b.choices = pl
+                .get("choices")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().map(as_text).collect())
+                .unwrap_or_else(|| {
+                    ["once", "session", "always", "deny"].iter().map(|s| s.to_string()).collect()
+                });
+            b.approval = true;
+        } else {
+            let questions = pl.get("questions").and_then(Value::as_array);
+            let (ctx, choices, qid) = match questions {
+                Some(qs) if !qs.is_empty() => {
+                    let q = qs[0].as_object();
+                    let ctx = q
+                        .and_then(|o| o.get("question"))
+                        .map(as_text)
+                        .unwrap_or_default();
+                    let ctx = ctx.chars().take(160).collect::<String>();
+                    let choices = q
+                        .and_then(|o| o.get("choices"))
+                        .and_then(Value::as_array)
+                        .map(|a| a.iter().map(as_text).collect::<Vec<_>>())
+                        .unwrap_or_default();
+                    let qid = q
+                        .and_then(|o| o.get("qid"))
+                        .map(as_text)
+                        .filter(|s| !s.is_empty());
+                    (ctx, choices, qid)
+                }
+                _ => {
+                    // canonical single-question card
+                    let ctx = field_text(pl, "question");
+                    let ctx = ctx.chars().take(160).collect::<String>();
+                    let choices = pl
+                        .get("choices")
+                        .and_then(Value::as_array)
+                        .map(|a| a.iter().map(as_text).collect())
+                        .unwrap_or_default();
+                    let qid = Some(
+                        pl.get("prompt_id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("q0")
+                            .to_owned(),
+                    );
+                    (ctx, choices, qid)
+                }
+            };
+            b.context = ctx;
+            b.choices = choices;
+            b.qid = qid;
+        }
+        self.push(b);
+        self.state = State::Ask;
+    }
+
+    /// Answer the pending prompt (`zeroagent`'s `answer`): `None` sends the
+    /// currently selected choice; a clarify with no choice sends "".
+    pub fn answer(&mut self, choice: Option<&str>, link: &mut dyn Link) {
+        let Some(req) = self.pending.clone() else { return };
+        let pl = &req.params;
+        let shown;
+        if req.method == "approval" {
+            let choices: Vec<String> = pl
+                .get("choices")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().map(as_text).collect())
+                .unwrap_or_else(|| {
+                    ["once", "session", "always", "deny"].iter().map(|s| s.to_string()).collect()
+                });
+            let mut choice = choice
+                .map(String::from)
+                .unwrap_or_else(|| {
+                    let i = self.pick.min(choices.len().saturating_sub(1));
+                    choices[i].clone()
+                });
+            if !choices.iter().any(|c| *c == choice) {
+                // never send an answer the server did not offer
+                choice = "deny".to_owned();
+            }
+            match req.via {
+                Via::Event => {
+                    // zeroagent's gw_call carries the session id the gateway
+                    // attributes the answer to.
+                    link.call(
+                        "approval.respond",
+                        json!({
+                            "session_id": self.session.sid,
+                            "prompt_id": req.prompt_id,
+                            "execution_generation": req.generation,
+                            "choice": choice,
+                        }),
+                    );
+                }
+                Via::Request => {
+                    let id = req.id.unwrap_or(0);
+                    link.respond(id, json!({"choice": choice}));
+                }
+            }
+            shown = choice;
+        } else {
+            let ans = choice.map(String::from).unwrap_or_default();
+            match req.via {
+                Via::Event => {
+                    link.call(
+                        "clarify.respond",
+                        json!({
+                            "session_id": self.session.sid,
+                            "prompt_id": req.prompt_id,
+                            "execution_generation": req.generation,
+                            "answer": ans,
+                        }),
+                    );
+                }
+                Via::Request => {
+                    let questions = pl.get("questions").and_then(Value::as_array);
+                    let mut answers = serde_json::Map::new();
+                    if let Some(qs) = questions {
+                        if let Some(q) = qs.first().and_then(Value::as_object) {
+                            if let Some(qid) = q.get("qid") {
+                                answers.insert(as_text(qid), Value::from(ans.clone()));
+                            }
+                            // skipped questions answer null, so the agent is
+                            // not left waiting on them
+                            for extra in &qs[1..] {
+                                if let Some(qid) =
+                                    extra.as_object().and_then(|o| o.get("qid")).map(as_text)
+                                {
+                                    answers.entry(qid).or_insert(Value::Null);
+                                }
+                            }
+                        }
+                    }
+                    let id = req.id.unwrap_or(0);
+                    link.respond(id, json!({"answers": answers, "outcome": "submitted"}));
+                }
+            }
+            // zeroagent records the given answer, or — when Enter confirmed
+            // with no text — the 1-based digit that was selected.
+            shown = choice
+                .map(|s| s.to_owned())
+                .unwrap_or_else(|| format!("{}", self.pick + 1));
+        }
+        for b in self.blocks.iter_mut() {
+            if b.kind == Kind::Req && b.name == req.key {
+                b.result = shown.clone();
+                b.version += 1;
+            }
+        }
+        self.pending = None;
+        self.state = State::Working;
+    }
+
+    // ── responses in ───────────────────────────────────────────────────
+    /// A correlated reply to one of our requests. `kind` is the watchdog
+    /// name the request was armed with (the transport carries it back), so
+    /// a `session.list` reply knows whether it was the startup resume-check
+    /// or the /resume picker's list.
+    pub fn on_response(&mut self, method: &str, kind: Option<&str>, reply: &Reply, link: &mut dyn Link) {
+        match (method, reply) {
+            // A session answer: the identity rules decide what is stored.
+            ("session.create" | "session.resume", Reply::Result(res)) => {
+                self.on_session_reply(method == "session.resume", res, link);
+            }
+            (who, Reply::Error { code, message })
+                if who == "session.create" || who == "session.resume" =>
+            {
+                self.on_session_error(who, *code, message, link)
+            }
+            ("session.history", Reply::Error { code: _, message }) => {
+                let m = message.chars().take(160).collect::<String>();
+                self.note_err(&format!("transcript failed: {m}"));
+                self.state = State::Idle;
+            }
+            ("session.list", Reply::Error { code: _, message }) => {
+                if kind == Some("check") {
+                    self.resume_check = None;
+                    // The membership check itself failed (gateway error, bad
+                    // params): do not resume blind, start fresh instead.
+                    self.reset_transcript();
+                    self.session_title.clear();
+                    self.session_marker.clear();
+                    self.note_err("resume check failed · new session");
+                    self.create_session(link);
+                } else {
+                    self.await_list = false;
+                    let m = message.chars().take(160).collect::<String>();
+                    self.note_err(&format!("session list failed: {m}"));
+                    self.state = State::Idle;
+                }
+            }
+            // Any other method's failure is surfaced attributed to it
+            // (zeroagent's generic error row).
+            (who, Reply::Error { code: _, message }) => {
+                let m = message.chars().take(180).collect::<String>();
+                self.note_err(&format!("{who} failed: {m}"));
+                self.state = State::Idle;
+            }
+            ("session.history", Reply::Result(res)) => {
+                self.load_transcript(&res.get("messages").cloned().unwrap_or(Value::Null));
+                self.state = State::Idle;
+                self.note("resumed · gateway");
+            }
+            ("session.list", Reply::Result(res)) => {
+                if kind == Some("check") {
+                    // The file is the truth about the session in use: a /new
+                    // since the check was issued wrote a new store key, and
+                    // the check reply is validated against the file's
+                    // current key (zeroagent re-read the file on every
+                    // connect). An empty file means nothing to resume:
+                    // start fresh.
+                    let recorded = self.resume_check.take();
+                    let last = match self.last() {
+                        Some(l) => l,
+                        None => recorded.unwrap_or_default(),
+                    };
+                    if last.is_empty() {
+                        self.note_err("last session gone · new session");
+                        self.state = State::Starting;
+                        self.create_session(link);
+                    } else {
+                        self.resume_checked(&last, res, link);
+                    }
+                    return;
+                }
+                if !self.await_list {
+                    return; // cancelled with Esc: a late list reply
+                }
+                self.await_list = false;
+                self.show_picker(res);
+            }
+            // A reply to something else we sent (prompt.submit): nothing to
+            // draw, but it must not fall through into the event path.
+            _ => {}
+        }
+    }
+
+    /// A `session.create` / `session.resume` reply that carries a session id
+    /// (`zeroagent`'s response block).
+    fn on_session_reply(&mut self, is_resume: bool, res: &Value, link: &mut dyn Link) {
+        let Some(Value::String(sid)) = res.get("session_id") else { return };
+        // A duplicate create reply must not re-arm an already-live session.
+        // A resume is allowed to replace the current one (the picker path).
+        if !is_resume && self.session.sid.is_some() {
+            return;
+        }
+        self.session.sid = Some(sid.clone());
+        // session.resume answers with session_key/resumed (the store key);
+        // session.create answers with stored_session_id. session_id is the
+        // runtime id and must never become stored_sid: the picker filter and
+        // last_session both need the key a restart can resume. When the
+        // reply carries no store key we keep the one session.list already
+        // validated (the resume was issued from it) — a store key, never a
+        // runtime id.
+        let stored = res
+            .get("stored_session_id")
+            .and_then(Value::as_str)
+            .or_else(|| res.get("session_key").and_then(Value::as_str))
+            .or_else(|| res.get("resumed").and_then(Value::as_str))
+            .map(String::from)
+            .or_else(|| self.session.stored_sid.clone());
+        self.session.stored_sid = stored;
+        self.session.ready = true;
+        self.state = State::Idle;
+        // The check is over: the session in use is this one, and the file
+        // now carries its key (remember_session below), so any later
+        // resume-check validates against that, not the recorded one.
+        self.resume_check = None;
+        link.set_session(self.session.sid.clone(), self.session.stored_sid.clone(), true);
+        remember_session(&self.last_session, res);
+        if is_resume {
+            let msgs = res.get("messages").cloned().unwrap_or(Value::Null);
+            self.update_meta(res);
+            self.session_marker = self
+                .marker_for(Some(&self.session_title), self.session.stored_sid.as_deref());
+            if msgs.as_array().map(|a| !a.is_empty()).unwrap_or(false) {
+                self.load_transcript(&msgs);
+                self.note("resumed · gateway");
+            } else {
+                // A live session reattached by the gateway can report no
+                // display messages; session.history reads the stored
+                // transcript for the live session.
+                self.state = State::Starting;
+                self.note("loading transcript…");
+                self.request_history(link);
+            }
+        } else {
+            self.session_title.clear();
+            self.session_marker =
+                self.marker_for(None, self.session.stored_sid.as_deref());
+            self.note("connected · gateway");
+        }
+        // Without this the gateway treats us as a build older than
+        // server→client requests and withdraws every approval/clarify
+        // instead of sending it ("the attached client cannot answer").
+        link.call("client.capabilities", json!({"server_requests": true}));
+    }
+
+    fn on_session_error(&mut self, who: &str, code: i64, message: &str, link: &mut dyn Link) {
+        if who == "session.resume" {
+            self.session.sid = None;
+            self.session.stored_sid = None;
+            self.session.ready = false;
+            // The create fallback below is a different session; leaving the
+            // resumed session's blocks on screen would show one session's
+            // dialog while the client is in another.
+            self.reset_transcript();
+            self.session_title.clear();
+            self.session_marker.clear();
+            let low = message.to_lowercase();
+            if code == 4001 || low.contains("runtime_coordination_required") {
+                self.note_err("session busy · new session");
+            } else if low.contains("not_found") || low.contains("not found") {
+                clear_last_session(&self.last_session);
+                self.note_err("last session gone · new session");
+            } else {
+                let m = message.chars().take(160).collect::<String>();
+                self.note(&format!("resume failed: {m}"));
+            }
+            self.create_session(link);
+            return;
+        }
+        // Any other armed request that failed (a session.create, say) is a
+        // generic attributed row, and the panel leaves its wait.
+        let m = message.chars().take(180).collect::<String>();
+        self.note_err(&format!("{who} failed: {m}"));
+        self.state = State::Idle;
+    }
+
+    // ── slash commands ─────────────────────────────────────────────────
+    pub fn cmd_new(&mut self, link: &mut dyn Link) {
+        if !self.session.ready || self.session.sid.is_none() {
+            self.note_err("gateway not ready");
+            return;
+        }
+        self.reset_transcript();
+        self.session_title.clear();
+        self.session_marker.clear();
+        self.forget(link);
+        self.note("new session");
+        self.create_session(link);
+    }
+
+    pub fn cmd_resume(&mut self, link: &mut dyn Link) {
+        if !self.session.ready || self.session.sid.is_none() {
+            self.note_err("gateway not ready");
+            return;
+        }
+        self.state = State::Starting;
+        // Esc cancels the wait; a late reply is dropped
+        self.await_list = true;
+        link.call_armed(
+            "session.list",
+            json!({"scope": "stored", "limit": PICKER_LIMIT, "picker": true}),
+            "list",
+        );
+    }
+
+    pub fn cmd_help(&mut self) {
+        self.note("commands: /new · /resume · /help · /quit");
+    }
+
+    pub fn cmd_quit(&mut self, link: &mut dyn Link) {
+        self.stop = true;
+        link.quit();
+    }
+
+    pub fn slash(&mut self, text: &str, link: &mut dyn Link) {
+        let mut parts = text.splitn(2, char::is_whitespace);
+        let cmd = parts.next().unwrap_or("").to_lowercase();
+        let rest = parts.next().unwrap_or("").trim();
+        match cmd.as_str() {
+            "/new" | "/resume" | "/help" if !rest.is_empty() => {
+                self.note_err(&format!("usage: {cmd} (no arguments)"));
+            }
+            "/new" => self.cmd_new(link),
+            "/resume" => self.cmd_resume(link),
+            "/help" => self.cmd_help(),
+            "/quit" => self.cmd_quit(link),
+            other => self.note_err(&format!("unknown command: {other}")),
+        }
+    }
+
+    // ── input ──────────────────────────────────────────────────────────
+    /// Send the prompt line (`zeroagent`'s `submit`).
+    pub fn submit(&mut self, link: &mut dyn Link) {
+        let mut text = self.input.trim().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        let escaped = text.starts_with("//");
+        if escaped {
+            text = text[1..].to_owned(); // //text sends the literal "/text"
+        }
+        if self.pending.is_some() {
+            if text.starts_with('/') && !escaped {
+                self.note_err("finish the pending prompt first");
+                self.input.clear();
+                return;
+            }
+            let t = text.clone();
+            self.answer(Some(&t), link);
+            self.input.clear();
+            return;
+        }
+        if self.picker.is_some() {
+            // Same guard key() has: typed text must not slip past an open
+            // picker into the gateway (the control socket can still send it).
+            self.note_err("picker open — ↑/↓ choose, Enter resume, Esc cancel");
+            self.input.clear();
+            return;
+        }
+        if text.starts_with('/') && !escaped {
+            self.slash(&text, link);
+            self.input.clear();
+            return;
+        }
+        if !self.session.ready {
+            self.note_err("gateway not ready");
+            return;
+        }
+        self.submissions += 1;
+        let submission_id = format!(
+            "th-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            self.submissions
+        );
+        let mut b = Block::new(Kind::User);
+        b.set_text(&text);
+        self.push(b);
+        self.input.clear();
+        self.scroll = 0;
+        self.state = State::Working;
+        self.cur_msg = None;
+        self.cur_thought = None;
+        self.turn_id = None;
+        self.seg_off.clear();
+        self.t0 = Instant::now();
+        link.call(
+            "prompt.submit",
+            json!({
+                "session_id": self.session.sid,
+                "submission_id": submission_id,
+                "text": text,
+            }),
+        );
+    }
+
+    /// One key press (`zeroagent`'s `key`): `ch` is the char the input layer
+    /// resolved (sym layer first) for `None`-named keys; the control socket
+    /// passes the name and the binary resolves the char.
+    pub fn key(&mut self, name: &str, ch: Option<char>, link: &mut dyn Link) {
+        if self.picker.is_some() {
+            match (name, ch) {
+                ("KEY_ENTER", _) => self.resume_selected(link),
+                ("KEY_ESC", _) => {
+                    self.picker = None;
+                    self.pick = 0;
+                    self.picker_page = 0;
+                    self.state = State::Idle;
+                    self.note("resume cancelled");
+                }
+                (_, Some(c)) if c.is_ascii_digit() && c != '0' => {
+                    let idx = self.picker_page + (c as usize - '0' as usize) - 1;
+                    if let Some(rows) = self.picker.as_ref() {
+                        if idx < rows.len() {
+                            self.pick = idx;
+                        }
+                    }
+                }
+                ("KEY_UP", _) => {
+                    self.picker_page = self.picker_page.saturating_sub(PICKER_ROWS);
+                    self.pick = self.picker_page;
+                }
+                ("KEY_DOWN", _) => {
+                    let rows = self.picker.as_deref().unwrap_or(&[]).len();
+                    let last = (rows.saturating_sub(1) / PICKER_ROWS) * PICKER_ROWS;
+                    self.picker_page = (self.picker_page + PICKER_ROWS).min(last);
+                    self.pick = self.picker_page;
+                }
+                _ => {}
+            }
+            return;
+        }
+        if self.pending.is_some() && name == "KEY_ENTER" {
+            self.answer(None, link);
+        } else if self.pending.is_some()
+            && ch.map(|c| c.is_ascii_digit() && c != '0').unwrap_or(false)
+        {
+            self.pick = ch.unwrap() as usize - '0' as usize - 1;
+            let key = self.pending.as_ref().unwrap().key.clone();
+            for b in self.blocks.iter_mut() {
+                if b.kind == Kind::Req && b.name == key {
+                    b.version += 1;
+                }
+            }
+        } else {
+            match name {
+                "KEY_ENTER" => self.submit(link),
+                "KEY_BACKSPACE" => {
+                    self.input.pop();
+                }
+                "KEY_UP" => {
+                    let max = self.nlines.saturating_sub(MAX_LINES);
+                    self.scroll = (self.scroll + 1).min(max.min(crate::blocks::MAX_SCROLL));
+                }
+                "KEY_DOWN" => {
+                    self.scroll = self.scroll.saturating_sub(1);
+                }
+                "KEY_TAB" => {
+                    self.show_thought = !self.show_thought;
+                }
+                "KEY_ESC" if self.await_list => {
+                    // /resume's list is still outstanding: cancel it rather
+                    // than leaving the panel in a wait no reply may ever end.
+                    self.await_list = false;
+                    self.state = State::Idle;
+                    self.note("resume list cancelled");
+                }
+                "KEY_ESC" => self.input.clear(),
+                _ => {
+                    if let Some(c) = ch {
+                        self.input.push(c);
+                    }
+                }
+            }
+        }
+    }
+
+    // ── control socket ─────────────────────────────────────────────────
+    /// Apply one control-socket command (`zeroagent`'s `ctl_cmd`), split out
+    /// of the socket reader so it can be exercised without a socket.
+    pub fn ctl_cmd(&mut self, cmd: &Value, link: &mut dyn Link) {
+        let c = cmd.get("cmd").and_then(Value::as_str).unwrap_or_default();
+        let v = cmd.get("value");
+        match c {
+            "text" => {
+                let s = v.map(as_text).unwrap_or_default();
+                self.input.push_str(&s);
+            }
+            "key" => {
+                let name = v.map(as_text).unwrap_or_default().to_uppercase();
+                // The binary's control thread resolves the char through the
+                // device sym map and carries it in `ch`; the builtin layers
+                // stay the fallback (single-character names only).
+                let ch = cmd
+                    .get("ch")
+                    .and_then(Value::as_str)
+                    .and_then(|s| s.chars().next())
+                    .or_else(|| char_of_key_name(&name));
+                self.key(&name, ch, link);
+            }
+            "submit" => self.submit(link),
+            "answer" => {
+                let choice = v.filter(|x| !x.is_null()).map(as_text);
+                self.answer(choice.as_deref(), link);
+            }
+            "scroll" => {
+                // Clamp: an unclamped end = len(ls) - scroll goes negative
+                // and ls[start:0] blanks the whole transcript for good.
+                let d = v.and_then(Value::as_i64).unwrap_or(0);
+                let max = self.nlines.saturating_sub(MAX_LINES).min(crate::blocks::MAX_SCROLL);
+                let next = self.scroll as i64 + d;
+                self.scroll = next.clamp(0, max as i64) as usize;
+            }
+            "thought" => {
+                // Python's `bool(v)`: null/false/0/""/[] are off, anything
+                // else on — including the number 1.
+                self.show_thought = v.map(truthy).unwrap_or(false);
+            }
+            "quit" => self.stop = true, // let the loop unwind its own tasks
+            other => {
+                self.note_err(&format!("ctl: unknown command {other:?}"));
+            }
+        }
+    }
+
+    /// A one-line note from the transport (`Event::Note`).
+    pub fn on_note(&mut self, text: &str) {
+        self.note(text);
+    }
+
+    /// The dial succeeded (`Event::Connected`): a fresh connection means a
+    /// fresh session, resolved by whichever request `connect` issues.
+    pub fn on_connected(&mut self) {
+        self.session.sid = None;
+        self.session.stored_sid = None;
+        self.session.ready = false;
+        self.state = State::Starting;
+    }
+
+    /// The reader ended or a send failed: the session is gone and the
+    /// reconnect loop must take over (`zeroagent`'s `closed`/`sendfail`).
+    pub fn on_closed(&mut self, err: Option<&str>, link: &mut dyn Link) {
+        if let Some(e) = err {
+            self.note_err(e);
+        }
+        self.forget(link);
+        self.state = State::Dead;
+        link.reconnect();
+    }
+
+    pub fn on_sendfail(&mut self, text: &str, link: &mut dyn Link) {
+        self.note_err(text);
+        self.forget(link);
+        self.state = State::Dead;
+        link.reconnect();
+    }
+
+    /// `Event::ReconnectFailed`: a note, and stay down.
+    pub fn on_reconnect_failed(&mut self, reason: &str) {
+        self.note_err(reason);
+        self.state = State::Dead;
+    }
+}
+
+/// Python truthiness over a JSON value (`bool(v)` in `ctl_cmd`).
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
+/// The char a control-socket key name types, for `{"cmd":"key"}`: the sym
+/// layer is the device's business (the binary passes real `ch`), so this is
+/// the builtin fallback only — enough to drive digits, Enter and the arrows
+/// remotely.
+fn char_of_key_name(name: &str) -> Option<char> {
+    let c = name.strip_prefix("KEY_")?;
+    let mut it = c.chars();
+    let first = it.next()?;
+    if it.next().is_some() {
+        return None; // multi-char names (ENTER, BACKSPACE, …) type nothing
+    }
+    if first.is_ascii_alphanumeric() {
+        Some(first.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+// The ported session-flow suite: always compiled, so the `session_flow`
+// binary can run it and print the harness output (a `#[cfg(test)]` module
+// would be invisible to the binary and the CI run could not paste it).
+pub mod flow;
+#[cfg(test)]
+mod tests;

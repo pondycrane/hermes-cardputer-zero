@@ -1,0 +1,324 @@
+//! App-level unit tests beyond the ported flow suite (which lives in
+//! [`super::flow`]): the event reducer's shapes the live gateway emits, the
+//! prompt bar's two transports, and the control protocol's edges.
+
+use super::flow::FakeLink;
+use super::*;
+use crate::blocks::ToolStatus;
+use serde_json::json;
+
+
+/// The sandbox-safe temp base: bazel's `TEST_TMPDIR` (isolated per test
+/// action) when present, the system temp dir otherwise.
+fn base() -> PathBuf {
+    // /tmp: the sandbox allows writes there (the control-socket tests bind
+    // in it), and bazel's TEST_TMPDIR turned out to be intermittently
+    // unwritable under the linux-sandbox.
+    std::env::temp_dir()
+}
+
+fn app() -> (App, FakeLink) {
+    let tag = std::thread::current().name().unwrap_or("t").replace("::", "-");
+    let tag = format!("{tag}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0));
+    let dir = base()
+        .join(format!("tinyhermes-app-{}-{tag}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    (App::new(dir.join("last_session")), FakeLink::new())
+}
+
+fn ready(app: &mut App) {
+    app.session = Session {
+        sid: Some("runtime-live".to_owned()),
+        stored_sid: Some("store-live".to_owned()),
+        ready: true,
+    };
+}
+
+#[test]
+fn message_stream_builds_blocks() {
+    let (mut a, mut l) = app();
+    a.on_gateway_event(
+        "message.start",
+        &json!({"turn_id": "t1", "display_text": "working"}),
+        &mut l,
+    );
+    assert_eq!(a.state, State::Working);
+    assert_eq!(a.blocks.len(), 1); // the sys note
+    a.on_gateway_event(
+        "thinking.delta",
+        &json!({"text": "thinking"}),
+        &mut l,
+    );
+    a.on_gateway_event("message.delta", &json!({"text": "hel", "segment": "s", "offset": 0}), &mut l);
+    a.on_gateway_event("message.delta", &json!({"text": "lo", "segment": "s", "offset": 3}), &mut l);
+    // a re-sent chunk is dropped by the offset dedup
+    a.on_gateway_event("message.delta", &json!({"text": "lo", "segment": "s", "offset": 0}), &mut l);
+    a.on_gateway_event("session.usage", &json!({"usage": {"model": "m", "context_used": 14_000}}), &mut l);
+    a.on_gateway_event(
+        "message.complete",
+        &json!({"status": "ok", "text": "hello"}),
+        &mut l,
+    );
+    let texts: Vec<(String, String)> = a
+        .blocks
+        .iter()
+        .map(|b| (format!("{:?}", b.kind), b.text()))
+        .collect();
+    assert_eq!(
+        texts,
+        vec![
+            ("Sys".to_owned(), "working".to_owned()),
+            ("Thought".to_owned(), "thinking".to_owned()),
+            ("Agent".to_owned(), "hello".to_owned()),
+        ],
+        "{texts:?}"
+    );
+    assert_eq!(a.model, "m");
+    assert_eq!(a.ctx, 14_000);
+    assert_eq!(a.state, State::Idle);
+    assert!(a.turn_id.is_none(), "the turn closes on complete");
+}
+
+#[test]
+fn tool_rows_update_in_place_and_colour_failures() {
+    let (mut a, mut l) = app();
+    a.on_gateway_event("tool.generating", &json!({"name": "terminal"}), &mut l);
+    assert_eq!(a.blocks.len(), 1);
+    assert_eq!(a.blocks[0].status, Some(ToolStatus::Generating));
+    a.on_gateway_event(
+        "tool.start",
+        &json!({"tool_id": "c1", "name": "terminal", "context": "uname -m"}),
+        &mut l,
+    );
+    // the generating placeholder became the real row
+    assert_eq!(a.blocks.len(), 1);
+    assert_eq!(a.blocks[0].status, Some(ToolStatus::Running));
+    assert_eq!(a.blocks[0].context, "uname -m");
+    // a re-sent start for the same call updates, not duplicates
+    a.on_gateway_event(
+        "tool.start",
+        &json!({"tool_id": "c1", "name": "terminal", "context": "uname -m"}),
+        &mut l,
+    );
+    assert_eq!(a.blocks.len(), 1);
+    a.on_gateway_event(
+        "tool.complete",
+        &json!({"tool_id": "c1", "name": "terminal",
+                "result": "{\"output\": \"aarch64\", \"exit_code\": 0}"}),
+        &mut l,
+    );
+    assert_eq!(a.blocks[0].status, Some(ToolStatus::Done));
+    assert_eq!(a.blocks[0].result, "aarch64");
+    // a failed result turns the row red at render time
+    a.on_gateway_event(
+        "tool.complete",
+        &json!({"tool_id": "c1", "name": "terminal",
+                "result": "{\"output\": \"\", \"exit_code\": 2}"}),
+        &mut l,
+    );
+    assert_eq!(a.blocks[0].status, Some(ToolStatus::Failed));
+    assert_eq!(a.blocks[0].result, "exit 2");
+    // a result with no matching start still gets a row
+    a.on_gateway_event("tool.complete", &json!({"tool_id": "c9", "name": "grep", "result": "x"}), &mut l);
+    assert_eq!(a.blocks.len(), 2);
+    assert_eq!(a.blocks[1].context, "(result with no start)");
+}
+
+#[test]
+fn failure_ends_the_turn_and_reclaimed_recreates() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.on_gateway_event("message.complete", &json!({"status": "error", "error": "boom"}), &mut l);
+    assert_eq!(a.state, State::Dead);
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.on_gateway_event("session.reclaimed", &json!({}), &mut l);
+    assert!(!a.session.ready, "the reclaimed session is forgotten");
+    assert_eq!(
+        l.sent.last().map(|(_, m, _)| m.as_str()),
+        Some("session.create"),
+        "re-creating, unarmed"
+    );
+}
+
+#[test]
+fn unsupported_server_request_is_answered_minus_32601() {
+    let (mut a, mut l) = app();
+    a.on_server_request(77, "theme.pick", &json!({"picker": "accent"}), &mut l);
+    assert_eq!(l.respond_errs.len(), 1);
+    assert_eq!(l.respond_errs[0], (77, -32601, "no handler for theme.pick on this client".to_owned()));
+    assert!(
+        a.blocks.iter().any(|b| b.text().contains("theme.pick requested (unsupported)")),
+        "surfaced, never silently consumed"
+    );
+}
+
+#[test]
+fn approval_prompt_two_transports_and_answers() {
+    // canonical: an event, answered with approval.respond
+    let (mut a, mut l) = app();
+    a.on_gateway_event(
+        "approval.request",
+        &json!({"prompt_id": "p1", "execution_generation": 3,
+                "command": "rm -rf /tmp/x", "choices": ["once", "always", "deny"]}),
+        &mut l,
+    );
+    assert_eq!(a.state, State::Ask);
+    a.key("KEY_2", Some('2'), &mut l);
+    assert_eq!(a.pick, 1);
+    a.key("KEY_ENTER", None, &mut l);
+    assert_eq!(
+        l.sent.last().map(|(_, m, p)| (m.as_str(), p["choice"].as_str().unwrap().to_owned())),
+        Some(("approval.respond", "always".to_owned())),
+    );
+    assert_eq!(a.state, State::Working);
+    assert!(a.pending.is_none());
+    let card = a.blocks.iter().find(|b| b.kind == Kind::Req).unwrap();
+    assert_eq!(card.result, "always");
+
+    // inline: a server request answered with the JSON-RPC id
+    let (mut a, mut l) = app();
+    a.on_server_request(9, "approval", &json!({"prompt_id": "p2", "command": "ls"}), &mut l);
+    a.answer(Some("once"), &mut l);
+    assert_eq!(l.responded.len(), 1);
+    assert_eq!(l.responded[0], (9, json!({"choice": "once"})));
+    assert!(!l.sent.iter().any(|(_, m, _)| m == "approval.respond"));
+}
+
+#[test]
+fn clarify_prompt_with_question_cards() {
+    let (mut a, mut l) = app();
+    a.on_gateway_event(
+        "clarify.request",
+        &json!({"prompt_id": "c1", "execution_generation": 1,
+                "questions": [{"qid": "q0", "question": "which colour?",
+                               "choices": ["red", "blue"]}]}),
+        &mut l,
+    );
+    assert_eq!(a.state, State::Ask);
+    let card = a.blocks.iter().find(|b| b.kind == Kind::Req).unwrap();
+    assert_eq!(card.context, "which colour?");
+    assert_eq!(card.choices, ["red", "blue"]);
+    assert_eq!(card.qid.as_deref(), Some("q0"));
+    // zeroagent's clarify: a digit pick + Enter confirms with no text, so
+    // the sent answer is "" and the card records the 1-based pick.
+    a.key("KEY_2", Some('2'), &mut l);
+    a.key("KEY_ENTER", None, &mut l);
+    assert_eq!(l.sent.last().map(|(_, m, _)| m.as_str()), Some("clarify.respond"));
+    let p = &l.sent.last().unwrap().2;
+    assert_eq!(p["answer"], "");
+    assert_eq!(p["prompt_id"], "c1");
+    let card = a.blocks.iter().find(|b| b.kind == Kind::Req).unwrap();
+    assert_eq!(card.result, "2");
+    // a typed answer (the control socket's `answer`, or typed text + Enter)
+    // goes out verbatim, with the skipped questions answered null
+    let (mut a, mut l) = app();
+    a.on_gateway_event(
+        "clarify.request",
+        &json!({"prompt_id": "c2",
+                "questions": [{"qid": "q0", "question": "why?"},
+                              {"qid": "q1", "question": "when?"}]}),
+        &mut l,
+    );
+    a.answer(Some("because"), &mut l);
+    assert_eq!(l.sent.last().map(|(_, m, _)| m.as_str()), Some("clarify.respond"));
+    let p = &l.sent.last().unwrap().2;
+    assert_eq!(p["answer"], "because");
+}
+
+#[test]
+fn approval_free_text_is_coerced_to_deny() {
+    // never send an answer the server did not offer: typed text that is not
+    // one of the choices becomes deny (zeroagent's rule)
+    let (mut a, mut l) = app();
+    a.on_gateway_event("approval.request", &json!({"prompt_id": "p", "command": "ls"}), &mut l);
+    a.answer(Some("plain text answer"), &mut l);
+    let p = &l.sent.last().unwrap().2;
+    assert_eq!(p["choice"], "deny");
+}
+
+#[test]
+fn pending_prompt_guards_the_input_line() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.on_gateway_event("approval.request", &json!({"prompt_id": "p", "command": "ls"}), &mut l);
+    a.input = "/resume".to_owned();
+    a.submit(&mut l);
+    assert!(
+        a.blocks.iter().any(|b| b.text().contains("finish the pending prompt first")),
+        "a slash command may not run while a prompt is open"
+    );
+    assert!(a.input.is_empty());
+    assert!(!l.sent.iter().any(|(_, m, _)| m == "session.list"));
+    a.input = "plain text answer".to_owned();
+    a.submit(&mut l);
+    // the text went out as the (denied) answer, not as a prompt
+    assert!(l.responded.is_empty());
+    assert_eq!(
+        l.sent.last().map(|(_, m, p)| (m.as_str(), p["choice"].as_str().unwrap().to_owned())),
+        Some(("approval.respond", "deny".to_owned())),
+    );
+}
+
+#[test]
+fn slash_commands_dispatch() {
+    let (mut a, mut l) = app();
+    a.slash("/help", &mut l);
+    assert!(a.blocks.iter().any(|b| b.text().contains("commands: /new · /resume · /help · /quit")));
+    a.slash("/nonsense", &mut l);
+    assert!(a.blocks.iter().any(|b| b.text().contains("unknown command: /nonsense")));
+    ready(&mut a);
+    a.slash("/quit", &mut l);
+    assert!(a.stop);
+    assert_eq!(l.quits, 1);
+}
+
+#[test]
+fn control_socket_commands_apply() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.ctl_cmd(&json!({"cmd": "text", "value": "he"}), &mut l);
+    a.ctl_cmd(&json!({"cmd": "text", "value": "llo"}), &mut l);
+    assert_eq!(a.input, "hello");
+    a.ctl_cmd(&json!({"cmd": "key", "value": "KEY_BACKSPACE"}), &mut l);
+    assert_eq!(a.input, "hell");
+    a.ctl_cmd(&json!({"cmd": "submit"}), &mut l);
+    assert_eq!(
+        l.sent.last().map(|(_, m, p)| (m.as_str(), p["text"].as_str().unwrap().to_owned())),
+        Some(("prompt.submit", "hell".to_owned())),
+        "the control path submits like a keypress"
+    );
+    a.ctl_cmd(&json!({"cmd": "scroll", "value": 5}), &mut l);
+    assert_eq!(a.scroll, 0, "clamped: nothing to scroll with an empty transcript");
+    a.ctl_cmd(&json!({"cmd": "thought", "value": 1}), &mut l);
+    assert!(a.show_thought, "bool(1) is true, like Python");
+    a.ctl_cmd(&json!({"cmd": "thought", "value": 0}), &mut l);
+    assert!(!a.show_thought);
+    a.ctl_cmd(&json!({"cmd": "quit"}), &mut l);
+    assert!(a.stop);
+}
+
+#[test]
+fn scroll_clamps_against_the_last_render() {
+    let (mut a, mut l) = app();
+    // the renderer reported 30 lines: 20 scrollable
+    a.nlines = 30;
+    a.ctl_cmd(&json!({"cmd": "scroll", "value": 5}), &mut l);
+    assert_eq!(a.scroll, 5);
+    a.ctl_cmd(&json!({"cmd": "scroll", "value": 50}), &mut l);
+    assert_eq!(a.scroll, 20);
+    a.ctl_cmd(&json!({"cmd": "scroll", "value": -100}), &mut l);
+    assert_eq!(a.scroll, 0);
+    // an unclamped negative end would blank the transcript for good
+    a.scroll = 1;
+    a.ctl_cmd(&json!({"cmd": "scroll", "value": -5}), &mut l);
+    assert_eq!(a.scroll, 0);
+}
+
+#[test]
+fn marker_uses_the_title_then_the_id_tail() {
+    let (a, _l) = app();
+    assert_eq!(a.marker_for(Some("sym notes"), Some("store-abcdefgh")), "sym notes");
+    assert_eq!(a.marker_for(None, Some("store-abcdefgh")), "abcdefgh");
+    assert_eq!(a.marker_for(None, None), "");
+}

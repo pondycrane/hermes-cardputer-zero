@@ -26,7 +26,7 @@ mod tests {
 }
 
 pub use config::GatewayConfig;
-pub use rpc::{Event, Gateway, Reply, RESUME_TIMEOUT};
+pub use rpc::{Event, Gateway, Reconnect, Reply, RESUME_TIMEOUT};
 pub use tunnel::{Ticket, Tunnel};
 
 /// The current process id, for the stale-pid scan.

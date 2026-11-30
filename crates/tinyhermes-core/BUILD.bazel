@@ -1,16 +1,41 @@
-# The session/transcript model; `text.rs` carries the printable coercion.
+# The session/transcript model, the event reducer, `last_session` and the
+# control socket. `session_flow` runs the ported tools/test-session-flow.py
+# scenario list and prints the harness output the PR quotes.
 
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
 rust_library(
     name = "tinyhermes_core",
-    srcs = glob(["src/**/*.rs"]),
+    srcs = glob(
+        ["src/**/*.rs"],
+        exclude = ["src/bin/*.rs"],
+    ),
     edition = "2021",
+    deps = [
+        "@crates//:libc",
+        "@crates//:serde_json",
+    ],
 )
 
 rust_test(
     name = "tinyhermes_core_test",
     crate = ":tinyhermes_core",
+)
+
+# The ported flow suite, runnable: prints the same `ok <scenario>` lines and
+# the `harness: N checks, M failed` tail tools/test-session-flow.py printed.
+rust_binary(
+    name = "session_flow",
+    srcs = ["src/bin/session_flow.rs"],
+    edition = "2021",
+    deps = [":tinyhermes_core"],
+)
+
+# The same suite as a test, so CI runs it: the binary's main is what
+# `bazel run` prints, and the test harness runs the same function.
+rust_test(
+    name = "session_flow_test",
+    crate = ":session_flow",
 )

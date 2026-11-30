@@ -184,7 +184,7 @@ fn responses_correlate_by_id_and_events_classify() {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline && !(saw_ready && answered_request) {
         match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(Event::Response { id, method, reply }) => {
+            Ok(Event::Response { id, method, kind: _, reply }) => {
                 assert_eq!(id, rid);
                 assert_eq!(method, "session.create");
                 match reply {
