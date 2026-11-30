@@ -642,6 +642,10 @@ fn on_timeout(ctx: &Ctx, kind: &str) {
     match kind {
         "create" => {
             println!("{} session create timed out — reconnecting", ctx.ts());
+            // zeroagent closes the ws on this path first: a socket that
+            // stays open but stops replying must not keep its reader alive
+            // across the reconnect (a second event source, a stale session).
+            ctx.gw.close();
             ctx.gw.forget();
             ctx.ensure_reconnect();
         }

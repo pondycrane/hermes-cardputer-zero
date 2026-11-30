@@ -5,10 +5,15 @@
 //! What it implements, and no more: the opening handshake with subprotocol
 //! offer and `Sec-WebSocket-Accept` verification (RFC 6455 §4.1 — a client
 //! MUST verify, so SHA-1 is here), client-side masking, text/binary data
-//! frames, ping/pong/close, and the reader side of fragmentation. The Python
-//! client's `websockets.connect(max_size=MAX_FRAME, ping_interval=20,
-//! open_timeout=15)` maps onto [`MAX_FRAME`], the ping the RPC reader sends,
-//! and [`OPEN_TIMEOUT`].
+//! frames, and the reader side of fragmentation. The Python client's
+//! `websockets.connect(max_size=MAX_FRAME, ping_interval=20, open_timeout=15)`
+//! maps onto [`MAX_FRAME`], the ping the RPC reader sends through the shared
+//! writer, and [`OPEN_TIMEOUT`].
+//!
+//! `read()` never writes: a peer ping, pong or close is surfaced to the
+//! caller, which answers through the ONE writer everyone shares. A reader
+//! that wrote from its own stream clone could interleave a pong inside
+//! another writer's half-sent frame and corrupt the stream.
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -258,23 +263,17 @@ impl WebSocket {
         Ok(())
     }
 
-    /// Read one frame, transparently answering pings and skipping
-    /// interleaved control frames. Fragmented text/binary are reassembled
-    /// up to [`MAX_FRAME`].
+    /// Read one frame. Ping, pong and close are SURFACED, never answered
+    /// here — the caller replies through the shared writer (see the module
+    /// doc). Fragmented text/binary are reassembled up to [`MAX_FRAME`].
     pub fn read(&mut self) -> Result<Frame, WsError> {
         let mut first_opcode: u8 = 0;
         let mut assembled: Vec<u8> = Vec::new();
         loop {
             let (fin, opcode, payload) = self.read_raw()?;
             match opcode {
-                0x9 => {
-                    // A ping from the server: the RFC wants a pong with the
-                    // same payload; the RPC reader treats our write failure
-                    // as a dead socket.
-                    self.write(&Frame::Pong(payload))?;
-                    continue;
-                }
-                0xA => continue, // unsolicited pong: ignore
+                0x9 => return Ok(Frame::Ping(payload)), // the caller pongs back
+                0xA => return Ok(Frame::Pong(payload)), // liveness for the caller
                 0x8 => {
                     let close = if payload.len() >= 2 {
                         Some((u16::from_be_bytes([payload[0], payload[1]]),
@@ -282,8 +281,7 @@ impl WebSocket {
                     } else {
                         None
                     };
-                    // Echo the close and surface it.
-                    let _ = self.write(&Frame::Close(close.clone()));
+                    // The caller echoes the close through the shared writer.
                     return Ok(Frame::Close(close));
                 }
                 0x1 | 0x2 | 0x0 => {

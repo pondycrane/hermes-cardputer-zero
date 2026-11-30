@@ -12,8 +12,13 @@ fn scrub_replaces_the_ticket_secret() {
 fn scrubs_ticket_shaped_text_without_a_secret() {
     assert!(scrub("ticket=Abc123456789012345", None).contains("[redacted]"));
     assert!(scrub("ticket: Abc123456789012345 is single-use", None).contains("[redacted]"));
+    // zeroagent's `[=:]\s*`: the token may also follow directly after the
+    // colon, or after whitespace following the equals.
+    assert!(scrub("ticket:Abc123456789012345", None).contains("[redacted]"));
+    assert!(scrub("ticket= Abc123456789012345", None).contains("[redacted]"));
     // a short token run is left alone (it may be prose)
     assert!(scrub("ticket=abc", None).contains("ticket=abc"));
+    assert!(scrub("ticket: abc", None).contains("ticket: abc"));
 }
 
 #[test]

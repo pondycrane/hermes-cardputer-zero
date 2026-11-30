@@ -25,8 +25,12 @@ reconnect on drop — with host-side tests and on-device evidence.
 - **`ws`** — the hand-rolled WebSocket: no TLS, client-side masking, the
   `Sec-WebSocket-Accept` verification (own SHA-1 + base64, ~100 lines),
   subprotocol offer and the server's choice surfaced to the caller,
-  ping/pong, close, reader-side fragmentation, and zeroagent's 4 MiB
-  `MAX_FRAME` cap. ~450 lines, no dependency tree.
+  reader-side fragmentation, and zeroagent's 4 MiB `MAX_FRAME` cap. A peer
+  ping, pong or close is SURFACED to the caller, never answered inside
+  `read()` — every frame the client sends goes out through the one shared
+  writer, so a reader writing its own pong from a stream clone can never
+  interleave inside another writer's half-sent frame. ~450 lines, no
+  dependency tree.
 - **`rpc`** — zeroagent's `Gateway` + its reconnect loop. Frames classify
   into server→client **requests** (method + id: `approval`, `clarify`, … —
   answered with a result, or `-32601` for a method the client cannot
@@ -35,9 +39,19 @@ reconnect on drop — with host-side tests and on-device evidence.
   **responses** correlated by id so an error is attributed to the method
   that caused it. The watchdog arms session requests (10 s, zeroagent's
   `RESUME_TIMEOUT`); a fire pops the request, so a late reply is attributed
-  to nothing. The reconnect loop re-mints (a ticket is single-use) with the
-  2→30 s doubling backoff and is started at most once however many close
-  frames arrive. `apply_session_result` carries zeroagent's stored-key
+  to nothing. The keepalive ping (20 s, zeroagent's `ping_interval`) and
+  its timeout (20 s, the Python client's `ping_timeout` default) live in
+  the reader too: a gateway that keeps the TCP connection open but never
+  answers is closed and the reconnect loop takes over, instead of the
+  client sitting "ready" forever. `connect()` closes any pre-existing
+  connection before it dials (generation bump; the old reader exits
+  silently, so a hung-but-open socket cannot keep feeding events into the
+  new session). The reconnect loop re-mints (a ticket is single-use) with
+  the 2→30 s doubling backoff and is started at most once however many
+  close frames arrive — the running flag is set synchronously in `spawn`,
+  so two close events arriving together cannot spawn two loops; its `Drop`
+  signals `stop` and waits boundedly (the backoff sleep checks `stop` in
+  100 ms slices). `apply_session_result` carries zeroagent's stored-key
   rules (the runtime id never becomes the store key; a duplicate create
   reply never re-arms a live session).
 - **`signal`** — SIGTERM/SIGKILL helpers for the stale-ssh cleanup (the
@@ -74,29 +88,34 @@ reconnect on drop — with host-side tests and on-device evidence.
 ## Host-side tests (no device)
 
 `bazel test //crates/tinyhermes-transport:tinyhermes_transport_test …
---config=remote --config=zero` on op4 — **22 tests**, all passing:
+--config=remote --config=zero` on op4 — **24 tests, all passing** (23
+host-side; the ignored `real_ssh` one passed on the device, see below):
 
 - the WS codec against a scripted stand-in server: the SHA-1 vectors and
   the RFC 6455 `Sec-WebSocket-Accept` example, base64 vectors, a full
   handshake with subprotocol selection, client masking verified server-side,
-  text round-trip, a server ping answered with a matching pong, a fragmented
-  message reassembled, a non-101 rejection, a wrong accept hash refused, and
-  an oversized frame refused at the 4 MiB cap.
+  text round-trip, a server ping SURFACED to the caller and answered with a
+  matching pong through the writer, a peer close surfaced without a
+  side-effect echo, a fragmented message reassembled, a non-101 rejection,
+  a wrong accept hash refused, and an oversized frame refused at the 4 MiB
+  cap.
 - RPC correlation against the stand-in: the create response correlates by
   id and arms the session (`apply_session_result`), a gateway event
-  classifies as an event, an unsupported server request is answered
-  `-32601` (never `{}`), a late reply after the watchdog fires is dropped,
-  and `submit` refuses when the session is not ready.
+  classifies as an event, an unsupported server request is consumed and
+  answered `-32601` (never `{}`) — with the stand-in reading the error
+  frame and asserting its shape server-side — a late reply after the
+  watchdog fires is dropped, and `submit` refuses when the session is not
+  ready.
 - the tunnel's stale-pid matcher over a fake `/proc` (control-path match,
   exact-forward-spec match, unrelated ssh and non-ssh processes skipped,
   own pid excluded), the config parser against the tracked
   `config.example.toml` shape plus the malformed/missing fallbacks, the
   zeroconf-parity defaults, the forward spec and stderr path derivation,
-  and the scrub rules (secret replacement, ticket-shaped text, long query
-  strings).
+  and the scrub rules (secret replacement, ticket-shaped text — `ticket=`,
+  `ticket:`, and with a space after either — and long query strings).
 
 ## On the device (`192.168.50.132`, built on op4, deployed as a static musl
-binary — 688 712 B for the demo at this head)
+binary — 689 864 B for the demo at this head, re-run after the review fixes)
 
 - **A turn streams end-to-end** (`docs/p3/fresh-create-turn.log`): tunnel
   up, ticket minted over the same ControlMaster, WebSocket connected with
@@ -106,22 +125,26 @@ binary — 688 712 B for the demo at this head)
   then a clean exit with no ssh left behind.
 - **A killed gateway recovers without restarting the client**
   (`docs/p3/turn-and-gateway-kill-recovery.log`): the client resumed a
-  stored session and completed a turn; the gateway process was then
-  `SIGKILL`ed on the gateway host at wall-clock 04:50:37 while the client
+  stored session and completed turns; `hermes-gateway.service` was then
+  `SIGKILL`ed on the gateway host at wall-clock 10:37:36 while the client
   stayed running; the client logged
-  `ws closed (#1) — reconnecting without a restart`, one backoff step, then
+  `ws closed (#1) — reconnecting without a restart`, one backoff step
+  (`attach failed: TimeoutExpired` while the gateway rebooted), then
   reconnected (`attach --start` boots the gateway again; the mint's ticket
   revealed the new port and the forward was re-aimed), resumed the **same**
-  session through the resume-check, and the next `prompt.submit` streamed
-  to `message.complete`. The client process was never restarted and exited
-  only on `SIGTERM` (`signal — exiting` / `transport-demo: gone`, no ssh
-  left behind).
+  session through the resume-check, and the reprompted `prompt.submit`s
+  streamed to `message.complete` on the recovered connection. The client
+  process was never restarted and exited only on `SIGTERM`
+  (`signal — exiting` / `transport-demo: gone`, no ssh left behind).
 - **The tunnel against a real SSH session** (`docs/p3/tunnel-real-ssh.log`):
-  the `real_ssh` test run on the device against the gateway host's sshd —
-  ControlMaster up, the forwarded port carrying the remote service (an SSH
-  banner read through the forward), a control-path command answered over
-  the same multiplexed connection (the mint's route), a second `up()` after
-  a simulated stale master, and `down()` leaving the forward port closed.
+  the crate's own `real_ssh` test, run on the device against the gateway
+  host's sshd (`test tunnel::tests::real_ssh_tunnel_forwards_and_reuses …
+  ok`, invocation in the log header; on 48631 so it cannot touch a live
+  zeroagent forward) — ControlMaster up, the forwarded port carrying the
+  remote service (an SSH banner read through the forward), a control-path
+  command answered over the same multiplexed connection (the mint's route),
+  a second `up()` after the tunnel's own child is killed behind its back,
+  and `down()` leaving the forward port closed.
 
 ## NOT VERIFIED
 

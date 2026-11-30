@@ -1,27 +1,26 @@
 transport-demo: hosts=["selfhost.tailab9655.ts.net", "192.168.50.153"] user=pondycrane local_port=48630 remote_port=48629 ctl=/tmp/zeroagent-ssh.sock
-[   5.83s] ws: connected (subprotocol accepted)
-[   5.83s] reconnected: tunnel + ticket + ws are back
-[   5.83s] event gateway.ready: {"change_events":true,"heartbeat":true,"replay_epoch":"88599c550f424bc5a6d9e289d23c008a","session_authority":true,"skin":{"banner_hero":"","banner_logo":"","branding":{"agent_name":"Hermes Agent","goodbye":"Goodbye! ☤","help_header":"(^_^)? Available Commands","prompt_symbol":"❯","response_label":" ☤ Hermes ","welcome":"Welcome to Hermes Agent! Type your message or /help for commands."},"col
-[   6.57s] session.create: session_id=local-83bf6cb32c11887f4988e9b12b0b0cd53560b11e48debf9c3ac709ca6dccda2d stored=local-83bf6cb32c11887f4988e9b12b0b0cd53560b11e48debf9c3ac709ca6dccda2d
-[   6.58s] prompt.submit: "Reply with exactly: tinyhermes transport ok"
-[   6.58s] client.capabilities: ok
-[   6.63s] event sessions.changed: {}
-[   6.81s] prompt.submit: ok
-[   6.81s] event session.info: {"authority_epoch":5,"desktop_protocol":"hermes-gateway-v1","execution_generation":0,"pending":[{"admission_id":"f502f066cf074a04834c4354b9334d03","authority_epoch":5,"controls":["steer","replace"],"execution_generation":null,"input_id":"8d177385-6e51-49ee-891c-ed6332a0599b","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-83bf6cb32c11887f4988e9b12b0b0cd53560b11e48
-[   7.25s] event message.start: {}
-[   7.26s] event session.info: {"authority_epoch":5,"desktop_protocol":"hermes-gateway-v1","execution_generation":1,"pending":[{"admission_id":"f502f066cf074a04834c4354b9334d03","authority_epoch":5,"controls":[],"execution_generation":1,"input_id":"8d177385-6e51-49ee-891c-ed6332a0599b","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-83bf6cb32c11887f4988e9b12b0b0cd53560b11e48debf9c3ac709ca6dccda
-[   8.18s] event platforms.changed: {}
-[  21.21s] event session.info: {"api_mode":"chat_completions","archived":false,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796032320.5952573,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","reasoning_effort":"medium","reasoning_effort_wire":"medium"
-[  21.23s] event agent.step: {"iteration":1}
-[  21.68s] event sessions.changed: {}
-[  22.19s] event platforms.changed: {}
-[  23.35s] session.usage: model=DeepSeek-V4.1-Flash-1017
-[  23.37s] event session.info: {"api_mode":"chat_completions","archived":false,"context_length":262144,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796032320.5952573,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","provider":"custom:gx10","reasoning_
-[  23.55s] message.complete: reply = "tinyhermes transport ok"
-[  23.55s] usage: {"active_subagents":0,"avg_latency_s":2.0,"avg_tps":3.5,"cache_hit_pct":86,"calls":1,"completion":7,"compressions":0,"context_estimated":false,"context_max":262144,"context_percent":5,"context_source":"provider_usage","context_used":14245,"input":1957,"model":"DeepSeek-V4.1-Flash-1017","output":7,"prompt":14245,"reasoning":1,"total":14252}
-[  23.55s] event session.info: {"authority_epoch":5,"desktop_protocol":"hermes-gateway-v1","execution_generation":1,"pending":[],"revision":1,"running":false,"stored_session_id":"local-83bf6cb32c11887f4988e9b12b0b0cd53560b11e48debf9c3ac709ca6dccda2d"}
-[  23.66s] event sessions.changed: {}
-[  24.47s] event session.info: {"api_mode":"chat_completions","archived":false,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796032320.5952573,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","reasoning_effort":"medium","reasoning_effort_wire":"medium"
-[  25.71s] event sessions.changed: {}
-[  26.71s] turn complete — exiting
-[  26.73s] transport-demo: gone
+[   4.72s] ws: connected (subprotocol accepted)
+[   4.72s] reconnected: tunnel + ticket + ws are back
+[   4.73s] event gateway.ready: {"change_events":true,"heartbeat":true,"replay_epoch":"88599c550f424bc5a6d9e289d23c008a","session_authority":true,"skin":{"banner_hero":"","banner_logo":"","branding":{"agent_name":"Hermes Agent","goodbye":"Goodbye! ☤","help_header":"(^_^)? Available Commands","prompt_symbol":"❯","response_label":" ☤ Hermes ","welcome":"Welcome to Hermes Agent! Type your message or /help for commands."},"col
+[   4.90s] event sessions.changed: {}
+[   5.14s] session.create: session_id=local-91ad00ec2819c210d1ee9796048d722334da1a95d16631cc3ebfcb540d65e166 stored=local-91ad00ec2819c210d1ee9796048d722334da1a95d16631cc3ebfcb540d65e166
+[   5.14s] prompt.submit: "Reply with exactly: tinyhermes transport ok"
+[   5.16s] client.capabilities: ok
+[   5.17s] prompt.submit: ok
+[   5.18s] event session.info: {"authority_epoch":5,"desktop_protocol":"hermes-gateway-v1","execution_generation":0,"pending":[{"admission_id":"ae58bf94e6a04356ac6758491ecb1bf5","authority_epoch":5,"controls":["steer","replace"],"execution_generation":null,"input_id":"b07f756d-9277-4426-9dc6-f23e1bfbdc74","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-91ad00ec2819c210d1ee9796048d722334da1a95d1
+[   5.20s] event message.start: {}
+[   5.20s] event session.info: {"authority_epoch":5,"desktop_protocol":"hermes-gateway-v1","execution_generation":1,"pending":[{"admission_id":"ae58bf94e6a04356ac6758491ecb1bf5","authority_epoch":5,"controls":[],"execution_generation":1,"input_id":"b07f756d-9277-4426-9dc6-f23e1bfbdc74","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-91ad00ec2819c210d1ee9796048d722334da1a95d16631cc3ebfcb540d65e1
+[   5.42s] event platforms.changed: {}
+[   5.55s] event session.info: {"api_mode":"chat_completions","archived":false,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796034956.8963046,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","reasoning_effort":"medium","reasoning_effort_wire":"medium"
+[   5.55s] event agent.step: {"iteration":1}
+[   6.98s] event sessions.changed: {}
+[   7.44s] session.usage: model=DeepSeek-V4.1-Flash-1017
+[   7.46s] event session.info: {"api_mode":"chat_completions","archived":false,"context_length":262144,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796034956.8963046,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","provider":"custom:gx10","reasoning_
+[   7.55s] message.complete: reply = "tinyhermes transport ok"
+[   7.55s] usage: {"active_subagents":0,"avg_latency_s":1.8,"avg_tps":3.9,"cache_hit_pct":86,"calls":1,"completion":7,"compressions":0,"context_estimated":false,"context_max":262144,"context_percent":5,"context_source":"provider_usage","context_used":14245,"input":1957,"model":"DeepSeek-V4.1-Flash-1017","output":7,"prompt":14245,"reasoning":1,"total":14252}
+[   7.55s] event session.info: {"authority_epoch":5,"desktop_protocol":"hermes-gateway-v1","execution_generation":1,"pending":[],"revision":1,"running":false,"stored_session_id":"local-91ad00ec2819c210d1ee9796048d722334da1a95d16631cc3ebfcb540d65e166"}
+[   8.35s] event session.info: {"api_mode":"chat_completions","archived":false,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796034956.8963046,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","reasoning_effort":"medium","reasoning_effort_wire":"medium"
+[   9.03s] event sessions.changed: {}
+[  10.63s] turn complete — exiting
+[  10.65s] transport-demo: gone
+exit=0

@@ -114,12 +114,13 @@ fn gateway_against(port: u16) -> (Gateway, std::sync::mpsc::Receiver<Event>) {
     let ws = WebSocket::connect(&host, p, &pq, &["hermes-gateway-v1".to_string()]).expect("handshake");
     assert_eq!(ws.subprotocol.as_deref(), Some("hermes-gateway-v1"));
     *gw.shared.writer.lock().unwrap() =
-        Some(ws.stream().try_clone().expect("clone"));
+        Some(WebSocket::from_stream(ws.stream().try_clone().expect("clone"), None));
     gw.shared.closed.store(false, Ordering::SeqCst);
     let shared = gw.shared.clone();
     let events = gw.events.clone();
+    let reader = WebSocket::from_stream(ws.stream().try_clone().expect("clone"), None);
     std::thread::spawn(move || {
-        crate::rpc::reader_loop(shared, events, ws);
+        crate::rpc::reader_loop(shared, events, reader, 1);
     });
     (gw, rx)
 }
@@ -147,15 +148,41 @@ fn responses_correlate_by_id_and_events_classify() {
         );
         // a late reply to nothing: dropped
         server_send(&mut stream, &json!({"id": 999, "result": {"no": "one"}}));
-        thread::sleep(Duration::from_millis(400));
+        // the client must answer the unsupported request with a JSON-RPC
+        // error (-32601), never an empty success: read until it arrives and
+        // assert the frame's shape.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut saw_err = false;
+        while Instant::now() < deadline {
+            stream
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .ok();
+            match read_client_frame(&mut stream) {
+                (opcode, v) if v.get("error").is_some() => {
+                    assert_eq!(opcode, 0x1);
+                    assert_eq!(v["jsonrpc"], "2.0");
+                    assert_eq!(v["id"], 77);
+                    assert_eq!(v["error"]["code"], ERROR_METHOD_NOT_FOUND);
+                    assert!(v["error"]["message"].is_string());
+                    assert!(v.get("result").is_none());
+                    saw_err = true;
+                    break;
+                }
+                _ => continue,
+            }
+        }
+        assert!(saw_err, "the -32601 error frame never reached the stand-in");
     });
 
     let (gw, rx) = gateway_against(PORT);
     let rid = gw.call_armed("session.create", json!({"source": "cli"}), "create", None).unwrap();
-    // apply the session like the app layer would
+    // apply the session like the app layer would; do not stop at `ready` —
+    // the theme.pick server request that follows must be consumed and
+    // answered before the stand-in can see the error frame.
     let mut saw_ready = false;
+    let mut answered_request = false;
     let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
+    while Instant::now() < deadline && !(saw_ready && answered_request) {
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(Event::Response { id, method, reply }) => {
                 assert_eq!(id, rid);
@@ -174,6 +201,7 @@ fn responses_correlate_by_id_and_events_classify() {
                 assert_eq!(method, "theme.pick");
                 assert_eq!(id, 77);
                 gw.respond_err(id, ERROR_METHOD_NOT_FOUND, "no handler for theme.pick on this client");
+                answered_request = true;
             }
             Ok(Event::GatewayEvent { kind, params }) => {
                 assert_eq!(kind, "message.delta");
@@ -183,16 +211,11 @@ fn responses_correlate_by_id_and_events_classify() {
             Ok(other) => panic!("unexpected event: {:?}", other),
             Err(_) => break,
         }
-        if saw_ready {
-            break;
-        }
     }
     assert!(saw_ready, "session never became ready");
+    assert!(answered_request, "the server request was never consumed");
     assert_eq!(gw.sid().as_deref(), Some("live-1"));
     assert_eq!(gw.stored_sid().as_deref(), Some("stored-1"));
-
-    // the stand-in got our -32601 error, not an empty success
-    // (the scenario closure asserted the shapes it read)
 }
 
 #[test]
@@ -270,7 +293,7 @@ fn reconnect_loop_uses_backoff_and_reports_failures() {
     // loop is exercised without spawning a single real ssh session. (The
     // loop against a REAL tunnel is the device evidence: the killed-gateway
     // recovery run.)
-    let mut tunnel = Tunnel::new(GatewayConfig {
+    let tunnel = Tunnel::new(GatewayConfig {
         hosts: vec![],
         ..GatewayConfig::default()
     });

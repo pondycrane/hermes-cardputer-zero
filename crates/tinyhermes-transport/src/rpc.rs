@@ -20,7 +20,6 @@
 //!   it instead of a generic row.
 
 use std::collections::HashMap;
-use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -36,6 +35,10 @@ use crate::ws::{Frame, WebSocket};
 pub const RESUME_TIMEOUT: Duration = Duration::from_secs(10);
 /// Ping interval (zeroagent's `websockets.connect(ping_interval=20)`).
 const PING_INTERVAL: Duration = Duration::from_secs(20);
+/// Ping timeout (the Python client's `ping_timeout` default): a keepalive
+/// ping the peer does not answer within this closes the socket and the
+/// reconnect loop takes over, instead of the client sitting "ready" forever.
+const PING_TIMEOUT: Duration = Duration::from_secs(20);
 /// Reader wakeup cadence: watchdog scan + ping check.
 const READER_TICK: Duration = Duration::from_millis(250);
 /// Reconnect backoff: start (zeroagent: 2.0 s), cap (zeroagent: 30 s).
@@ -100,7 +103,10 @@ pub struct GatewayState {
 }
 
 struct Shared {
-    writer: Mutex<Option<TcpStream>>,
+    /// The ONE writer everyone shares: requests, answers, keepalive pings,
+    /// pong replies and close frames all go through this lock, so two
+    /// `write_all`s can never interleave mid-frame on the same socket.
+    writer: Mutex<Option<WebSocket>>,
     inflight: Mutex<HashMap<u64, Inflight>>,
     next_id: AtomicU64,
     state: Mutex<GatewayState>,
@@ -108,6 +114,10 @@ struct Shared {
     ticket: Mutex<Option<String>>,
     /// Set by `close()` so the reader stops cleanly.
     closed: AtomicBool,
+    /// Bumped by `connect()` before it dials; a reader whose generation no
+    /// longer matches exits silently instead of feeding events from a
+    /// replaced socket into the new session.
+    generation: AtomicU64,
 }
 
 /// The gateway client. Cheap to clone; the reader thread holds one half.
@@ -140,6 +150,7 @@ impl Gateway {
                 }),
                 ticket: Mutex::new(None),
                 closed: AtomicBool::new(false),
+                generation: AtomicU64::new(1),
             }),
             events: tx,
             request_timeout: d,
@@ -225,6 +236,21 @@ impl Gateway {
     /// means the file is stale, and the app clears it rather than resuming.
     /// Must be called off the UI thread: the mint and the dial block.
     pub fn connect(&self, tunnel: &mut Tunnel, last: Option<&str>) -> Result<(), String> {
+        // A new connection replaces any pre-existing one, FIRST: a hung-but-
+        // open socket must not keep its reader alive across the reconnect,
+        // feeding stale events into the new session (zeroagent's
+        // create-timeout path closes the ws before it reconnects). Bumping
+        // the generation before the close makes the old reader exit
+        // silently, without a second Closed event.
+        let gen = self.shared.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        {
+            let mut guard = self.shared.writer.lock().unwrap();
+            if let Some(old) = guard.as_mut() {
+                let _ = old.write(&Frame::Close(Some((1000, String::new()))));
+                old.shutdown();
+            }
+            *guard = None;
+        }
         // Mint, and read the gateway's ACTUAL port from the ticket's URL:
         // this deployment's gateway rebinds an ephemeral port on restart, so
         // the forward the master was started with can be stale. When the
@@ -272,8 +298,7 @@ impl Gateway {
                 }
             }
         }
-        *self.shared.writer.lock().unwrap() =
-            Some(ws.stream().try_clone().map_err(|e| e.to_string())?);
+        *self.shared.writer.lock().unwrap() = Some(ws);
 
         // A fresh connection means a fresh session state.
         {
@@ -287,11 +312,14 @@ impl Gateway {
 
         let reader_shared = self.shared.clone();
         let events = self.events.clone();
-        let reader_stream = ws.stream().try_clone().map_err(|e| e.to_string())?;
-        let reader_ws = WebSocket::from_stream(reader_stream, ws.subprotocol.clone());
+        let reader_stream = match self.shared.writer.lock().unwrap().as_ref() {
+            Some(w) => w.stream().try_clone().map_err(|e| e.to_string())?,
+            None => return Err("not connected".to_string()),
+        };
+        let reader_ws = WebSocket::from_stream(reader_stream, None);
         std::thread::Builder::new()
             .name("gateway-reader".into())
-            .spawn(move || reader_loop(reader_shared, events, reader_ws))
+            .spawn(move || reader_loop(reader_shared, events, reader_ws, gen))
             .map_err(|e| format!("reader thread: {}", e))?;
 
         let _ = self.events.send(Event::Connected);
@@ -419,11 +447,13 @@ impl Gateway {
         )
     }
 
+    /// One frame through the shared writer: the request, the keepalive ping,
+    /// the pong reply and the close all go out under this lock, so two
+    /// writers can never interleave mid-frame on the same socket.
     fn send_json(&self, v: Value) -> Result<(), String> {
-        let guard = self.shared.writer.lock().unwrap();
-        let stream = guard.as_ref().ok_or_else(|| "not connected".to_string())?;
         let body = serde_json::to_string(&v).map_err(|e| e.to_string())?;
-        let mut ws = WebSocket::from_stream(stream.try_clone().map_err(|e| e.to_string())?, None);
+        let mut guard = self.shared.writer.lock().unwrap();
+        let ws = guard.as_mut().ok_or_else(|| "not connected".to_string())?;
         ws.write(&Frame::Text(body)).map_err(|e| e.to_string())
     }
 
@@ -431,57 +461,113 @@ impl Gateway {
     /// without a second `Closed`, and the writer is dropped.
     pub fn close(&self) {
         self.shared.closed.store(true, Ordering::SeqCst);
-        let guard = self.shared.writer.lock().unwrap();
-        if let Some(stream) = guard.as_ref() {
-            if let Ok(s) = stream.try_clone() {
-                let mut ws = WebSocket::from_stream(s, None);
-                let _ = ws.write(&Frame::Close(Some((1000, String::new()))));
-                ws.shutdown();
-            }
+        let mut guard = self.shared.writer.lock().unwrap();
+        if let Some(ws) = guard.as_mut() {
+            let _ = ws.write(&Frame::Close(Some((1000, String::new()))));
+            ws.shutdown();
         }
-        drop(guard);
-        let _ = self.shared.writer.lock().unwrap().take();
+        *guard = None;
     }
 }
 
+/// One frame through the shared writer lock (the reader thread's route for
+/// its pong replies, keepalive pings and close echoes).
+fn send_frame(shared: &Shared, frame: Frame) -> Result<(), String> {
+    let mut guard = shared.writer.lock().unwrap();
+    let ws = guard.as_mut().ok_or_else(|| "not connected".to_string())?;
+    ws.write(&frame).map_err(|e| e.to_string())
+}
+
 /// The reader loop: classify frames, correlate responses, fire the watchdog.
-/// Ping/pong and the 20 s keepalive ping live here, exactly where
-/// `websockets.connect(ping_interval=20)` put them for the Python client.
-fn reader_loop(shared: Arc<Shared>, events: std::sync::mpsc::Sender<Event>, mut ws: WebSocket) {
+/// The 20 s keepalive ping AND its timeout live here, exactly where
+/// `websockets.connect(ping_interval=20, ping_timeout=20)` put them for the
+/// Python client: a peer that keeps the TCP connection open but never
+/// answers is closed and the reconnect loop takes over.
+fn reader_loop(
+    shared: Arc<Shared>,
+    events: std::sync::mpsc::Sender<Event>,
+    mut ws: WebSocket,
+    gen: u64,
+) {
     ws.stream()
         .set_read_timeout(Some(READER_TICK))
         .ok();
     let mut last_ping = Instant::now();
+    // The keepalive ping we sent and are waiting to see answered.
+    let mut ping_sent: Option<Instant> = None;
+    let replaced = |shared: &Shared| -> bool {
+        shared.closed.load(Ordering::SeqCst) || shared.generation.load(Ordering::SeqCst) != gen
+    };
     loop {
-        if shared.closed.load(Ordering::SeqCst) {
+        if replaced(&shared) {
             return;
         }
         match ws.read() {
             Ok(Frame::Text(text)) => {
                 last_ping = Instant::now();
+                ping_sent = None;
                 let msg: Value = match serde_json::from_str(&text) {
                     Ok(v) => v,
                     Err(_) => continue, // a malformed frame must not kill the reader
                 };
                 classify(&shared, &events, msg);
             }
-            Ok(_) => continue,
+            Ok(Frame::Pong(_)) => {
+                // The peer answered our keepalive ping: it is alive.
+                ping_sent = None;
+            }
+            Ok(Frame::Ping(payload)) => {
+                // A ping from the server: the RFC wants a pong with the same
+                // payload, through the shared writer.
+                last_ping = Instant::now();
+                ping_sent = None;
+                let _ = send_frame(&shared, Frame::Pong(payload));
+            }
+            Ok(Frame::Close(close)) => {
+                // Echo the close politely (best effort) and surface it.
+                let _ = send_frame(&shared, Frame::Close(close));
+                let _ = events.send(Event::Closed(None));
+                return;
+            }
+            Ok(Frame::Binary(_)) => {
+                last_ping = Instant::now();
+                ping_sent = None;
+            }
             Err(crate::ws::WsError::Io(e))
                 if e.kind() == std::io::ErrorKind::WouldBlock
                     || e.kind() == std::io::ErrorKind::TimedOut =>
             {
-                // Quiet lane: the keepalive ping.
+                // Quiet lane: the keepalive ping and its timeout.
                 if last_ping.elapsed() >= PING_INTERVAL {
                     last_ping = Instant::now();
-                    if ws.write(&Frame::Ping(b"keepalive".to_vec())).is_err() {
-                        let _ = events.send(Event::Closed(Some("ping failed".into())));
+                    if send_frame(&shared, Frame::Ping(b"keepalive".to_vec())).is_err() {
+                        if !replaced(&shared) {
+                            let _ = events.send(Event::Closed(Some("ping failed".into())));
+                        }
+                        return;
+                    }
+                    ping_sent = Some(Instant::now());
+                }
+                if let Some(sent) = ping_sent {
+                    if sent.elapsed() >= PING_TIMEOUT {
+                        if !replaced(&shared) {
+                            let _ = events.send(Event::Closed(Some(format!(
+                                "keepalive: no pong within {:?}",
+                                PING_TIMEOUT
+                            ))));
+                        }
                         return;
                     }
                 }
             }
             Err(e) => {
-                let secret = shared.ticket.lock().unwrap().clone();
-                let _ = events.send(Event::Closed(Some(crate::scrub(&e.to_string(), secret.as_deref()))));
+                // A deliberate close or a replaced connection ends the
+                // reader silently; a real socket error is surfaced once.
+                if !replaced(&shared) {
+                    let secret = shared.ticket.lock().unwrap().clone();
+                    let _ =
+                        events.send(Event::Closed(Some(crate::scrub(&e.to_string(), secret.as_deref()))));
+                }
                 return;
             }
         }
@@ -585,7 +671,11 @@ impl Reconnect {
         last: Arc<Mutex<Option<String>>>,
         events: std::sync::mpsc::Sender<Event>,
     ) -> Reconnect {
-        let running = Arc::new(AtomicBool::new(false));
+        // True the moment spawn returns: a caller that decides on
+        // is_running() right after spawning (two close events arriving
+        // together, say) must not spawn a second loop. zeroagent sets its
+        // reconnecting flag synchronously before the task starts.
+        let running = Arc::new(AtomicBool::new(true));
         let stop = Arc::new(AtomicBool::new(false));
         let handle = {
             let running = running.clone();
@@ -593,7 +683,6 @@ impl Reconnect {
             std::thread::Builder::new()
                 .name("gateway-reconnect".into())
                 .spawn(move || {
-                    running.store(true, Ordering::SeqCst);
                     let mut delay = RECONNECT_DELAY_START;
                     let mut attempt: u64 = 0;
                     while !stop.load(Ordering::SeqCst) && !gw.ready() {
@@ -634,6 +723,10 @@ impl Reconnect {
                 })
                 .ok()
         };
+        if handle.is_none() {
+            // The loop could not be started: do not leave a stuck "running".
+            running.store(false, Ordering::SeqCst);
+        }
         Reconnect {
             handle,
             running,
@@ -646,8 +739,19 @@ impl Reconnect {
     }
 }
 
+/// Sleep one backoff step in small quanta, checking `stop` before each slice:
+/// a drop must not wait out a 30 s sleep before it can proceed.
 fn stopped_or_sleep(stop: &AtomicBool, d: Duration) -> bool {
-    std::thread::sleep(d);
+    if stop.load(Ordering::SeqCst) {
+        return true;
+    }
+    let deadline = Instant::now() + d;
+    while Instant::now() < deadline {
+        if stop.load(Ordering::SeqCst) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
     stop.load(Ordering::SeqCst)
 }
 
@@ -663,9 +767,15 @@ fn tail_chars(s: &str, n: usize) -> String {
 impl Drop for Reconnect {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some(h) = self.handle.take() {
-            let _ = h.join();
+        // Bounded: the loop wakes within the quantum above; after the wait
+        // the handle detaches and the loop exits on its next stop check (an
+        // in-flight dial or tunnel rebuild cannot be preempted, but the
+        // caller is not held hostage by the backoff sleep).
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while self.running.load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
         }
+        self.handle.take();
     }
 }
 

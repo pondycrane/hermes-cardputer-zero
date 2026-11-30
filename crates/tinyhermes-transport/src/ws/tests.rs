@@ -153,9 +153,37 @@ fn frames_round_trip_with_masking() {
         Frame::Text(s) => assert_eq!(s, "hi client"),
         f => panic!("expected text, got {:?}", f),
     }
+    // a server ping is SURFACED, not answered internally: the caller pongs
+    // through the writer everyone shares
+    match ws.read().unwrap() {
+        Frame::Ping(p) => {
+            assert_eq!(p, b"srv-ping");
+            ws.write(&Frame::Pong(p)).unwrap();
+        }
+        f => panic!("expected ping, got {:?}", f),
+    }
     match ws.read().unwrap() {
         Frame::Text(s) => assert_eq!(s, "frag-ment"),
         f => panic!("expected reassembled text, got {:?}", f),
+    }
+    ws.shutdown();
+}
+
+#[test]
+fn peer_close_is_surfaced_not_echoed() {
+    const PORT: u16 = 49345;
+    with_server_on(PORT, &[], move |mut stream| {
+        // a close frame with code 1000 and no reason
+        server_write_frame(&mut stream, true, 0x8, &[0x03, 0xe8]);
+        thread::sleep(std::time::Duration::from_millis(200));
+    });
+    let mut ws = WebSocket::connect("127.0.0.1", PORT, "/", &[]).expect("handshake");
+    match ws.read().unwrap() {
+        Frame::Close(Some((code, reason))) => {
+            assert_eq!(code, 1000);
+            assert_eq!(reason, "");
+        }
+        f => panic!("expected close, got {:?}", f),
     }
     ws.shutdown();
 }

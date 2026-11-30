@@ -44,7 +44,13 @@ pub fn scrub(s: &str, secret: Option<&str>) -> String {
             out = out.replace(sec, "[ticket]");
         }
     }
-    out = scrub_named(&out, &["ticket=", "ticket: "], "[redacted]");
+    out = scrub_named(
+        &out,
+        // zeroagent's `(ticket[=:]\s*)[A-Za-z0-9_\-\.]{8,}`: the token may
+        // follow the `=`/`:` directly or after whitespace.
+        &["ticket=", "ticket: ", "ticket= ", "ticket:"],
+        "[redacted]",
+    );
     scrub_query(&out)
 }
 
