@@ -2,5 +2,5 @@
 Type=Application
 Name=TinyHermes
 Exec=/usr/bin/tinyhermes
-Icon=gh0st:info
+Icon=/usr/share/APPLaunch/share/images/tinyhermes.png
 Terminal=false

@@ -13,10 +13,11 @@ Phase P0 of issue #10. What was built, where it ran, and what it showed.
 - The Cargo workspace from issue §4 (`tinyhermes-{core,panel,input,transport,
   sim,testdriver}` + the `tinyhermes` binary crate), with `Cargo.lock` as the
   source of truth for Bazel's `crate_universe`.
-- `//tinyhermes:hello` — the spike: one page, one line, drawn through
+- `//crates/tinyhermes:hello` — the spike: one page, one line, drawn through
   `gh0st-app`, then the app leaves (`crates/tinyhermes/src/spike.rs`).
 - `//packaging:tinyhermes_deb` — `tinyhermes_0.1.0-1_arm64.deb` with
-  `/usr/bin/tinyhermes` and a plain desktop file (no `X-Gh0st-*` keys).
+  `/usr/bin/tinyhermes`, a plain desktop file (no `X-Gh0st-*` keys) and the
+  tile icon at `/usr/share/APPLaunch/share/images/tinyhermes.png`.
 - `tools/build-on-op4.sh`, `tools/deploy.sh`, `tools/decode-frame.py`.
 
 ## What ran, and what it showed
