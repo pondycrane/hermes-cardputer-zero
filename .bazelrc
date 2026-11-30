@@ -1,6 +1,10 @@
 # TinyHermes Bazel config. Builds run on op4 (aarch64), never on the Zero.
 
 build --disk_cache=~/.cache/bazel-disk
+# Repository cache: the pinned upstream archives (the gh0st http_archive, the
+# toolchain and registry downloads) are stored once here and reused across
+# fresh --output_base builds, instead of re-downloaded per workspace.
+build --repository_cache=~/.cache/bazel-repo
 
 # Remote cache on op4's bazel-remote (gRPC), HTTP :8080 for the status page.
 build:remote --remote_cache=grpc://192.168.50.202:9092

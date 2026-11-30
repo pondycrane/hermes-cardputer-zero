@@ -1,5 +1,5 @@
 {
-  "checksum": "c98a486e7dc4146fe71f1f8a49adf7ff84ab91496c81f35c24ea053a1c6cbaf8",
+  "checksum": "07125529e2fa48253bbfa4a6175ed4b1a738dbd660ec96be6e5bf6184384fdc5",
   "conditions": {
     "aarch64-unknown-linux-gnu": [
       "aarch64-unknown-linux-gnu"
@@ -560,6 +560,18 @@
       "common_attrs": {
         "deps": [
           {
+            "id": "gh0st-core 0.5.2",
+            "target": "gh0st_core"
+          },
+          {
+            "id": "gh0st-dbus 0.5.2",
+            "target": "gh0st_dbus"
+          },
+          {
+            "id": "gh0st-ui 0.5.2",
+            "target": "gh0st_ui"
+          },
+          {
             "id": "libc 0.2.191",
             "target": "libc"
           }
@@ -572,7 +584,15 @@
         "MIT"
       ],
       "name": "gh0st-app",
-      "repository": null,
+      "repository": {
+        "Git": {
+          "commitish": {
+            "Rev": "8b946e4090f4c598c9a0c4a3dc2b003950366534"
+          },
+          "remote": "https://github.com/therezor/CardPuterZeroOS",
+          "strip_prefix": "crates/gh0st-app"
+        }
+      },
       "targets": [
         {
           "Library": {
@@ -599,7 +619,15 @@
         "MIT"
       ],
       "name": "gh0st-core",
-      "repository": null,
+      "repository": {
+        "Git": {
+          "commitish": {
+            "Rev": "8b946e4090f4c598c9a0c4a3dc2b003950366534"
+          },
+          "remote": "https://github.com/therezor/CardPuterZeroOS",
+          "strip_prefix": "crates/gh0st-core"
+        }
+      },
       "targets": [
         {
           "Library": {
@@ -626,7 +654,15 @@
         "MIT"
       ],
       "name": "gh0st-dbus",
-      "repository": null,
+      "repository": {
+        "Git": {
+          "commitish": {
+            "Rev": "8b946e4090f4c598c9a0c4a3dc2b003950366534"
+          },
+          "remote": "https://github.com/therezor/CardPuterZeroOS",
+          "strip_prefix": "crates/gh0st-dbus"
+        }
+      },
       "targets": [
         {
           "Library": {
@@ -684,7 +720,15 @@
         "MIT"
       ],
       "name": "gh0st-ui",
-      "repository": null,
+      "repository": {
+        "Git": {
+          "commitish": {
+            "Rev": "8b946e4090f4c598c9a0c4a3dc2b003950366534"
+          },
+          "remote": "https://github.com/therezor/CardPuterZeroOS",
+          "strip_prefix": "crates/gh0st-ui"
+        }
+      },
       "targets": [
         {
           "Library": {
@@ -1594,6 +1638,24 @@
     },
     "tinyhermes 0.1.0": {
       "common_attrs": {
+        "deps": [
+          {
+            "id": "gh0st-app 0.5.2",
+            "target": "gh0st_app"
+          },
+          {
+            "id": "png 0.17.16",
+            "target": "png"
+          },
+          {
+            "id": "qrcodegen 1.8.0",
+            "target": "qrcodegen"
+          },
+          {
+            "id": "resvg 0.45.1",
+            "target": "resvg"
+          }
+        ],
         "edition": "2021"
       },
       "library_target_name": "tinyhermes",
@@ -1951,6 +2013,7 @@
   },
   "direct_deps": [
     "ab_glyph 0.2.32",
+    "gh0st-app 0.5.2",
     "libc 0.2.191",
     "png 0.17.16",
     "qrcodegen 1.8.0",
@@ -1958,10 +2021,6 @@
   ],
   "direct_dev_deps": [],
   "workspace_members": {
-    "gh0st-app 0.5.2": "third_party/gh0st/crates/gh0st-app",
-    "gh0st-core 0.5.2": "third_party/gh0st/crates/gh0st-core",
-    "gh0st-dbus 0.5.2": "third_party/gh0st/crates/gh0st-dbus",
-    "gh0st-ui 0.5.2": "third_party/gh0st/crates/gh0st-ui",
     "tinyhermes 0.1.0": "crates/tinyhermes",
     "tinyhermes-core 0.1.0": "crates/tinyhermes-core",
     "tinyhermes-input 0.1.0": "crates/tinyhermes-input",

@@ -119,6 +119,7 @@ checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 [[package]]
 name = "gh0st-app"
 version = "0.5.2"
+source = "git+https://github.com/therezor/CardPuterZeroOS?rev=8b946e4090f4c598c9a0c4a3dc2b003950366534#8b946e4090f4c598c9a0c4a3dc2b003950366534"
 dependencies = [
  "gh0st-core",
  "gh0st-dbus",
@@ -129,6 +130,7 @@ dependencies = [
 [[package]]
 name = "gh0st-core"
 version = "0.5.2"
+source = "git+https://github.com/therezor/CardPuterZeroOS?rev=8b946e4090f4c598c9a0c4a3dc2b003950366534#8b946e4090f4c598c9a0c4a3dc2b003950366534"
 dependencies = [
  "libc",
 ]
@@ -136,6 +138,7 @@ dependencies = [
 [[package]]
 name = "gh0st-dbus"
 version = "0.5.2"
+source = "git+https://github.com/therezor/CardPuterZeroOS?rev=8b946e4090f4c598c9a0c4a3dc2b003950366534#8b946e4090f4c598c9a0c4a3dc2b003950366534"
 dependencies = [
  "libc",
 ]
@@ -143,6 +146,7 @@ dependencies = [
 [[package]]
 name = "gh0st-ui"
 version = "0.5.2"
+source = "git+https://github.com/therezor/CardPuterZeroOS?rev=8b946e4090f4c598c9a0c4a3dc2b003950366534#8b946e4090f4c598c9a0c4a3dc2b003950366534"
 dependencies = [
  "ab_glyph",
  "libc",
@@ -349,6 +353,9 @@ name = "tinyhermes"
 version = "0.1.0"
 dependencies = [
  "gh0st-app",
+ "png",
+ "qrcodegen",
+ "resvg",
  "tinyhermes-core",
  "tinyhermes-input",
  "tinyhermes-panel",

@@ -4,8 +4,10 @@ The build is hermetic: rules_rust fetches the toolchain, and every registry
 crate comes from `crate_universe` driven by the workspace `Cargo.lock` — the
 lockfile is the source of truth. No system `cargo`, no `~/.cargo` state.
 
-The `gh0st` app SDK is vendored under `third_party/gh0st`, exposed as Bazel
-targets built from those vendored sources. It is pinned to:
+The `gh0st` app SDK is fetched by Bazel from upstream, pinned by commit and
+verified by sha256, and built from those fetched sources through targets
+declared in our patch and root build file (see `third_party/gh0st`). It is
+pinned to:
 
     https://github.com/therezor/CardPuterZeroOS
     commit 8b946e4090f4c598c9a0c4a3dc2b003950366534
@@ -20,6 +22,30 @@ module(
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_pkg", version = "1.3.0")
 bazel_dep(name = "rules_rust", version = "0.75.0")
+
+# The gh0st app SDK: fetched from the pinned upstream commit and verified by
+# the archive hash — immutable, and cached per machine by Bazel's repository
+# cache (see .bazelrc). Our root build file declares the asset/doc
+# filegroups; the patch adds the four per-crate targets. The mirror of this
+# tarball that does not depend on GitHub staying up is a P5 item (issue #10,
+# before the first store submission).
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "gh0st",
+    build_file = "//third_party/gh0st:BUILD.gh0st.bazel",
+    patch_args = ["-p0"],
+    patches = ["//third_party/gh0st:crates-build-files.patch"],
+    sha256 = "e45163d24e79cc535950256fc20be225dcfb64a7781b3b4de2444ad2fb23dbfe",
+    strip_prefix = "CardPuterZeroOS-8b946e4090f4c598c9a0c4a3dc2b003950366534",
+    # codeload's URL ends in the bare commit SHA, so the archive type must be
+    # stated: download_and_extract infers it from the file suffix otherwise.
+    type = "tar.gz",
+    urls = [
+        "https://codeload.github.com/therezor/CardPuterZeroOS/tar.gz/8b946e4090f4c598c9a0c4a3dc2b003950366534",
+        "https://github.com/therezor/CardPuterZeroOS/archive/8b946e4090f4c598c9a0c4a3dc2b003950366534.tar.gz",
+    ],
+)
 
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(

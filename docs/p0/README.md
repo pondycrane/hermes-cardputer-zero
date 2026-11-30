@@ -7,9 +7,11 @@ Phase P0 of issue #10. What was built, where it ran, and what it showed.
 - `MODULE.bazel`, `.bazelversion` (8.9.0), `.bazelrc` (`--config=remote`,
   `--config=zero`), `platforms/` and `toolchains/` (see the comments there for
   how exec keeps the host toolchain while target resolves to the musl one).
-- `third_party/gh0st` — `gh0st-app`, `gh0st-ui`, `gh0st-core`, `gh0st-dbus`
-  vendored and pinned (see `third_party/gh0st/README.md`), built by Bazel from
-  the vendored sources, including `gh0st-ui`'s font/icon baking build script.
+- `@gh0st` — `gh0st-app`, `gh0st-ui`, `gh0st-core`, `gh0st-dbus` fetched
+  from upstream, pinned by commit and archive sha256 (see
+  `third_party/gh0st/README.md` and the `http_archive` in `MODULE.bazel`),
+  built by Bazel from the fetched sources, including `gh0st-ui`'s
+  font/icon baking build script.
 - The Cargo workspace from issue §4 (`tinyhermes-{core,panel,input,transport,
   sim,testdriver}` + the `tinyhermes` binary crate), with `Cargo.lock` as the
   source of truth for Bazel's `crate_universe`.

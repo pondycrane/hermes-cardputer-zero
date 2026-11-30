@@ -20,7 +20,7 @@ rust_library(
         "//crates/tinyhermes-input:tinyhermes_input",
         "//crates/tinyhermes-panel:tinyhermes_panel",
         "//crates/tinyhermes-transport:tinyhermes_transport",
-        "//third_party/gh0st/crates/gh0st-app:gh0st_app",
+        "@gh0st//crates/gh0st-app:gh0st_app",
     ],
 )
 

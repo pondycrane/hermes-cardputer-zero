@@ -1,24 +1,14 @@
-# Vendored from therezor/CardPuterZeroOS (pinned SHA in MODULE.bazel;
-# see README.md). The Bazel targets are ours; the sources are upstream's.
+# Package marker only.
 #
-# Filegroups for what `gh0st-ui`'s build.rs bakes in and what `gh0st-app`'s
-# library doc includes: Bazel packages cannot reach across directories with
-# globs, so the consumers take these by label.
+# The @gh0st http_archive references `BUILD.gh0st.bazel` (its root build
+# file) and `crates-build-files.patch` by label, and Bazel can only load
+# labels from a declared package — which needs this BUILD file to exist.
+# It exports nothing else. See README.md.
 
-filegroup(
-    name = "fonts",
-    srcs = glob(["assets/fonts/**"]),
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "icons",
-    srcs = glob(["assets/icons/*.svg"]),
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "sdk_md",
-    srcs = ["docs/sdk.md"],
+exports_files(
+    [
+        "BUILD.gh0st.bazel",
+        "crates-build-files.patch",
+    ],
     visibility = ["//visibility:public"],
 )
