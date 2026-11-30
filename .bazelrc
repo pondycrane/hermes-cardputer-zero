@@ -19,7 +19,8 @@ build:remote --remote_timeout=60
 # and selected here by the platform's musl constraint; exec configuration
 # keeps the host toolchain. Release profile from CardPuterZeroOS's
 # .cargo/config.toml: opt-level=s, lto=fat, codegen-units=1, panic=abort,
-# strip=symbols.
+# strip=symbols — all of it harmless to tests except the panic strategy,
+# which lives in --config=release below.
 build:zero --platforms=//platforms:aarch64_musl
 build:zero --host_platform=//platforms:aarch64_gnu_host
 # rust-lld, as CardPuterZeroOS's .cargo/config.toml links the musl target:
@@ -34,5 +35,15 @@ build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=-aes,-
 build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Copt-level=s
 build:zero --@rules_rust//rust/settings:lto=fat
 build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Ccodegen-units=1
-build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Cpanic=abort
 build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols
+
+# --config=release: the one release-profile flag that cannot reach test
+# compilation. Stable rustc rejects a test target compiled with
+# -Cpanic=abort ("building tests with panic=abort is not supported without
+# -Zpanic_abort_tests"), so `rust_test` targets stay buildable with
+# `bazel test --config=remote --config=zero` and the panic strategy is
+# scoped to the shipped binaries instead: builds of the deb and the device
+# binaries (tools/build-on-op4.sh) add --config=release. The rest of the
+# release profile (opt-level=s, lto=fat, codegen-units=1, strip=symbols) is
+# harmless to tests and stays in build:zero above.
+build:release --@rules_rust//rust/settings:extra_rustc_flag=-Cpanic=abort

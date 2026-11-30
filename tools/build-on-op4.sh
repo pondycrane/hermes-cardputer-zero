@@ -24,9 +24,12 @@ rsync -a --delete \
     -e "ssh -i $KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
     "$ROOT/" "$OP4_HOST:build/tinyhermes/"
 
-echo "build-on-op4: /usr/local/bin/bazelisk build $TARGET --config=remote --config=zero"
+# --config=release carries -Cpanic=abort (see .bazelrc): it is scoped out of
+# --config=zero so the rust_test targets stay buildable, and the shipped
+# binaries keep the release profile from CardPuterZeroOS's .cargo/config.toml.
+echo "build-on-op4: /usr/local/bin/bazelisk build $TARGET --config=remote --config=zero --config=release"
 ssh -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$OP4_HOST" \
-    "cd build/tinyhermes && /usr/local/bin/bazelisk build $TARGET --config=remote --config=zero"
+    "cd build/tinyhermes && /usr/local/bin/bazelisk build $TARGET --config=remote --config=zero --config=release"
 
 mkdir -p "$ROOT/dist"
 echo "build-on-op4: scp the artifact back"
