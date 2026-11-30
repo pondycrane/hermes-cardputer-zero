@@ -91,3 +91,18 @@ rust_binary(
         "//crates/tinyhermes-panel:tinyhermes_panel",
     ],
 )
+
+# The P3 demo: the transport exit criterion on a real stream — tunnel,
+# ticket, hand-rolled WebSocket, JSON-RPC, the turn, and the killed-gateway
+# recovery, all logged as timestamped lines (the panel/screens are P4).
+rust_binary(
+    name = "transport_demo",
+    srcs = ["src/bin/transport_demo.rs"],
+    edition = "2021",
+    deps = [
+        ":tinyhermes",
+        "//crates/tinyhermes-input:tinyhermes_input",
+        "//crates/tinyhermes-transport:tinyhermes_transport",
+        "@crates//:serde_json",
+    ],
+)

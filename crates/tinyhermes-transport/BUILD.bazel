@@ -1,6 +1,6 @@
-# P0 skeleton; transport is P3.
+# P3: the transport library and its host-side tests (no device needed).
 
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -10,5 +10,16 @@ rust_library(
     edition = "2021",
     deps = [
         "@crates//:libc",
+        "@crates//:serde_json",
     ],
+)
+
+# The host-side tests: the WS codec against a scripted stand-in server
+# (handshake accept check, masking, fragmentation, frame cap), the RPC
+# correlation / watchdog / -32601 rule against the same stand-in, the
+# tunnel's stale-pid matcher over a fake /proc, and the config parser
+# against the tracked config.example.toml shape. No device needed.
+rust_test(
+    name = "tinyhermes_transport_test",
+    crate = ":tinyhermes_transport",
 )

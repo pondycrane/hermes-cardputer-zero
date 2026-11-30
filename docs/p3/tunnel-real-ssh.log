@@ -1,0 +1,22 @@
+# docs/p3/tunnel-real-ssh.log — the `real_ssh` tunnel test run on the Zero
+# (192.168.50.132) against the gateway host's sshd, at this head. The
+# run is the crate test itself, started as:
+#
+#   cd /tmp && TINYHERMES_SSH_HOST=selfhost.tailab9655.ts.net \
+#     TINYHERMES_SSH_USER=pondycrane TINYHERMES_SSH_KEY=~/.ssh/id_ed25519 \
+#     TINYHERMES_SSH_LOCAL=48631 TINYHERMES_SSH_REMOTE=22 \
+#     ./tinyhermes_transport_test --ignored real_ssh --nocapture
+#
+# (48631 instead of the deployed 48630 so the run cannot touch a live
+# zeroagent forward; the control socket is the test's own
+# /tmp/tinyhermes-tunnel-test-<pid>.sock.) What the test asserts, in
+# order: the ControlMaster comes up, the forwarded port carries the
+# remote service (an SSH- banner read through the forward), a
+# control-path command answers over the same multiplexed connection, a
+# second up() recovers after the tunnel's own child is killed behind
+# its back, and down() leaves the forward port closed.
+
+running 1 test
+test tunnel::tests::real_ssh_tunnel_forwards_and_reuses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 1.81s

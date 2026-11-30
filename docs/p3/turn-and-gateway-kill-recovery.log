@@ -1,0 +1,87 @@
+transport-demo: hosts=["selfhost.tailab9655.ts.net", "192.168.50.153"] user=pondycrane local_port=48630 remote_port=48629 ctl=/tmp/zeroagent-ssh.sock
+[   4.52s] ws: connected (subprotocol accepted)
+[   4.52s] reconnected: tunnel + ticket + ws are back
+[   4.52s] event gateway.ready: {"change_events":true,"heartbeat":true,"replay_epoch":"2a948831cca041b39fbf42f88e866641","session_authority":true,"skin":{"banner_hero":"","banner_logo":"","branding":{"agent_name":"Hermes Agent","goodbye":"Goodbye! ☤","help_header":"(^_^)? Available Commands","prompt_symbol":"❯","response_label":" ☤ Hermes ","welcome":"Welcome to Hermes Agent! Type your message or /help for commands."},"col
+[   4.85s] event sessions.changed: {}
+[   4.99s] session.create: session_id=local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af419468279 stored=local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af419468279
+[   4.99s] prompt.submit: "Reply with exactly: tinyhermes transport ok"
+[   5.00s] client.capabilities: ok
+[   5.09s] prompt.submit: ok
+[   5.09s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":0,"pending":[{"admission_id":"f21f1821e627460ab757d182517e4592","authority_epoch":6,"controls":["steer","replace"],"execution_generation":null,"input_id":"285eded0-7bb1-48fd-a14d-41c0ab7c3755","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501da
+[   5.17s] event message.start: {}
+[   5.17s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":1,"pending":[{"admission_id":"f21f1821e627460ab757d182517e4592","authority_epoch":6,"controls":[],"execution_generation":1,"input_id":"285eded0-7bb1-48fd-a14d-41c0ab7c3755","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af4194682
+[   5.43s] event session.info: {"api_mode":"chat_completions","archived":false,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796036327.577464,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","reasoning_effort":"medium","reasoning_effort_wire":"medium",
+[   5.44s] event agent.step: {"iteration":1}
+[   6.39s] event platforms.changed: {}
+[   6.91s] event sessions.changed: {}
+[   7.30s] session.usage: model=DeepSeek-V4.1-Flash-1017
+[   7.32s] event session.info: {"api_mode":"chat_completions","archived":false,"context_length":262144,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796036327.577464,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","provider":"custom:gx10","reasoning_e
+[   7.50s] message.complete: reply = "tinyhermes transport ok"
+[   7.50s] usage: {"active_subagents":0,"avg_latency_s":1.8,"avg_tps":4.0,"cache_hit_pct":86,"calls":1,"completion":7,"compressions":0,"context_estimated":false,"context_max":262144,"context_percent":5,"context_source":"provider_usage","context_used":14245,"input":1957,"model":"DeepSeek-V4.1-Flash-1017","output":7,"prompt":14245,"reasoning":1,"total":14252}
+[   7.50s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":1,"pending":[],"revision":1,"running":false,"stored_session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af419468279"}
+[   8.20s] event session.info: {"api_mode":"chat_completions","archived":false,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796036327.577464,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","reasoning_effort":"medium","reasoning_effort_wire":"medium",
+[   8.95s] event sessions.changed: {}
+[  10.15s] prompt.submit (again): "Reply with exactly: tinyhermes transport ok"
+[  10.19s] prompt.submit: ok
+[  10.19s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":1,"pending":[{"admission_id":"b56c92504a8a43a8bb0649a7b7f1c884","authority_epoch":6,"controls":["steer","replace"],"execution_generation":null,"input_id":"96035ef3-ff88-41c0-8633-c03f12da0687","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501da
+[  10.21s] event message.start: {}
+[  10.22s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":2,"pending":[{"admission_id":"b56c92504a8a43a8bb0649a7b7f1c884","authority_epoch":6,"controls":[],"execution_generation":2,"input_id":"96035ef3-ff88-41c0-8633-c03f12da0687","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af4194682
+[  10.47s] event agent.step: {"iteration":1}
+[  11.00s] event sessions.changed: {}
+[  12.22s] session.usage: model=DeepSeek-V4.1-Flash-1017
+[  12.25s] event session.info: {"api_mode":"chat_completions","archived":false,"context_length":262144,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796036327.577464,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","provider":"custom:gx10","reasoning_e
+[  12.29s] message.complete: reply = "tinyhermes transport ok"
+[  12.29s] usage: {"active_subagents":0,"avg_latency_s":1.7,"avg_tps":4.1,"cache_hit_pct":86,"calls":2,"completion":14,"compressions":0,"context_estimated":false,"context_max":262144,"context_percent":5,"context_source":"provider_usage","context_used":14264,"input":3933,"model":"DeepSeek-V4.1-Flash-1017","output":14,"prompt":28509,"reasoning":2,"total":28523}
+[  12.29s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":2,"pending":[],"revision":2,"running":false,"stored_session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af419468279"}
+[  12.53s] event platforms.changed: {}
+[  13.09s] event sessions.changed: {}
+[  20.29s] prompt.submit (again): "Reply with exactly: tinyhermes transport ok"
+[  20.34s] prompt.submit: ok
+[  20.34s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":2,"pending":[{"admission_id":"e9312395434c4a6b9ecf4e5c5290379c","authority_epoch":6,"controls":["steer","replace"],"execution_generation":null,"input_id":"35f20a6d-4e73-4a76-aa3f-f21920a753f7","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501da
+[  20.34s] event message.start: {}
+[  20.35s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":3,"pending":[{"admission_id":"e9312395434c4a6b9ecf4e5c5290379c","authority_epoch":6,"controls":[],"execution_generation":3,"input_id":"35f20a6d-4e73-4a76-aa3f-f21920a753f7","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af4194682
+[  20.57s] event agent.step: {"iteration":1}
+[  20.63s] event sessions.changed: {}
+[  20.63s] event platforms.changed: {}
+[  22.31s] session.usage: model=DeepSeek-V4.1-Flash-1017
+[  22.33s] event session.info: {"api_mode":"chat_completions","archived":false,"context_length":262144,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796036327.577464,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","provider":"custom:gx10","reasoning_e
+[  22.37s] message.complete: reply = "tinyhermes transport ok"
+[  22.37s] usage: {"active_subagents":0,"avg_latency_s":1.7,"avg_tps":4.1,"cache_hit_pct":86,"calls":3,"completion":21,"compressions":0,"context_estimated":false,"context_max":262144,"context_percent":5,"context_source":"provider_usage","context_used":14283,"input":5928,"model":"DeepSeek-V4.1-Flash-1017","output":21,"prompt":42792,"reasoning":3,"total":42813}
+[  22.38s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":3,"pending":[],"revision":3,"running":false,"stored_session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af419468279"}
+[  22.68s] event sessions.changed: {}
+[  26.77s] event platforms.changed: {}
+[  30.38s] prompt.submit (again): "Reply with exactly: tinyhermes transport ok"
+[  30.42s] prompt.submit: ok
+[  30.42s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":3,"pending":[{"admission_id":"0f5e7730b8b94c91814a796ae52e40d5","authority_epoch":6,"controls":["steer","replace"],"execution_generation":null,"input_id":"7dd255dd-c186-4525-a360-bd05cd659ddc","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501da
+[  30.43s] event message.start: {}
+[  30.44s] event session.info: {"authority_epoch":6,"desktop_protocol":"hermes-gateway-v1","execution_generation":4,"pending":[{"admission_id":"0f5e7730b8b94c91814a796ae52e40d5","authority_epoch":6,"controls":[],"execution_generation":4,"input_id":"7dd255dd-c186-4525-a360-bd05cd659ddc","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af4194682
+[  30.65s] event agent.step: {"iteration":1}
+[  30.78s] event sessions.changed: {}
+[  32.54s] session.usage: model=DeepSeek-V4.1-Flash-1017
+[  32.55s] event session.info: {"api_mode":"chat_completions","archived":false,"context_length":262144,"credential_hint":"dumm...auth","cwd":"/home/pondycrane","desktop_protocol":"hermes-gateway-v1","fast":false,"last_active_at":1796036327.577464,"launch_request":{"source":"cli"},"lazy":false,"model":"DeepSeek-V4.1-Flash-1017","profile_id":"/home/pondycrane/.hermes","profile_name":"default","provider":"custom:gx10","reasoning_e
+[  32.63s] ws closed (#1) — reconnecting without a restart: failed to fill whole buffer
+[  60.78s] reconnect #1 failed: attach failed: TimeoutExpired — retrying with backoff
+[  67.91s] ws: connected (subprotocol accepted)
+[  67.91s] reconnected: tunnel + ticket + ws are back
+[  67.92s] event gateway.ready: {"change_events":true,"heartbeat":true,"replay_epoch":"f45ab0d7b91b49958c1c524a1c5b6f3e","session_authority":true,"skin":{"banner_hero":"","banner_logo":"","branding":{"agent_name":"Hermes Agent","goodbye":"Goodbye! ☤","help_header":"(^_^)? Available Commands","prompt_symbol":"❯","response_label":" ☤ Hermes ","welcome":"Welcome to Hermes Agent! Type your message or /help for commands."},"col
+[  68.16s] resume-check: list truncated — trying resume
+[  68.51s] session.resume: session_id=local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af419468279 stored=local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af419468279 (resumed)
+[  68.52s] client.capabilities: ok
+[  68.72s] prompt.submit (again): "Reply with exactly: tinyhermes transport ok"
+[  68.77s] prompt.submit: ok
+[  68.77s] event session.info: {"authority_epoch":7,"desktop_protocol":"hermes-gateway-v1","execution_generation":4,"pending":[{"admission_id":"0f5e7730b8b94c91814a796ae52e40d5","authority_epoch":6,"controls":[],"execution_generation":4,"input_id":"7dd255dd-c186-4525-a360-bd05cd659ddc","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af4194682
+[  70.55s] event platforms.changed: {}
+[  78.76s] prompt.submit (again): "Reply with exactly: tinyhermes transport ok"
+[  78.79s] prompt.submit: ok
+[  78.79s] event session.info: {"authority_epoch":7,"desktop_protocol":"hermes-gateway-v1","execution_generation":4,"pending":[{"admission_id":"0f5e7730b8b94c91814a796ae52e40d5","authority_epoch":6,"controls":[],"execution_generation":4,"input_id":"7dd255dd-c186-4525-a360-bd05cd659ddc","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af4194682
+[  80.70s] event platforms.changed: {}
+[  88.91s] prompt.submit (again): "Reply with exactly: tinyhermes transport ok"
+[  88.96s] prompt.submit: ok
+[  88.96s] event session.info: {"authority_epoch":7,"desktop_protocol":"hermes-gateway-v1","execution_generation":4,"pending":[{"admission_id":"0f5e7730b8b94c91814a796ae52e40d5","authority_epoch":6,"controls":[],"execution_generation":4,"input_id":"7dd255dd-c186-4525-a360-bd05cd659ddc","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af4194682
+[  90.81s] event platforms.changed: {}
+[  99.02s] prompt.submit (again): "Reply with exactly: tinyhermes transport ok"
+[  99.05s] prompt.submit: ok
+[  99.05s] event session.info: {"authority_epoch":7,"desktop_protocol":"hermes-gateway-v1","execution_generation":4,"pending":[{"admission_id":"0f5e7730b8b94c91814a796ae52e40d5","authority_epoch":6,"controls":[],"execution_generation":4,"input_id":"7dd255dd-c186-4525-a360-bd05cd659ddc","outcome":null,"ref":{"profile_id":"/home/pondycrane/.hermes","session_id":"local-a1dd90db34915d5022220bf54b64548811814501daffa151fba52af4194682
+[ 100.92s] event platforms.changed: {}
+[ 107.73s] signal — exiting
+[ 108.06s] transport-demo: gone

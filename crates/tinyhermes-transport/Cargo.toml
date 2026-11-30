@@ -8,3 +8,4 @@ repository = "https://github.com/pondycrane/hermes-cardputer-zero"
 
 [dependencies]
 libc.workspace = true
+serde_json.workspace = true
