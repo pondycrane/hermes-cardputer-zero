@@ -23,6 +23,7 @@
 use crate::gsub::LigSubst;
 use crate::metrics::Px;
 use ab_glyph::FontVec;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Where the device keeps DejaVu (`F_DIR` in `zeroagent`).
@@ -53,6 +54,10 @@ pub struct Face {
     /// The face's GSUB `liga` substitutions (see [`crate::gsub`]); empty
     /// when the face has none.
     ligs: LigSubst,
+    /// Rasterised glyph coverages, keyed by (px, glyph id) — the raster is
+    /// the expensive half of a frame, and a transcript redraws the same
+    /// glyphs every frame.
+    cache: std::cell::RefCell<crate::canvas::GlyphCache>,
     /// Which file (or `"embedded"`) it came from, for logs.
     pub source: String,
 }
@@ -64,7 +69,12 @@ impl Face {
         let ligs = LigSubst::parse(&data);
         let font = FontVec::try_from_vec_and_index(data, index)
             .map_err(|e| format!("{source}: {e}"))?;
-        Ok(Face { font, ligs, source: source.to_owned() })
+        Ok(Face {
+            font,
+            ligs,
+            cache: std::cell::RefCell::new(HashMap::new()),
+            source: source.to_owned(),
+        })
     }
 
     /// The parsed face.
@@ -77,11 +87,16 @@ impl Face {
         if self.ligs.is_empty() { None } else { Some(&self.ligs) }
     }
 
+    /// The face's glyph-coverage cache.
+    pub fn cache(&self) -> &std::cell::RefCell<crate::canvas::GlyphCache> {
+        &self.cache
+    }
+
     /// The face at `px` pixels — the measurement unit
     /// [`crate::layout`] and [`crate::canvas`] work in, ligature
     /// substitutions wired in.
     pub fn px(&self, px: f32) -> Px<'_> {
-        Px::with_ligs(&self.font, px, &self.ligs)
+        Px::with_ligs(&self.font, px, &self.ligs, self)
     }
 }
 

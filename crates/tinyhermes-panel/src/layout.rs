@@ -233,9 +233,8 @@ mod tests {
         else {
             return; // faces live on the device and the build host
         };
-        let font = ab_glyph::FontVec::try_from_vec(data.clone()).unwrap();
-        let ligs = crate::gsub::LigSubst::parse(&data);
-        let px = Px::with_ligs(&font, 12.0, &ligs);
+        let face = crate::font::Face::from_bytes(data, 0, "bold").unwrap();
+        let px = face.px(12.0);
         // PIL (harfbuzz + liga), bold at 12:
         assert_eq!(px.width("fi"), 8.890625);
         assert_eq!(px.width("fl"), 8.890625);

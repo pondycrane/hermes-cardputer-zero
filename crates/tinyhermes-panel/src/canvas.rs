@@ -8,7 +8,8 @@
 //! anti-aliased `ImageDraw.text`.
 
 use crate::metrics::Px;
-use ab_glyph::{Font, GlyphId, PxScale, point};
+use ab_glyph::GlyphId;
+use std::collections::HashMap;
 
 /// One packed RGB565 canvas.
 pub struct Canvas {
@@ -93,14 +94,10 @@ impl Canvas {
 
     /// Draw `s` with PIL's default text anchor (`la`): `x` is the left edge,
     /// `y` the top of the ascender, glyphs coverage-blended in `color`.
+    ///
+    /// Glyph coverages come from the face's cache (rasterised once, reused
+    /// every frame — the raster is the expensive half of a frame).
     pub fn draw_text(&mut self, x: i32, y: i32, s: &str, face: &Px<'_>, color: u16) {
-        let font = face.font();
-        // ab_glyph divides its PxScale by ascender - descender; the em size
-        // PIL puts on the panel is px / units_per_em. Compensate so the
-        // outlines land at the same size the Python client draws.
-        let upem = font.units_per_em().unwrap_or(2048.0);
-        let height = font.height_unscaled();
-        let scale = PxScale::from(face.px() * height / upem);
         let baseline = y as f32 + face.ascent().ceil();
         // The glyph stream, shaped like the measurement: ignorables
         // dropped, `liga` substitutions fired (so what goes on the panel is
@@ -125,21 +122,20 @@ impl Canvas {
             if let Some(p) = prev {
                 pen += face.kern(p, id);
             }
-            let glyph = id.with_scale_and_position(scale, point(pen, baseline));
-            if let Some(outline) = font.outline_glyph(glyph) {
-                let bounds = outline.px_bounds();
-                let (bx, by) = (bounds.min.x as i32, bounds.min.y as i32);
-                outline.draw(|gx, gy, coverage| {
-                    let px_x = bx + gx as i32;
-                    let px_y = by + gy as i32;
-                    if (0..self.w as i32).contains(&px_x)
-                        && (0..self.h as i32).contains(&px_y)
-                        && coverage > 0.0
-                    {
-                        let a = (coverage * 255.0).round() as u8;
-                        self.blend_px(px_x, px_y, color, a);
+            if let Some(bits) = face.glyph_bits(id) {
+                let px_x0 = pen as i32 + bits.left;
+                let px_y0 = baseline as i32 + bits.top;
+                for gy in 0..bits.h {
+                    let py = px_y0 + gy as i32;
+                    let row = gy * bits.w;
+                    for gx in 0..bits.w {
+                        let a = bits.cov[row + gx];
+                        if a == 0 {
+                            continue;
+                        }
+                        self.blend_px(px_x0 + gx as i32, py, color, a);
                     }
-                });
+                }
             }
             pen += face.advance(id);
             prev = Some(id);
@@ -147,6 +143,22 @@ impl Canvas {
         }
     }
 }
+
+/// One rasterised glyph: coverage 0-255 at `w × h`, anchored at
+/// (`left`, `top`) relative to the pen position on the baseline.
+pub struct GlyphBits {
+    pub left: i32,
+    pub top: i32,
+    pub w: usize,
+    pub h: usize,
+    pub cov: std::rc::Rc<[u8]>,
+}
+
+/// Per-face raster cache: (px size bits, glyph id) → coverage. Capped —
+/// a transcript touches a few hundred glyphs, so the cap only fires on
+/// adversarial input, and clearing it costs one raster pass.
+pub type GlyphCache = HashMap<(u32, u16), std::rc::Rc<GlyphBits>>;
+pub const CACHE_CAP: usize = 4096;
 
 /// `src` over `dst` with 0-255 alpha, blended per channel in the 5/6/5-bit
 /// domains (no rounding drift from unpacking to 8 bits first).

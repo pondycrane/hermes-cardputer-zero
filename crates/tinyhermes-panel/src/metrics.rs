@@ -33,7 +33,7 @@
 //!   exactly as the Python client measures it.
 
 use crate::gsub::LigSubst;
-use ab_glyph::{Font, GlyphId};
+use ab_glyph::{point, Font, GlyphId, PxScale};
 
 /// Scales one face's unscaled metrics to a pixel size.
 ///
@@ -47,8 +47,12 @@ pub struct Px<'a> {
     k: f32,
     px: f32,
     /// The face's GSUB ligature substitutions, when the face was loaded
-    /// with them ( [`crate::gsub`]).
+    /// with them ([`crate::gsub`]).
     ligs: Option<&'a LigSubst>,
+    /// The owning face, for the glyph-coverage cache ([`crate::canvas`]).
+    /// `None` for a bare `Px::new` (tests); drawing then rasterises
+    /// uncached.
+    face: Option<&'a crate::font::Face>,
 }
 
 /// Characters harfbuzz lays out at zero width wherever the face maps them:
@@ -76,20 +80,27 @@ pub fn quant64(x: f32) -> f32 {
 }
 
 impl<'a> Px<'a> {
-    /// A `Px` without shaping — tests and callers that measure glyph runs
-    /// directly. [`crate::font::Face::px`] wires the face's ligature
-    /// substitutions in.
+    /// A `Px` without shaping or cache — tests and callers that measure
+    /// glyph runs directly. [`crate::font::Face::px`] wires the face's
+    /// ligature substitutions and glyph cache in.
     pub fn new(font: &ab_glyph::FontVec, px: f32) -> Px<'_> {
-        Px { font, k: px / font.units_per_em().unwrap_or(2048.0), px, ligs: None }
+        Px { font, k: px / font.units_per_em().unwrap_or(2048.0), px, ligs: None, face: None }
     }
 
-    /// A `Px` with the face's ligature substitutions.
+    /// A `Px` with the face's ligature substitutions and glyph cache.
     pub fn with_ligs(
         font: &'a ab_glyph::FontVec,
         px: f32,
         ligs: &'a LigSubst,
+        face: &'a crate::font::Face,
     ) -> Px<'a> {
-        Px { font, k: px / font.units_per_em().unwrap_or(2048.0), px, ligs: Some(ligs) }
+        Px {
+            font,
+            k: px / font.units_per_em().unwrap_or(2048.0),
+            px,
+            ligs: Some(ligs),
+            face: Some(face),
+        }
     }
 
     /// The requested pixel size.
@@ -114,6 +125,53 @@ impl<'a> Px<'a> {
     pub fn glyph_id(&self, c: char) -> GlyphId {
         // ab_glyph's own glyph_id already falls back to 0.
         self.font.glyph_id(c)
+    }
+
+    /// Rasterised coverage of `g` at this size — through the face's cache
+    /// when there is one, rasterised directly otherwise.
+    pub fn glyph_bits(&self, id: GlyphId) -> Option<std::rc::Rc<crate::canvas::GlyphBits>> {
+        if let Some(face) = self.face {
+            let key = (self.px.to_bits(), id.0);
+            if let Some(bits) = face.cache().borrow().get(&key) {
+                return Some(bits.clone());
+            }
+            let bits = std::rc::Rc::new(self.rasterize(id)?);
+            let mut cache = face.cache().borrow_mut();
+            if cache.len() >= crate::canvas::CACHE_CAP {
+                cache.clear();
+            }
+            cache.insert(key, bits.clone());
+            Some(bits)
+        } else {
+            self.rasterize(id).map(std::rc::Rc::new)
+        }
+    }
+
+    /// Rasterise `g` at this `Px`'s size, coverage 0-255, anchored relative
+    /// to the pen on the baseline.
+    fn rasterize(&self, id: GlyphId) -> Option<crate::canvas::GlyphBits> {
+        let font = self.font;
+        // ab_glyph divides its PxScale by ascender - descender; the em size
+        // PIL puts on the panel is px / units_per_em. Compensate so the
+        // outlines land at the same size the Python client draws.
+        let upem = font.units_per_em().unwrap_or(2048.0);
+        let height = font.height_unscaled();
+        let scale = PxScale::from(self.px * height / upem);
+        let glyph = id.with_scale_and_position(scale, point(0.0, 0.0));
+        let outline = font.outline_glyph(glyph)?;
+        let bounds = outline.px_bounds();
+        let (left, top) = (bounds.min.x as i32, bounds.min.y as i32);
+        let w = (bounds.width()).ceil() as usize;
+        let h = (bounds.height()).ceil() as usize;
+        let mut cov = vec![0u8; w * h];
+        outline.draw(|gx, gy, coverage| {
+            let a = (coverage * 255.0).round() as u8;
+            let i = gy as usize * w + gx as usize;
+            if a > cov[i] {
+                cov[i] = a;
+            }
+        });
+        Some(crate::canvas::GlyphBits { left, top, w, h, cov: cov.into() })
     }
 
     /// Advance of `g` in pixels, quantised to the 1/64 grid.
