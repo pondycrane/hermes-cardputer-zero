@@ -1,0 +1,36 @@
+{
+  "app_name": "TinyHermes",
+  "package_name": "tinyhermes",
+  "version": "0.1.0",
+  "store": {
+    "summary": "Chat with your Hermes agent from the Cardputer Zero",
+    "description": "TinyHermes is a native Rust client for the Hermes Remote Gateway, built for the Cardputer Zero's 320x170 panel and keyboard.\n\n- Full agent sessions: streamed replies, reasoning, and tool calls kept to one row each, with failed tools shown in red\n- Approval and clarify prompts answered straight on the keyboard (pick 1-9, Enter; typed text answers a clarify)\n- Resume: sessions are remembered on the device and reattached on launch; /resume lists the last 100 sessions with paging\n- /new /resume /help /quit, and a status bar with the session marker, model and context usage\n- Static musl binary: no Python, no dependencies to install\n\nRequires a Hermes Remote Gateway to connect to; the client tunnels over SSH and talks WebSocket/JSON-RPC.",
+    "categories": ["AI", "Development"],
+    "screenshots": [
+      "packaging/screenshots/chat-tool-rows.png",
+      "packaging/screenshots/clarify-prompt-bar.png",
+      "packaging/screenshots/clarify-answered.png",
+      "packaging/screenshots/resume-picker.png",
+      "packaging/screenshots/resume-on-launch.png",
+      "packaging/screenshots/failed-tool-red.png"
+    ],
+    "icon": "packaging/tinyhermes.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/pondycrane/hermes-cardputer-zero",
+    "author": {
+      "github": "pondycrane",
+      "display_name": "pondycrane",
+      "email": "pondycrane@gmail.com"
+    },
+    "share_code": "THMS",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  }
+}
