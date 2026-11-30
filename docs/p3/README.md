@@ -118,7 +118,16 @@ host-side; the ignored `real_ssh` one passed on the device, see below):
   `ticket:`, and with a space after either — and long query strings).
 
 ## On the device (`192.168.50.132`, built on op4, deployed as a static musl
-binary — 690 112 B for the demo at this head, re-run after the round-2 fixes)
+binary — 649 720 B for the demo at this head, re-run after the round-2 fixes)
+
+The demo is an artifact, so it is built with **both** configs:
+`bazel build //crates/tinyhermes:transport_demo --config=zero --config=release
+--config=remote`. `--config=release` is the only place `-Cpanic=abort` lives
+(it cannot sit in `build:zero`, which reaches `--test` compilation and would
+make the tests unbuildable), so a demo built without it is 690 112 B and not
+the profile the shipped binary uses. The `.deb` at this head is unchanged
+(`94ba8de5…`, the P1 artifact): P3 adds the transport crate but not a new
+code path in `tinyhermes` itself.
 
 - **A turn streams end-to-end** (`docs/p3/fresh-create-turn.log`): tunnel
   up, ticket minted over the same ControlMaster, WebSocket connected with
