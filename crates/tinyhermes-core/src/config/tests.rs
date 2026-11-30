@@ -133,6 +133,7 @@ fn candidate_order_and_legacy_tags() {
             (PathBuf::from("/tmp/cfg.toml"), false),
             (PathBuf::from("/home/u/.config/tinyhermes/config.toml"), false),
             (PathBuf::from("/home/u/.config/zeroagent/config.toml"), true),
+            (PathBuf::from("/etc/tinyhermes/config.toml"), false),
             (PathBuf::from("/etc/zeroagent/config.toml"), true),
         ],
         "ZERO_CONFIG takes the explicit slot; the legacy files are tagged"
@@ -140,7 +141,7 @@ fn candidate_order_and_legacy_tags() {
     // no ZERO_CONFIG: the explicit path first, then the files
     let cands = device_candidates(Some("/tmp/x.toml"), None, None);
     assert_eq!(cands[0], (PathBuf::from("/tmp/x.toml"), false));
-    assert!(cands.len() == 2, "/etc/zeroagent is still a candidate: {cands:?}");
+    assert!(cands.len() == 3, "/etc is still a candidate: {cands:?}");
 }
 
 #[test]

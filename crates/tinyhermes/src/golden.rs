@@ -1,6 +1,8 @@
 //! The checked-in golden comparison: the Rust [`crate::parity`] results
-//! against the TSV `tools/p1-dump-metrics.py` generated from zeroagent +
-//! PIL. One row a line; a mismatch prints the first few and fails.
+//! against the TSV the retired `tools/p1-dump-metrics.py` generated from
+//! zeroagent + PIL. One row a line; a mismatch prints the first few and
+//! fails. The goldens are frozen evidence now that the Python client is
+//! retired (P6).
 
 #[cfg(test)]
 mod golden {

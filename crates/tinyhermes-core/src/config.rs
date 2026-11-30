@@ -84,6 +84,7 @@ fn device_candidates(
         candidates.push((Path::new(home).join(".config/tinyhermes/config.toml"), false));
         candidates.push((Path::new(home).join(".config/zeroagent/config.toml"), true));
     }
+    candidates.push((PathBuf::from("/etc/tinyhermes/config.toml"), false));
     candidates.push((PathBuf::from("/etc/zeroagent/config.toml"), true));
     candidates
 }

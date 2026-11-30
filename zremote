@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zremote — drive the Cardputer Zero's zeroagent app from another machine.
+"""zremote — drive the Cardputer Zero's TinyHermes app from another machine.
 
 Everything happens over SSH to the Zero; nothing needs installing there beyond
 the app itself. Subcommands:
@@ -18,7 +18,7 @@ the app itself. Subcommands:
   wait SECS           sleep, useful between say and cap
   shell CMD           run a raw command on the Zero (escape hatch)
 
-The app's control socket is /tmp/zeroagent.sock, 0600, one JSON object per
+The app's control socket is /tmp/tinyhermes.sock, 0600, one JSON object per
 line.  The payload goes over **stdin**, never argv: `ps` on either host would
 otherwise show prompt text, and a prompt can contain a token.
 
@@ -48,16 +48,15 @@ KEY = CFG["remote"]["ssh_key"]
 OUT = os.path.expanduser(os.environ.get("ZERO_OUT", "~/.hermes/cache/scratch"))
 PIDFILE = CFG["remote"]["pidfile"]
 SOCK = CFG["device"]["ctl_sock"]
-LOCK = SOCK + ".lock"                   # zeroagent's single-instance flock
+LOCK = SOCK + ".lock"                   # TinyHermes's single-instance flock
 LOG = CFG["remote"]["log"]
-APP = os.path.expanduser(os.environ.get("ZERO_APP", "~/bin/zeroagent"))
+APP = os.path.expanduser(os.environ.get("ZERO_APP", "/usr/bin/tinyhermes"))
 
-# Match our app by full path, but only where the *interpreter* (field 2 of
-# `ps -eo pid=,args=`) is python.  Matching any occurrence would also match the
-# `bash -c '<script>'` that runs this text — it contains both the app path and
-# the word python — and the script would kill its own shell.
-PS_APP = ("ps -eo pid=,args= | awk -v a='%s' "
-          "'$2 ~ /python/ && index($0,a) {print $1}'") % APP
+# Match the Rust binary by comm (the kernel's 15-char process name), not by
+# command line: the `bash -c '<script>'` that runs this text also contains the
+# app path, and a full-argv match would make `stop` kill its own shell.
+APP_NAME = os.path.basename(APP)
+PS_APP = ("ps -eo pid=,comm= | awk -v a='%s' '$2 == a {print $1}'") % APP_NAME
 
 SSH_OPTS = ["-i", KEY, "-o", "ConnectTimeout=8", "-o", "BatchMode=yes",
             "-o", "LogLevel=ERROR"]
@@ -139,16 +138,16 @@ def cmd_start(args):
     script = (
         "pids=$(%s); "
         "if [ -n \"$pids\" ]; then "
-        "echo \"refusing: zeroagent already running (pid $pids); zremote stop it first\"; "
+        "echo \"refusing: TinyHermes already running (pid $pids); zremote stop it first\"; "
         "exit 3; fi; "
         "pidf=$(cat %s 2>/dev/null); "
         "case \"$pidf\" in ''|*[!0-9]*) pidf=;; esac; "
         "if [ -n \"$pidf\" ] && tr '\\0' ' ' < /proc/$pidf/cmdline 2>/dev/null "
         "| grep -Fq -- '%s'; then "
-        "echo \"refusing: zeroagent already running (pid $pidf); zremote stop it first\"; "
+        "echo \"refusing: TinyHermes already running (pid $pidf); zremote stop it first\"; "
         "exit 3; fi; "
         "if command -v flock >/dev/null 2>&1 && ! flock -n %s true 2>/dev/null; then "
-        "echo 'refusing: zeroagent holds the instance lock; zremote stop it first'; "
+        "echo 'refusing: TinyHermes holds the instance lock; zremote stop it first'; "
         "exit 3; fi; "
         "shell=$(pgrep -x gh0st 2>/dev/null | head -1); "
         "if [ -n \"$shell\" ]; then "
@@ -182,7 +181,7 @@ def cmd_stop(args):
         "pids=$(printf '%%s\\n' $pids | sed '/^$/d' | sort -u | tr '\\n' ' '); "
         "if [ -z \"$pids\" ]; then "
         "if command -v flock >/dev/null 2>&1 && ! flock -n %s true 2>/dev/null; then "
-        "echo 'zeroagent holds the instance lock but no matching PID; stop it manually'; "
+        "echo 'TinyHermes holds the instance lock but no matching PID; stop it manually'; "
         "exit 1; fi; "
         "rm -f %s; echo 'not running'; exit 0; fi; "
         "for p in $pids; do kill -TERM $p 2>/dev/null; done; "

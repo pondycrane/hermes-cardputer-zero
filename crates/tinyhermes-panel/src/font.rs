@@ -116,20 +116,21 @@ fn load_first(candidates: &[&str], index: u32) -> Result<Face, String> {
     Err(last.unwrap_or_else(|| "no candidates".to_owned()))
 }
 
-/// The client's faces: the five `zeroagent` draws with, plus the CJK face
-/// when its collection is present.
+/// The client's faces: the five `zeroagent` draws with, plus a probe of the
+/// CJK collection.
 pub struct FontStore {
     pub prose: Face,
     pub mono: Face,
     pub bold: Face,
     pub small: Face,
     pub tiny: Face,
-    /// Noto Sans CJK, face 0 of the `.ttc` — `None` when the collection is
-    /// absent or unreadable. Held explicitly (not silently dropped): the
-    /// note says which path failed and why. P1 does not switch to it for
-    /// drawing — `zeroagent` measures and renders CJK with DejaVu's `.notdef`
-    /// box, and parity with that layout is this phase's contract.
-    pub cjk: Option<Face>,
+    /// Noto Sans CJK probe result: the path found (face 0), or `None` when
+    /// the collection is absent. The face is deliberately **not parsed**:
+    /// the 19.5 MB TTC would dominate the client's RSS, and `zeroagent`
+    /// measures and renders CJK with DejaVu's `.notdef` box, so parity never
+    /// draws with it. The probe keeps the diagnostic note without the
+    /// resident cost.
+    pub cjk: Option<String>,
     /// What the loader did, in order: which file each face came from, which
     /// fell back to the embedded one and which CJK candidate failed.
     pub notes: Vec<String>,
@@ -151,7 +152,7 @@ impl FontStore {
         let small = load_face(&[sans.as_str()], "small", &mut notes);
         let tiny = load_face(&[sans.as_str()], "tiny", &mut notes);
 
-        let cjk = load_cjk(&mut notes);
+        let cjk = probe_cjk(&mut notes);
         FontStore { prose, mono, bold, small, tiny, cjk, notes }
     }
 }
@@ -173,26 +174,32 @@ fn load_face(candidates: &[&str], role: &str, notes: &mut Vec<String>) -> Face {
     }
 }
 
-/// Noto CJK ships as `.ttc` collections, which `ab_glyph` cannot open as a
-/// plain face — [`Face::from_bytes`] indexes face 0 of the collection
-/// explicitly. The collection is also split per weight and per script
-/// family (Sans/Serif), so the probe lists them in a deliberate order
-/// instead of globbing and hoping.
-fn load_cjk(notes: &mut Vec<String>) -> Option<Face> {
+/// Noto CJK ships as `.ttc` collections, split per weight and per script
+/// family (Sans/Serif), so the probe lists them in a deliberate order instead
+/// of globbing and hoping. It only stats the file: parsing the 19.5 MB
+/// collection would put the client over its RSS budget for a face the
+/// drawing path never uses.
+fn probe_cjk(notes: &mut Vec<String>) -> Option<String> {
     let n = NOTO_CJK_DIR;
-    let sans = format!("{n}NotoSansCJK-Regular.ttc");
-    let sc = format!("{n}NotoSansCJKsc-Regular.ttc");
-    let jp = format!("{n}NotoSansCJKjp-Regular.ttc");
-    match load_first(&[sans.as_str(), sc.as_str(), jp.as_str()], 0) {
-        Ok(face) => {
-            notes.push(format!("cjk: {} face 0", face.source));
-            Some(face)
-        }
-        Err(e) => {
-            notes.push(format!("cjk: not loaded ({e})"));
-            None
+    let candidates = [
+        format!("{n}NotoSansCJK-Regular.ttc"),
+        format!("{n}NotoSansCJKsc-Regular.ttc"),
+        format!("{n}NotoSansCJKjp-Regular.ttc"),
+    ];
+    for path in candidates {
+        match std::fs::metadata(&path) {
+            Ok(m) => {
+                notes.push(format!(
+                    "cjk: {path} face 0, {} bytes (probe only; drawing uses DejaVu .notdef)",
+                    m.len()
+                ));
+                return Some(path);
+            }
+            Err(e) => notes.push(format!("cjk: {path} not available ({e})")),
         }
     }
+    notes.push("cjk: no collection found".to_owned());
+    None
 }
 
 /// Probe for a code face the store doc prefers (JetBrains Mono); `None`

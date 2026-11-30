@@ -35,6 +35,29 @@ fn ready(app: &mut App) {
 }
 
 #[test]
+fn null_message_delta_does_not_strand_a_generating_row() {
+    let (mut a, mut l) = app();
+    a.on_gateway_event("message.start", &json!({"turn_id": "t1"}), &mut l);
+    a.on_gateway_event("tool.generating", &json!({"name": "clarify"}), &mut l);
+    assert_eq!(a.blocks.len(), 1);
+    assert_eq!(a.blocks[0].kind, Kind::Tool);
+    assert_eq!(a.blocks[0].status, Some(ToolStatus::Generating));
+    // The live gateway sends a null text delta between generating and start;
+    // zeroagent drops it, so the placeholder must still be the last row.
+    a.on_gateway_event("message.delta", &json!({"text": null}), &mut l);
+    assert_eq!(a.blocks.len(), 1, "null delta is a segment boundary");
+    a.on_gateway_event(
+        "tool.start",
+        &json!({"tool_id": "c1", "name": "clarify", "context": "Which directory?"}),
+        &mut l,
+    );
+    assert_eq!(a.blocks.len(), 1, "the placeholder becomes the real row");
+    assert_eq!(a.blocks[0].kind, Kind::Tool);
+    assert_eq!(a.blocks[0].status, Some(ToolStatus::Running));
+    assert_eq!(a.blocks[0].context, "Which directory?");
+}
+
+#[test]
 fn message_stream_builds_blocks() {
     let (mut a, mut l) = app();
     a.on_gateway_event(

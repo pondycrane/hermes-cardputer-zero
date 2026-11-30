@@ -1,8 +1,9 @@
 //! The P1 layout-parity harness: the Rust half of the wrap/fit/short/
 //! as_text/pack comparison against `zeroagent`.
 //!
-//! `tools/p1-dump-metrics.py` runs the same corpus through the Python
-//! originals with PIL's real metrics and produces a TSV whose rows are
+//! The (now retired) `tools/p1-dump-metrics.py` ran the same corpus through
+//! the Python originals with PIL's real metrics and produced a TSV whose rows
+//! are
 //!
 //! ```text
 //! <op>\t<font|->\t<arg|->\t<expected>
@@ -10,8 +11,9 @@
 //!
 //! Two consumers:
 //!
-//! - `bin/panel_parity.rs` prints [`results`] — the live runner
-//!   (`tools/test-p1-parity.py`) diffs that against fresh Python output.
+//! - `bin/panel_parity.rs` prints [`results`] — the live runner. Its
+//!   two-sided Python diff (`tools/test-p1-parity.py`) was retired with the
+//!   client in P6; the checked-in goldens are the reference now.
 //! - `crate::golden` compares the checked-in
 //!   `crates/tinyhermes-panel/testdata/results.tsv` against [`results`]
 //!   line by line, so the Bazel test catches drift without a device or a
@@ -25,7 +27,7 @@ use tinyhermes_panel::{metrics::Metrics, pack_rgb565};
 /// The shared corpus, escaped (`\n`, `\t`, `\\`, `\x1f`), one string a line.
 pub const CORPUS: &str = include_str!("../../tinyhermes-panel/testdata/corpus.txt");
 
-/// The budgets `p1-dump-metrics.py` wraps and fits at. Keep in sync.
+/// The budgets the retired `p1-dump-metrics.py` wrapped and fit at. Keep in sync.
 pub const WRAP_BUDGETS: [i32; 4] = [312, 298, 90, 40];
 pub const FIT_BUDGETS: [i32; 6] = [312, 84, 30, 8, 6, 0];
 

@@ -1,17 +1,22 @@
-"""zeroconf — layered configuration for zeroagent and zremote.
+"""zeroconf — layered configuration for zremote, the Pi-side capture tool.
 
-Nothing in this repo is a credential, and nothing in the code is a deployment
-value either: hosts, ports, paths and any token come from config.  That is what
-makes the gitleaks gate meaningful — a secret pasted into the source is refused
-by the hook, so the source must have somewhere else to get one.
+The Rust client has its own config layer (`tinyhermes-core` /
+`tinyhermes-transport`); this module remains because `zremote` still reads the
+same deployment values over SSH.  Nothing in this repo is a credential, and
+nothing in the code is a deployment value either: hosts, ports, paths and any
+token come from config.  That is what makes the gitleaks gate meaningful — a
+secret pasted into the source is refused by the hook, so the source must have
+somewhere else to get one.
 
 Precedence (highest wins):
 
   1. environment   ZERO_HOST, ZERO_USER, ZERO_KEY, ZERO_GATEWAY_HOSTS, ...
   2. config file   $ZERO_CONFIG, else the first that exists of
-                     ./zeroagent.toml            (next to the script)
-                     ~/.config/zeroagent/config.toml
-                     /etc/zeroagent/config.toml
+                     ./tinyhermes.toml            (next to the script)
+                     ~/.config/tinyhermes/config.toml
+                     ~/.config/zeroagent/config.toml   (legacy fallback)
+                     /etc/tinyhermes/config.toml
+                     /etc/zeroagent/config.toml        (legacy fallback)
   3. defaults      below — enough to run against the usual LAN setup
 
 A config file that holds a secret (any key ending in `token`, `password` or
@@ -21,7 +26,7 @@ credential.  Values may be given inline in that file, or as `token_file` /
 `token_env` indirection so the secret itself can live in a 0600 file or the
 environment instead of the config.
 
-Import from either script:
+Import from zremote:
 
     from zeroconf import CFG
     CFG["gateway"]["hosts"]
@@ -43,7 +48,7 @@ DEFAULTS = {
     "device": {
         "fb": "/dev/fb0",
         "keypad": "/dev/input/by-path/platform-3f804000.i2c-event",
-        "ctl_sock": "/tmp/zeroagent.sock",
+        "ctl_sock": "/tmp/tinyhermes.sock",
     },
     "gateway": {
         "hosts": ["selfhost.tailab9655.ts.net", "192.168.50.153"],
@@ -52,7 +57,7 @@ DEFAULTS = {
         "hermes": "/home/pondycrane/.local/bin/hermes",
         "local_port": 48630,
         "remote_port": 48629,
-        "ssh_ctl": "/tmp/zeroagent-ssh.sock",
+        "ssh_ctl": "/tmp/tinyhermes-ssh.sock",
         # the ticket is minted by `hermes gateway attach` at runtime and held
         # in memory only — it is never a config value and never on disk
     },
@@ -60,8 +65,8 @@ DEFAULTS = {
         "host": "192.168.50.132",
         "user": "pondycrane",
         "ssh_key": "~/.ssh/pi_cluster_key",
-        "pidfile": "/tmp/zeroagent.pid",
-        "log": "/tmp/zeroagent.log",
+        "pidfile": "/tmp/tinyhermes.pid",
+        "log": "/tmp/tinyhermes.log",
     },
 }
 
@@ -91,8 +96,12 @@ def _candidate_paths():
     if env:
         out.append(os.path.expanduser(env))
     out += [
-        os.path.join(here, "zeroagent.toml"),
+        os.path.join(here, "tinyhermes.toml"),
+        os.path.expanduser("~/.config/tinyhermes/config.toml"),
+        # The retired Python client's file stays readable so an existing
+        # deployment keeps working without a second copy.
         os.path.expanduser("~/.config/zeroagent/config.toml"),
+        "/etc/tinyhermes/config.toml",
         "/etc/zeroagent/config.toml",
     ]
     return out
