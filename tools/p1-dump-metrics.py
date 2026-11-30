@@ -135,7 +135,9 @@ def main():
     ap.add_argument("--out", help="write goldens here instead of stdout")
     args = ap.parse_args()
     z = load_zeroagent()
-    lines = ["\t".join(r) for r in rows(z)]
+    # The expected field is escaped the same way the Rust side escapes it
+    # (crate::parity::escape): backslash, newline, tab, CR, unit separator.
+    lines = ["\t".join(r[:-1] + (escape(r[-1]),)) for r in rows(z)]
     if args.out:
         os.makedirs(os.path.dirname(args.out), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as fh:

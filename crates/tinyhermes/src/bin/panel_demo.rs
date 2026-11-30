@@ -15,9 +15,9 @@ use std::time::Instant;
 use tinyhermes_panel::canvas::Canvas;
 use tinyhermes_panel::font::{BOLD_PX, MONO_PX, PROSE_PX, SMALL_PX, TINY_PX, FontStore};
 use tinyhermes_panel::layout::{fit, wrap};
+use tinyhermes_panel::metrics::Metrics;
 use tinyhermes_panel::screen::Screen;
 use tinyhermes_panel::theme::*;
-use tinyhermes_panel::Metrics;
 
 /// One laid-out row: text, colour, face, px size.
 type Row = (String, u16, usize);
@@ -100,7 +100,7 @@ fn render_frame(
     let mut y = BODY_Y;
     for (text, color, face) in rows
         .iter()
-        .take(theme::MAX_LINES as usize)
+        .take(MAX_LINES as usize)
     {
         let face = match face {
             0 => &prose,

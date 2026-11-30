@@ -48,10 +48,12 @@ pub fn as_text(v: &JsonValue) -> String {
 fn dumps(v: &JsonValue) -> String {
     match v {
         // json.dumps always quotes, even the strings as_text returns bare,
-        // and prints booleans JSON-style — as_text's Python-style `True`
-        // only happens for a bool arriving as the field itself.
+        // prints booleans JSON-style, and nulls as null — as_text's
+        // Python-style spellings only happen for a value arriving as the
+        // field itself.
         JsonValue::Str(s) => json_quote(s),
         JsonValue::Bool(b) => b.to_string(),
+        JsonValue::Null => "null".to_owned(),
         other => as_text(other),
     }
 }
@@ -139,6 +141,12 @@ mod tests {
             JsonValue::Object(vec![("k".into(), JsonValue::Bool(true))]),
         ]);
         assert_eq!(as_text(&v), "[1, \"a\\\"b\", {\"k\": true}]");
+        // nulls inside containers are JSON nulls; a bare null is "".
+        assert_eq!(
+            as_text(&JsonValue::List(vec![JsonValue::Null])),
+            "[null]"
+        );
+        assert_eq!(as_text(&JsonValue::Null), "");
     }
 
     #[test]

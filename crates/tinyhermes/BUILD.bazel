@@ -57,16 +57,24 @@ rust_binary(
     deps = [":tinyhermes"],
 )
 
+# The two P1 bins use tinyhermes-panel directly (the library only re-exports
+# the parity harness); Cargo bins get it from the package's dependencies.
 rust_binary(
     name = "panel_parity",
     srcs = ["src/bin/panel_parity.rs"],
     edition = "2021",
-    deps = [":tinyhermes"],
+    deps = [
+        ":tinyhermes",
+        "//crates/tinyhermes-panel:tinyhermes_panel",
+    ],
 )
 
 rust_binary(
     name = "panel_demo",
     srcs = ["src/bin/panel_demo.rs"],
     edition = "2021",
-    deps = [":tinyhermes"],
+    deps = [
+        ":tinyhermes",
+        "//crates/tinyhermes-panel:tinyhermes_panel",
+    ],
 )

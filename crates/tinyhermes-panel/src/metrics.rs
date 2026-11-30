@@ -18,15 +18,21 @@
 //! advance in 16.16 fixed point and harfbuzz shifts it onto the 1/64 grid
 //! per glyph; summing the quantised quantities is what makes the total land
 //! on the same 1/64 multiple PIL reports. `testdata/` pins this against
-//! live PIL output; [`layout`] never compares a raw float, only these
+//! live PIL output; [`crate::layout`] never compares a raw float, only these
 //! grid-aligned widths.
 //!
-//! Known limits, all shared with the corpus and documented in
-//! `testdata/README.md`: no GSUB (DejaVu Sans has no standard ligatures, so
-//! nothing is skipped), no GPOS (the legacy `kern` table carries the same
-//! pair values for these faces), and no script shaping (harfbuzz gives the
-//! same plain LTR positions for everything DejaVu covers).
+//! Shaping limits, pinned by the golden rows and documented in
+//! `testdata/README.md`:
+//!
+//! - **GSUB, `liga` only** ([`crate::gsub`]): the five standard ligature
+//!   sets are what DejaVu ships and what changes these faces' widths.
+//! - **No GPOS.** The legacy `kern` table carries the same pair values as
+//!   DejaVu's GPOS kerning for these faces.
+//! - **No script shaping.** harfbuzz gives the same plain LTR positions
+//!   for everything DejaVu covers; CJK measures as the .notdef advance,
+//!   exactly as the Python client measures it.
 
+use crate::gsub::LigSubst;
 use ab_glyph::{Font, GlyphId};
 
 /// Scales one face's unscaled metrics to a pixel size.
@@ -40,6 +46,27 @@ pub struct Px<'a> {
     /// `px / units_per_em`.
     k: f32,
     px: f32,
+    /// The face's GSUB ligature substitutions, when the face was loaded
+    /// with them ( [`crate::gsub`]).
+    ligs: Option<&'a LigSubst>,
+}
+
+/// Characters harfbuzz lays out at zero width wherever the face maps them:
+/// the common default-ignorables. PIL measures these as 0.0 in every face
+/// we ship (verified for DejaVu Sans/Bold/Mono at our sizes); the faces
+/// themselves give them a real advance (DejaVu Mono: a full 6.625 px), so
+/// they have to be zeroed here. Exotics like U+2028/U+2029 are deliberately
+/// left out — PIL zeroes those in Sans but not in Mono, so there is no
+/// face-independent rule to copy; the corpus does not exercise them.
+pub fn is_zero_width(c: char) -> bool {
+    let u = c as u32;
+    matches!(u,
+        0x00AD                     // soft hyphen
+        | 0x180E                   // Mongolian vowel separator
+        | 0x200B..=0x200F          // ZWSP, ZWNJ, ZWJ, LRM, RLM
+        | 0x2060..=0x2064          // word joiner, invisible ops
+        | 0xFEFF                   // zero-width no-break space
+    )
 }
 
 /// Quantise onto the 1/64-px grid, the way harfbuzz's FT backend does.
@@ -49,9 +76,20 @@ pub fn quant64(x: f32) -> f32 {
 }
 
 impl<'a> Px<'a> {
-    pub fn new(font: &'a ab_glyph::FontVec, px: f32) -> Px<'a> {
-        let upem = font.units_per_em().unwrap_or(2048.0);
-        Px { font, k: px / upem, px }
+    /// A `Px` without shaping — tests and callers that measure glyph runs
+    /// directly. [`crate::font::Face::px`] wires the face's ligature
+    /// substitutions in.
+    pub fn new(font: &ab_glyph::FontVec, px: f32) -> Px<'_> {
+        Px { font, k: px / font.units_per_em().unwrap_or(2048.0), px, ligs: None }
+    }
+
+    /// A `Px` with the face's ligature substitutions.
+    pub fn with_ligs(
+        font: &'a ab_glyph::FontVec,
+        px: f32,
+        ligs: &'a LigSubst,
+    ) -> Px<'a> {
+        Px { font, k: px / font.units_per_em().unwrap_or(2048.0), px, ligs: Some(ligs) }
     }
 
     /// The requested pixel size.
@@ -64,11 +102,18 @@ impl<'a> Px<'a> {
         self.font
     }
 
+    /// The face's ligature substitutions, when this `Px` was built with
+    /// them ([`crate::gsub`]).
+    pub fn ligs(&self) -> Option<&LigSubst> {
+        self.ligs
+    }
+
     /// Glyph id for `c`; the .notdef glyph (0) when the face lacks it —
     /// FreeType does the same, and it is what makes a CJK character measure
     /// like it does in the Python client (DejaVu has no CJK).
     pub fn glyph_id(&self, c: char) -> GlyphId {
-        self.font.glyph_id(c).unwrap_or(GlyphId(0))
+        // ab_glyph's own glyph_id already falls back to 0.
+        self.font.glyph_id(c)
     }
 
     /// Advance of `g` in pixels, quantised to the 1/64 grid.
@@ -100,15 +145,32 @@ pub trait Metrics {
 
 impl Metrics for Px<'_> {
     fn width(&self, s: &str) -> f64 {
+        // The glyph stream PIL measures: default-ignorables are dropped
+        // (kerning runs across them — "a\u{200b}V" measures as "aV"), then
+        // the `liga` substitutions fire exactly as raqm's shaping does.
+        let ids: Vec<u16> = s
+            .chars()
+            .filter(|c| !is_zero_width(*c))
+            .map(|c| self.glyph_id(c).0)
+            .collect();
         let mut total = 0.0f32;
         let mut prev: Option<GlyphId> = None;
-        for c in s.chars() {
-            let g = self.glyph_id(c);
+        let mut i = 0;
+        while i < ids.len() {
+            let mut used = 1;
+            let mut g = GlyphId(ids[i]);
+            if let Some(ligs) = self.ligs {
+                if let Some((n, lig)) = ligs.at(&ids, i) {
+                    used = n;
+                    g = GlyphId(lig);
+                }
+            }
             if let Some(p) = prev {
                 total += self.kern(p, g);
             }
             total += self.advance(g);
             prev = Some(g);
+            i += used;
         }
         total as f64
     }
@@ -125,6 +187,18 @@ mod tests {
         assert_eq!(Px::new(&f, 12.0).width(""), 0.0);
     }
 
+    // PIL measures the default-ignorables at 0.0 in this face too.
+    #[test]
+    fn zero_width_ignorables() {
+        let f = test_face();
+        let px = Px::new(&f, 12.0);
+        for c in ['\u{200b}', '\u{ad}', '\u{feff}', '\u{200e}', '\u{2060}'] {
+            assert_eq!(px.width(&c.to_string()), 0.0, "U+{:04X}", c as u32);
+        }
+        // And kerning across one still works: "a\u{200b}V" == "aV" width.
+        assert_eq!(px.width("a\u{200b}V"), px.width("aV"));
+    }
+
     fn test_face() -> ab_glyph::FontVec {
         ab_glyph::FontVec::try_from_vec(TEST_FONT.to_vec()).unwrap()
     }
@@ -132,5 +206,5 @@ mod tests {
     // Checked in so the crate tests build everywhere; the PIL-parity corpus
     // lives in testdata/. This is the spike's embedded face, identical to the
     // system DejaVuSans.ttf.
-    static TEST_FONT: &[u8] = include_bytes!("../../assets/DejaVuSans.ttf");
+    static TEST_FONT: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
 }

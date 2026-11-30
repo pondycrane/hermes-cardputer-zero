@@ -20,6 +20,7 @@
 //! face the store prefers is wanted; it returns `None` when the file is
 //! absent, never an error.
 
+use crate::gsub::LigSubst;
 use crate::metrics::Px;
 use ab_glyph::FontVec;
 use std::path::{Path, PathBuf};
@@ -49,6 +50,9 @@ static FALLBACK: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
 /// One loaded face plus where it came from.
 pub struct Face {
     font: FontVec,
+    /// The face's GSUB `liga` substitutions (see [`crate::gsub`]); empty
+    /// when the face has none.
+    ligs: LigSubst,
     /// Which file (or `"embedded"`) it came from, for logs.
     pub source: String,
 }
@@ -57,9 +61,10 @@ impl Face {
     /// Parse a face from bytes; `index` selects one face out of a `.ttc`
     /// collection (0 for ordinary `.ttf` files).
     pub fn from_bytes(data: Vec<u8>, index: u32, source: &str) -> Result<Face, String> {
+        let ligs = LigSubst::parse(&data);
         let font = FontVec::try_from_vec_and_index(data, index)
             .map_err(|e| format!("{source}: {e}"))?;
-        Ok(Face { font, source: source.to_owned() })
+        Ok(Face { font, ligs, source: source.to_owned() })
     }
 
     /// The parsed face.
@@ -67,10 +72,16 @@ impl Face {
         &self.font
     }
 
+    /// The face's ligature substitutions (for [`crate::canvas`]'s draw).
+    pub fn ligs(&self) -> Option<&LigSubst> {
+        if self.ligs.is_empty() { None } else { Some(&self.ligs) }
+    }
+
     /// The face at `px` pixels — the measurement unit
-    /// [`crate::layout`] and [`crate::canvas`] work in.
+    /// [`crate::layout`] and [`crate::canvas`] work in, ligature
+    /// substitutions wired in.
     pub fn px(&self, px: f32) -> Px<'_> {
-        Px::new(&self.font, px)
+        Px::with_ligs(&self.font, px, &self.ligs)
     }
 }
 
@@ -189,6 +200,7 @@ pub fn candidates(dir: &Path, file: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::metrics::Metrics;
 
     #[test]
     fn embedded_fallback_parses_and_measures() {

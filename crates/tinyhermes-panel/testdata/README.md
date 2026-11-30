@@ -15,13 +15,18 @@ must produce the same line breaks and truncation as the Python client's.
 ## Measurement model
 
 `zeroagent` measures with `font.getlength()` — PIL's raqm/harfbuzz path.
-The Rust side (`crates/tinyhermes-panel/src/metrics.rs`) rebuilds that
-measurement from the face's tables: `hmtx` advances plus legacy-`kern`
-pair values, each scaled by `px / units_per_em` and quantised onto the
-1/64-px grid (`floor(x·64 + 0.5)/64`), the way harfbuzz's FT backend hands
-positions to PIL. Summing the quantised quantities reproduces PIL's widths
-exactly on the corpus (2896 golden rows, including the CJK `.notdef`
-advance DejaVu gives the Python client).
+The Rust side (`crates/tinyhermes-panel/src/metrics.rs` + `gsub.rs`)
+rebuilds that measurement from the face's tables: `hmtx` advances, the
+legacy-`kern` pair values, and DejaVu's GSUB `liga` ligatures
+(fi/fl/ff/ffi/ffl — raqm substitutes them, and `getlength("fi")` is the
+ligature's advance, not the kerned pair), each scaled by
+`px / units_per_em` and quantised onto the 1/64-px grid
+(`floor(x·64 + 0.5)/64`), the way harfbuzz's FT backend hands positions to
+PIL. Summing the quantised quantities reproduces PIL's widths exactly on
+the corpus — 2896 golden rows across all five faces, including the CJK
+`.notdef` advance DejaVu gives the Python client. Default-ignorable
+characters (ZWSP and friends) drop out of the stream, as they do in raqm
+(`a\u{200b}V` measures as `aV`).
 
 Two scaling notes, for whoever touches this next:
 

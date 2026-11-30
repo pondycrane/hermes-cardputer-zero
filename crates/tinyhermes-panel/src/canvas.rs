@@ -102,10 +102,26 @@ impl Canvas {
         let height = font.height_unscaled();
         let scale = PxScale::from(face.px() * height / upem);
         let baseline = y as f32 + face.ascent().ceil();
+        // The glyph stream, shaped like the measurement: ignorables
+        // dropped, `liga` substitutions fired (so what goes on the panel is
+        // what PIL drew).
+        let ids: Vec<u16> = s
+            .chars()
+            .filter(|c| !crate::metrics::is_zero_width(*c))
+            .map(|c| face.glyph_id(c).0)
+            .collect();
         let mut pen = x as f32;
         let mut prev: Option<GlyphId> = None;
-        for ch in s.chars() {
-            let id = face.glyph_id(ch);
+        let mut i = 0;
+        while i < ids.len() {
+            let mut used = 1;
+            let mut id = GlyphId(ids[i]);
+            if let Some(ligs) = face.ligs() {
+                if let Some((n, lig)) = ligs.at(&ids, i) {
+                    used = n;
+                    id = GlyphId(lig);
+                }
+            }
             if let Some(p) = prev {
                 pen += face.kern(p, id);
             }
@@ -127,6 +143,7 @@ impl Canvas {
             }
             pen += face.advance(id);
             prev = Some(id);
+            i += used;
         }
     }
 }
@@ -180,7 +197,7 @@ mod tests {
         // columns including antialiasing). The raster engines differ in
         // antialiasing by a pixel; the ink extent should not.
         let font = ab_glyph::FontVec::try_from_vec(
-            include_bytes!("../../assets/DejaVuSans.ttf").to_vec(),
+            include_bytes!("../assets/DejaVuSans.ttf").to_vec(),
         )
         .unwrap();
         let face = Px::new(&font, 12.0);

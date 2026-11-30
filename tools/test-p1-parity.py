@@ -17,15 +17,27 @@ budgets, case lists — is shared with crates/tinyhermes/src/parity.rs; keep
 them in sync (the golden test catches drift in the results, the case lists
 are checked against the dump script by hand).
 """
+import importlib.util
 import os
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, HERE)
+sys.path.insert(0, ROOT)
 
-import p1_dump_metrics as dump  # noqa: E402
+
+def _load_dump():
+    """The dump script (hyphenated file name) as a module."""
+    spec = importlib.util.spec_from_file_location(
+        "p1_dump_metrics", os.path.join(HERE, "p1-dump-metrics.py")
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+dump = _load_dump()
 
 
 def main():
@@ -35,7 +47,9 @@ def main():
     bin_path = sys.argv[1]
 
     z = dump.load_zeroagent()
-    want = ["\t".join(r) for r in dump.rows(z)]
+    # Both sides emit the escaped TSV (the unit separator in wrap results
+    # is escaped like any other control character).
+    want = ["\t".join(r[:-1] + (dump.escape(r[-1]),)) for r in dump.rows(z)]
 
     got = subprocess.run(
         [bin_path], capture_output=True, text=True, check=True

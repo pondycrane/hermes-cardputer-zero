@@ -7,10 +7,11 @@
 //!
 //! - [`layout::wrap`], [`layout::fit`], [`layout::short`] reproduce the
 //!   Python originals line for line, down to their edge cases. Measuring is
-//!   real advance-width metrics (FreeType's `hmtx` advances plus the `kern`
-//!   table, each quantised to 1/64 px the way harfbuzz's FT backend does),
-//!   which the testdata proves identical to PIL's `getlength()` on the
-//!   corpus — see `testdata/README.md`.
+//!   the real shaped pipeline — FreeType's `hmtx` advances, the `kern`
+//!   table's pair values and DejaVu's GSUB `liga` ligatures, each quantised
+//!   to 1/64 px the way harfbuzz's FT backend does — which the testdata
+//!   proves identical to PIL's `getlength()` on the corpus, glyph for
+//!   glyph. See `testdata/README.md` and [`metrics`].
 //! - [`theme`] carries the Python client's palette and geometry constants.
 //! - [`screen::Screen`] mirrors `zeroagent`'s `Screen`: 320×170 RGB565,
 //!   stride 640, 108 800 bytes, one `pwrite` for a full frame — except it
@@ -27,6 +28,7 @@
 
 pub mod canvas;
 pub mod font;
+pub mod gsub;
 pub mod layout;
 pub mod metrics;
 pub mod screen;

@@ -126,16 +126,17 @@ impl Screen {
 mod tests {
     use super::*;
     use crate::theme;
+    use crate::{PANEL_H, PANEL_STRIDE, PANEL_W};
 
     /// A fake panel: bytes in memory behind the same diff logic.
     fn dirty_runs(prev: &[u8], next: &[u8]) -> Vec<(usize, usize)> {
         let mut runs = Vec::new();
-        for y in 0..PANEL_H {
+        for y in 0..PANEL_H as usize {
             let s = y * PANEL_STRIDE;
             if prev[s..s + PANEL_STRIDE] != next[s..s + PANEL_STRIDE] {
                 match runs.last_mut() {
-                    Some((_, ref mut end)) if *end == y as usize => *end += 1,
-                    _ => runs.push((y as usize, y as usize + 1)),
+                    Some((_, ref mut end)) if *end == y => *end += 1,
+                    _ => runs.push((y, y + 1)),
                 }
             }
         }
@@ -178,7 +179,7 @@ mod tests {
         static FONT: OnceLock<ab_glyph::FontVec> = OnceLock::new();
         let font = FONT.get_or_init(|| {
             ab_glyph::FontVec::try_from_vec(
-                include_bytes!("../../assets/DejaVuSans.ttf").to_vec(),
+                include_bytes!("../assets/DejaVuSans.ttf").to_vec(),
             )
             .unwrap()
         });

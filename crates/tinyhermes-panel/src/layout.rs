@@ -143,7 +143,7 @@ mod tests {
     use super::*;
     use crate::metrics::Px;
 
-    static DEJAVU: &[u8] = include_bytes!("../../assets/DejaVuSans.ttf");
+    static DEJAVU: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
 
     /// A fixed-width stand-in: every char is exactly `w` px wide, so the
     /// wrap/fit edge cases can be asserted without font files.
@@ -181,12 +181,11 @@ mod tests {
     #[test]
     fn fit_edges() {
         let f = Fixed(1.0);
-        let ell = 1.0;
-        assert_eq!(fit("hello", &f, 3), "h…");
+        // width("he…") = 3 fits; "hel…" (4) does not.
+        assert_eq!(fit("hello", &f, 3), "he…");
         assert_eq!(fit("hello", &f, 5), "hello");
         // Below the ellipsis budget: nothing, not an overflow.
         assert_eq!(fit("hello", &f, 0), "");
-        let _ = ell;
     }
 
     #[test]
@@ -218,7 +217,31 @@ mod tests {
         // CJK measures as the .notdef advance, exactly as DejaVu measures it
         // for the Python client.
         assert_eq!(px.width("中文"), 14.40625);
-        // A wrap decision made on those widths (getlength("a bb ccc") = 50.015625).
-        assert_eq!(wrap("a bb ccc dddd", &px, 90), vec!["a bb ccc", "dddd"]);
+        // Wrap decisions made on those widths: the whole line fits at 90
+        // (84.328125), but "a bb ccc" (50.015625) plus " dddd" (34.3125)
+        // does not at 60.
+        assert_eq!(wrap("a bb ccc dddd", &px, 90), vec!["a bb ccc dddd"]);
+        assert_eq!(wrap("a bb ccc dddd", &px, 60), vec!["a bb ccc", "dddd"]);
+    }
+
+    // DejaVu Sans Bold carries the same GSUB `liga` set (fi/fl/ff/ffi/ffl)
+    // as the other faces; the shaped measurement must include it or the
+    // bold wrap points drift from the Python client's.
+    #[test]
+    fn bold_liga_measures_like_pil() {
+        let Ok(data) = std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+        else {
+            return; // faces live on the device and the build host
+        };
+        let font = ab_glyph::FontVec::try_from_vec(data.clone()).unwrap();
+        let ligs = crate::gsub::LigSubst::parse(&data);
+        let px = Px::with_ligs(&font, 12.0, &ligs);
+        // PIL (harfbuzz + liga), bold at 12:
+        assert_eq!(px.width("fi"), 8.890625);
+        assert_eq!(px.width("fl"), 8.890625);
+        assert_eq!(px.width("ff"), 9.71875);
+        assert_eq!(px.width("ffi"), 13.390625);
+        // kerning still applies around the ligature
+        assert_eq!(px.width("AV"), 17.75);
     }
 }

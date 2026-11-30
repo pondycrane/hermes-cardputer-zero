@@ -40,7 +40,7 @@ pub const INPUT_H: i32 = 15;
 /// First body row (`BODY_Y`).
 pub const BODY_Y: i32 = TOP_H + 1;
 /// Body height in px (`BODY_H`).
-pub const BODY_H: i32 = PANEL_H - TOP_H - INPUT_H - 1;
+pub const BODY_H: i32 = crate::PANEL_H - TOP_H - INPUT_H - 1;
 /// Row pitch of the transcript (`LINE_H`).
 pub const LINE_H: i32 = 14;
 /// Transcript rows visible at once (`MAX_LINES`).
@@ -52,7 +52,7 @@ pub const THOUGHT_LINES: usize = 2;
 /// Body side padding (`PAD_X`).
 pub const PAD_X: i32 = 4;
 /// Text width between the padding (`TEXT_W`).
-pub const TEXT_W: i32 = PANEL_W - PAD_X * 2;
+pub const TEXT_W: i32 = crate::PANEL_W - PAD_X * 2;
 
 #[cfg(test)]
 mod tests {

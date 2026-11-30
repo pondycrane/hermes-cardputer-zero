@@ -17,10 +17,10 @@
 //!   line by line, so the Bazel test catches drift without a device or a
 //!   Python install.
 
-use tinyhermes_core::{JsonValue, as_text as core_as_text};
+use tinyhermes_core::text::{JsonValue, as_text as core_as_text};
 use tinyhermes_panel::font::FontStore;
 use tinyhermes_panel::layout::{fit, short, wrap};
-use tinyhermes_panel::{Metrics, pack_rgb565};
+use tinyhermes_panel::{metrics::Metrics, pack_rgb565};
 
 /// The shared corpus, escaped (`\n`, `\t`, `\\`, `\x1f`), one string a line.
 pub const CORPUS: &str = include_str!("../../tinyhermes-panel/testdata/corpus.txt");
@@ -141,12 +141,14 @@ fn row(out: &mut String, op: &str, font: &str, arg: &str, expected: String) {
 pub fn results(fonts: &FontStore) -> String {
     let mut out = String::new();
 
+    // Python's `sorted(fonts.items())` — keep this order or the golden
+    // comparison misaligns.
     let faces = [
         ("bold", &fonts.bold, tinyhermes_panel::font::BOLD_PX),
         ("mono", &fonts.mono, tinyhermes_panel::font::MONO_PX),
+        ("prose", &fonts.prose, tinyhermes_panel::font::PROSE_PX),
         ("small", &fonts.small, tinyhermes_panel::font::SMALL_PX),
         ("tiny", &fonts.tiny, tinyhermes_panel::font::TINY_PX),
-        ("prose", &fonts.prose, tinyhermes_panel::font::PROSE_PX),
     ];
     let corpus: Vec<String> = CORPUS.split('\n').map(unescape).collect();
     for (fkey, face, px) in faces {
