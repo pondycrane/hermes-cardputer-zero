@@ -1,0 +1,54 @@
+session-flow: the ported tools/test-session-flow.py scenarios
+(App + a fake transport Link, real session-identity rules)
+
+
+ok  remember_session: runtime id never persisted
+ok  remember_session: stored_session_id written
+ok  remember_session: session_key written
+ok  remember_session: empty reply keeps the old value
+ok  load_transcript: content/tool_name mapping, empty assistant skipped
+ok  load_transcript: tool row keeps its name
+ok  load_transcript: list content coerced
+ok  load_transcript: capped to the tail budget
+ok  load_transcript: keeps the newest rows, in order
+ok  empty resume: session.history fetched
+ok  empty resume: parks in starting while it loads
+ok  empty resume: timer armed
+ok  history reply replaces the transcript
+ok  history reply returns the panel to idle
+ok  history timer cancelled on reply
+ok  resume error: transcript cleared immediately
+ok  resume error: picker dropped
+ok  resume error: not_found clears last_session
+ok  resume error: session.create fallback issued
+ok  resume error: armed create timer
+ok  check: unknown stored id clears the file (short list)
+ok  check: unknown stored id creates, does not resume
+ok  check: known row resumes by the full store key
+ok  check: validated store key kept for the picker filter
+ok  check: picker title carried into the marker
+ok  check: capped list falls back to a resume attempt
+ok  timeout: fired and popped the request
+ok  timeout: late reply dropped, no session armed
+ok  timeout: create timeout reconnects instead of parking
+ok  picker: current session and id-less rows filtered out
+ok  picker: state is pick
+ok  picker open: typed text refused, not submitted
+ok  picker: digit 2 selects the second row
+ok  picker: Enter resumes by the store key
+ok  picker resume: gw.forget before the swap
+ok  picker resume: transcript cleared before the round-trip
+ok  picker resume: timer armed
+ok  cmd_resume: list request sent with limit 100
+ok  cmd_resume: wait is cancellable
+ok  cmd_resume: Esc cancels the wait
+ok  cmd_resume: late reply after Esc shows no picker
+ok  slash: /new with arguments prints usage and does nothing
+ok  slash: //text sends the literal text
+ok  slash: /resume with arguments prints usage and does nothing
+ok  slash: plain /new resets and creates
+ok  slash: /new armed its create timer
+ok  last_session: written 0600, one line, reads back
+ok  last_session: whitespace-laden file refused
+ok  last_session: clear removes the file
+harness: 49 checks, 0 failed
