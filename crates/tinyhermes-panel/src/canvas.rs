@@ -1,0 +1,198 @@
+//! The packed-RGB565 canvas the client draws into.
+//!
+//! Pixels are the panel's own format (RGB565, red in the top five bits), so
+//! a flush is a row copy with no conversion pass over 54 400 pixels — the
+//! same choice gh0st-ui's `Canvas` makes. Text goes through the ab_glyph
+//! rasteriser with FreeType's em scaling (`px / units_per_em`, not ab_glyph's
+//! default — see [`crate::metrics`]), coverage-blended like PIL's
+//! anti-aliased `ImageDraw.text`.
+
+use crate::metrics::Px;
+use ab_glyph::{Font, GlyphId, PxScale, point};
+
+/// One packed RGB565 canvas.
+pub struct Canvas {
+    w: usize,
+    h: usize,
+    px: Vec<u16>,
+}
+
+impl Canvas {
+    pub fn new(w: usize, h: usize) -> Canvas {
+        Canvas { w, h, px: vec![0; w * h] }
+    }
+
+    /// A canvas pre-filled with `c`.
+    pub fn filled(w: usize, h: usize, c: u16) -> Canvas {
+        Canvas { w, h, px: vec![c; w * h] }
+    }
+
+    pub fn width(&self) -> usize {
+        self.w
+    }
+
+    pub fn height(&self) -> usize {
+        self.h
+    }
+
+    /// One row, for per-row diffing and packing.
+    pub fn row(&self, y: usize) -> &[u16] {
+        &self.px[y * self.w..(y + 1) * self.w]
+    }
+
+    pub fn row_mut(&mut self, y: usize) -> &mut [u16] {
+        let w = self.w;
+        &mut self.px[y * w..(y + 1) * w]
+    }
+
+    /// All pixels, row-major.
+    pub fn pixels(&self) -> &[u16] {
+        &self.px
+    }
+
+    pub fn get(&self, x: i32, y: i32) -> u16 {
+        if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
+            return 0;
+        }
+        self.px[y as usize * self.w + x as usize]
+    }
+
+    pub fn set(&mut self, x: i32, y: i32, c: u16) {
+        if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
+            return;
+        }
+        self.px[y as usize * self.w + x as usize] = c;
+    }
+
+    /// Inclusive-corner solid rectangle, PIL's `d.rectangle([x0, y0, x1, y1])`.
+    pub fn fill_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, c: u16) {
+        let (x0, x1) = (x0.max(0), (x1 + 1).min(self.w as i32));
+        let (y0, y1) = (y0.max(0), (y1 + 1).min(self.h as i32));
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        for y in y0..y1 {
+            let row = y as usize * self.w;
+            self.px[row + x0 as usize..row + x1 as usize].fill(c);
+        }
+    }
+
+    /// Inclusive horizontal line, PIL's `d.line([x0, y, x1, y])`.
+    pub fn hline(&mut self, x0: i32, x1: i32, y: i32, c: u16) {
+        self.fill_rect(x0, y, x1, y, c);
+    }
+
+    /// `src` over `self` with 0-255 alpha, per channel in 5-bit precision.
+    pub fn blend_px(&mut self, x: i32, y: i32, src: u16, alpha: u8) {
+        if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
+            return;
+        }
+        let i = y as usize * self.w + x as usize;
+        self.px[i] = blend(self.px[i], src, alpha);
+    }
+
+    /// Draw `s` with PIL's default text anchor (`la`): `x` is the left edge,
+    /// `y` the top of the ascender, glyphs coverage-blended in `color`.
+    pub fn draw_text(&mut self, x: i32, y: i32, s: &str, face: &Px<'_>, color: u16) {
+        let font = face.font();
+        // ab_glyph divides its PxScale by ascender - descender; the em size
+        // PIL puts on the panel is px / units_per_em. Compensate so the
+        // outlines land at the same size the Python client draws.
+        let upem = font.units_per_em().unwrap_or(2048.0);
+        let height = font.height_unscaled();
+        let scale = PxScale::from(face.px() * height / upem);
+        let baseline = y as f32 + face.ascent().ceil();
+        let mut pen = x as f32;
+        let mut prev: Option<GlyphId> = None;
+        for ch in s.chars() {
+            let id = face.glyph_id(ch);
+            if let Some(p) = prev {
+                pen += face.kern(p, id);
+            }
+            let glyph = id.with_scale_and_position(scale, point(pen, baseline));
+            if let Some(outline) = font.outline_glyph(glyph) {
+                let bounds = outline.px_bounds();
+                let (bx, by) = (bounds.min.x as i32, bounds.min.y as i32);
+                outline.draw(|gx, gy, coverage| {
+                    let px_x = bx + gx as i32;
+                    let px_y = by + gy as i32;
+                    if (0..self.w as i32).contains(&px_x)
+                        && (0..self.h as i32).contains(&px_y)
+                        && coverage > 0.0
+                    {
+                        let a = (coverage * 255.0).round() as u8;
+                        self.blend_px(px_x, px_y, color, a);
+                    }
+                });
+            }
+            pen += face.advance(id);
+            prev = Some(id);
+        }
+    }
+}
+
+/// `src` over `dst` with 0-255 alpha, blended per channel in the 5/6/5-bit
+/// domains (no rounding drift from unpacking to 8 bits first).
+pub fn blend(dst: u16, src: u16, alpha: u8) -> u16 {
+    match alpha {
+        0 => return dst,
+        255 => return src,
+        _ => {}
+    }
+    let a = alpha as u32;
+    let dr = (dst >> 11) as u32 & 0x1f;
+    let dg = (dst >> 5) as u32 & 0x3f;
+    let db = dst as u32 & 0x1f;
+    let sr = (src >> 11) as u32 & 0x1f;
+    let sg = (src >> 5) as u32 & 0x3f;
+    let sb = src as u32 & 0x1f;
+    let mix = |d: u32, s: u32, bits: u32, max: u32| -> u32 {
+        ((d * (255 - a) + s * a + 127) / 255).min(max) << bits
+    };
+    (mix(dr, sr, 11, 31) | mix(dg, sg, 5, 63) | mix(db, sb, 0, 31)) as u16
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_and_blend_stay_in_bounds() {
+        let mut c = Canvas::filled(10, 10, crate::theme::BG);
+        c.fill_rect(-3, -3, 3, 3, crate::theme::FG); // clipped
+        assert_eq!(c.get(0, 0), crate::theme::FG);
+        assert_eq!(c.get(4, 0), crate::theme::BG);
+        c.blend_px(9, 9, crate::theme::FG, 255);
+        assert_eq!(c.get(9, 9), crate::theme::FG);
+        c.blend_px(0, 9, crate::theme::RED, 128); // a mid blend, no panic
+        c.blend_px(10, 9, crate::theme::RED, 128); // off-canvas, no panic
+    }
+
+    #[test]
+    fn blend_endpoints() {
+        assert_eq!(blend(0x1234, 0xabcd, 0), 0x1234);
+        assert_eq!(blend(0x1234, 0xabcd, 255), 0xabcd);
+    }
+
+    #[test]
+    fn draw_text_matches_pil_ink_extent() {
+        // PIL, same face, same anchor, leaves "ab" ink in x 2..=15 (14
+        // columns including antialiasing). The raster engines differ in
+        // antialiasing by a pixel; the ink extent should not.
+        let font = ab_glyph::FontVec::try_from_vec(
+            include_bytes!("../../assets/DejaVuSans.ttf").to_vec(),
+        )
+        .unwrap();
+        let face = Px::new(&font, 12.0);
+        let mut c = Canvas::new(60, 20);
+        c.draw_text(2, 2, "ab", &face, 0xffff);
+        let ink: Vec<i32> = (0..60)
+            .filter(|&x| (0..20).any(|y| c.get(x, y) != 0))
+            .collect();
+        let (lo, hi) = (ink[0], *ink.last().unwrap());
+        assert!(
+            lo >= 2 && lo <= 3 && hi >= 13 && hi <= 16,
+            "ink columns {lo}..{hi}, PIL draws 2..=15"
+        );
+    }
+}

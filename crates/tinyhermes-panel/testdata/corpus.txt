@@ -1,0 +1,53 @@
+Hello
+Hello World
+a bb ccc dddd
+reasonable
+unreasonable request
+AVATAR AVATAR AVATAR
+ToTa WaWi Totoro Volvo AWAY
+The quick brown fox jumps over the lazy dog
+hermes · ready
+working…
+…ay justify exact
+uname -m → aarch64
+exit code 1: {"output": "…", "exit_code": 1}
+https://example.com/path?q=1&x=2
+https://example.com/very/long/path/that/wraps/around/and/continues?q=1&x=2#anchor
+dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZSBicm9rZW4gYXQgYW55IGNvc3Q=
+x
+xx
+xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxx
+a  b
+  leading and trailing
+trailing spaces
+multiple    internal     spaces
+mixed case WITH Caps AND digits 0123456789
+punct: “quotes”, — dashes — … ellipsis
+中文测试
+中文 mixed with Latin words in one flowing paragraph line
+CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+日本語のテキストは、語間ではなく行幅で折り返します。
+한국어 텍스트도 줄바꿈이 필요합니다
+Русский текст в строке
+ελληνικά
+  
+​
+a
+ 
+one two three
+line one
+line two
+three with trailing 
+tab	separated	tokens
+emoji 👍 and ⚑ markers
+● done ✗ failed ◐ running ○ idle ◌ generating
+› user prompt line
+[1]once [2]session [3]always [4]deny
+"quoted json": {"error": "oom", "exit_code": 137}
+aVeryLongUnbrokenCamelCaseIdentifierThatGoesOnAndOnAndMustBeHardBrokenByWidth
+M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4e6b2c8a6f0d4e6b2c8a6f0d4e6b2
+Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000000b
+squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+first para\nsecond para with more words that must wrap on its own
+\n
+a\n

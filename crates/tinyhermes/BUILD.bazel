@@ -1,10 +1,16 @@
-# The TinyHermes binary and the P0 spike targets.
+# The TinyHermes binary and the phase targets.
 #
 # `hello` is the P0 deliverable: one line drawn through the gh0st-app SDK,
 # then exit (issue #10). `tinyhermes` is the client entry the `.deb` ships;
-# at P0 it runs the same spike until P1 lands the real screens.
+# at P0 it runs the same spike until the real screens land.
+#
+# P1 adds `panel_parity` (the Rust half of the layout-parity comparison
+# against zeroagent) and `panel_demo` (the on-device rendering evidence), and
+# `tinyhermes_test`, which pins the Rust layout against the Python-generated
+# goldens in crates/tinyhermes-panel/testdata. Those two TSVs are read with
+# include_str! at build time, so they ride as compile data.
 
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -14,6 +20,10 @@ rust_library(
         ["src/**/*.rs"],
         exclude = ["src/main.rs", "src/bin/*.rs"],
     ),
+    compile_data = [
+        "//crates/tinyhermes-panel/testdata:corpus.txt",
+        "//crates/tinyhermes-panel/testdata:results.tsv",
+    ],
     edition = "2021",
     deps = [
         "//crates/tinyhermes-core:tinyhermes_core",
@@ -21,6 +31,15 @@ rust_library(
         "//crates/tinyhermes-panel:tinyhermes_panel",
         "//crates/tinyhermes-transport:tinyhermes_transport",
         "@gh0st//crates/gh0st-app:gh0st_app",
+    ],
+)
+
+rust_test(
+    name = "tinyhermes_test",
+    crate = ":tinyhermes",
+    compile_data = [
+        "//crates/tinyhermes-panel/testdata:corpus.txt",
+        "//crates/tinyhermes-panel/testdata:results.tsv",
     ],
 )
 
@@ -34,6 +53,20 @@ rust_binary(
 rust_binary(
     name = "hello",
     srcs = ["src/bin/hello.rs"],
+    edition = "2021",
+    deps = [":tinyhermes"],
+)
+
+rust_binary(
+    name = "panel_parity",
+    srcs = ["src/bin/panel_parity.rs"],
+    edition = "2021",
+    deps = [":tinyhermes"],
+)
+
+rust_binary(
+    name = "panel_demo",
+    srcs = ["src/bin/panel_demo.rs"],
     edition = "2021",
     deps = [":tinyhermes"],
 )

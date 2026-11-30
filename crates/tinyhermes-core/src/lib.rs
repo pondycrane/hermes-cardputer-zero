@@ -4,5 +4,7 @@
 //!
 //! P0 is the workspace skeleton; the model lands with P1 and P4 (issue #10).
 
+pub mod text;
+
 /// The crate's version, for logs and the control socket.
 pub const VERSION: &str = "0.1.0";

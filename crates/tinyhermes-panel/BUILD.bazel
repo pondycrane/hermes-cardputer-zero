@@ -1,15 +1,30 @@
-# P0 skeleton; the real panel work is P1.
+# The panel layer: canvas, faces, layout and the dirty-row flush.
+#
+# The embedded fallback font is compile data — include_bytes! reads it at
+# build time (see font.rs); the golden TSV and corpus that travel with the
+# crate are read at test time by the `tinyhermes` golden test.
 
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
 rust_library(
     name = "tinyhermes_panel",
     srcs = glob(["src/**/*.rs"]),
+    compile_data = [
+        "assets/DejaVuSans.ttf",
+    ],
     edition = "2021",
     deps = [
         "@crates//:ab_glyph",
         "@crates//:libc",
+    ],
+)
+
+rust_test(
+    name = "tinyhermes_panel_test",
+    crate = ":tinyhermes_panel",
+    compile_data = [
+        "assets/DejaVuSans.ttf",
     ],
 )
