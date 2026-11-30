@@ -81,10 +81,13 @@ In-process timers (`Instant` around each phase), 5 runs, panel stopped:
 
 | span | value |
 |---|---|
-| first frame (cold glyph rasters + full-frame `pwrite`) | render 4.0–4.5 ms + flush 2.5–5.8 ms |
+| first frame (cold glyph rasters + full-frame `pwrite`) | render 4.0–4.3 ms + flush 2.8–7.1 ms (the flush varies with page-cache state; 170 rows, 108 800 bytes, one `pwrite`) |
 | changed frame (render full screen, flush **10 of 170 rows**, 6 400 of 108 800 bytes, one `pwrite`) | render **1.2 ms** + flush 2.8–3.4 ms ≈ **4.0–4.6 ms** |
 | unchanged frame (warm cache, nothing to write) | 3.9 ms per frame over 20 frames |
 | exec → exit of the demo binary | 287–293 ms steady (5 runs, `date +%s%N` around the process) |
+
+Re-running the same binary at the same head reproduces the frame byte-for-byte,
+so `panel-demo-device.png` is deterministic and not a lucky capture.
 
 The in-process render+flush for a changed frame is under the 5 ms target
 (Python baseline: 41.9 ms per frame). The flush is the gh0st dirty-row

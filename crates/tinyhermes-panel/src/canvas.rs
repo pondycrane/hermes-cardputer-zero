@@ -388,7 +388,7 @@ mod tests {
             .map(|y| {
                 (
                     y,
-                    (0..12).filter(|&x| c.get(x, y) == 0xffff).collect(),
+                    (0..12).filter(|&x| c.get(x, y) == 0xffff).collect::<Vec<_>>(),
                 )
             })
             .filter(|(_, xs)| !xs.is_empty())

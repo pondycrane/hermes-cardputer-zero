@@ -261,7 +261,11 @@ mod tests {
         let mut corrupt = full.clone();
         corrupt[4] = 0xff; // bogus table count in the sfnt header
         corrupt[5] = 0xff;
-        assert!(LigSubst::parse(&corrupt).is_empty());
+        // A bogus table count does not hide the genuine GSUB record: the
+        // directory scan still reaches it before running off the end, so
+        // the parser must not panic and must agree with the uncorrupted
+        // parse instead of silently dropping ligatures.
+        assert_eq!(LigSubst::parse(&corrupt).ligs.len(), LigSubst::parse(&full).ligs.len());
         let mut noise = full.clone();
         for b in noise.iter_mut() {
             *b = 0x5a;
