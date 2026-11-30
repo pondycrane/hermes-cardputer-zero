@@ -1,0 +1,38 @@
+# TinyHermes Bazel config. Builds run on op4 (aarch64), never on the Zero.
+
+build --disk_cache=~/.cache/bazel-disk
+# Repository cache: the pinned upstream archives (the gh0st http_archive, the
+# toolchain and registry downloads) are stored once here and reused across
+# fresh --output_base builds, instead of re-downloaded per workspace.
+build --repository_cache=~/.cache/bazel-repo
+
+# Remote cache on op4's bazel-remote (gRPC), HTTP :8080 for the status page.
+build:remote --remote_cache=grpc://192.168.50.202:9092
+build:remote --remote_local_fallback
+build:remote --remote_upload_local_results
+build:remote --remote_timeout=60
+
+# --config=zero: the CardputerZero target — aarch64-unknown-linux-musl,
+# static, linked by the toolchain's own rust-lld, and tuned for the
+# Cortex-A53 without the crypto extension its A53 lacks (code using aes or
+# sha2 dies with SIGILL). The musl toolchain is registered in MODULE.bazel
+# and selected here by the platform's musl constraint; exec configuration
+# keeps the host toolchain. Release profile from CardPuterZeroOS's
+# .cargo/config.toml: opt-level=s, lto=fat, codegen-units=1, panic=abort,
+# strip=symbols.
+build:zero --platforms=//platforms:aarch64_musl
+build:zero --host_platform=//platforms:aarch64_gnu_host
+# rust-lld, as CardPuterZeroOS's .cargo/config.toml links the musl target:
+# the musl toolchain in //toolchains sets `linker_preference = "rust"`, which
+# makes rules_rust link with the toolchain's own rust-lld and reduce the CC
+# toolchain's link args to library-locating flags only. Without it the host
+# CC toolchain's link line (-B/usr/bin, -lstdc++, -lm) reaches the musl link
+# and rust-lld rejects it. Exec configuration (proc macros, build scripts)
+# is unaffected: the gnu wrapper keeps the default CC-toolchain linking.
+build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-cpu=cortex-a53
+build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=-aes,-sha2
+build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Copt-level=s
+build:zero --@rules_rust//rust/settings:lto=fat
+build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Ccodegen-units=1
+build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Cpanic=abort
+build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols

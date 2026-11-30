@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=TinyHermes
+Exec=/usr/bin/tinyhermes
+Icon=/usr/share/APPLaunch/share/images/tinyhermes.png
+Terminal=false

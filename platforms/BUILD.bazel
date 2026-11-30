@@ -1,0 +1,59 @@
+# Constraint values and platforms for telling the two rust toolchains apart.
+#
+# @platforms has no libc constraint, and the host toolchain
+# (aarch64-unknown-linux-gnu) shares cpu/os with the device triple
+# (aarch64-unknown-linux-musl), so Bazel alone cannot tell them apart.
+# Selection is done by the two rust toolchains re-declared in
+# `toolchains/BUILD.bazel`, which each require one of the values here:
+#
+# - `--config=zero` targets `//platforms:aarch64_musl` (cpu+os+`musl`): the
+#   musl wrapper's target_compatible_with is satisfied, the gnu wrapper's
+#   `gnu` requirement is not, and the musl wrapper is registered first.
+# - `--config=zero` also sets `--host_platform=//platforms:aarch64_gnu_host`
+#   (cpu+os+`gnu`): exec configuration (proc macros, build scripts) resolves
+#   to the gnu wrapper and the musl wrapper cannot satisfy it.
+# - A plain build targets and runs on the auto-detected host, which carries
+#   neither value: both wrappers are out and rules_rust's registered default
+#   host toolchain serves it, as Bazel normally would.
+#
+# A constraint value on the platform by itself does nothing to toolchain
+# selection: Bazel checks whether the platform satisfies the toolchain's
+# constraints, not the other way round.
+
+constraint_setting(name = "libc")
+
+constraint_value(
+    name = "musl",
+    constraint_setting = ":libc",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "gnu",
+    constraint_setting = ":libc",
+    visibility = ["//visibility:public"],
+)
+
+platform(
+    name = "aarch64_musl",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        ":musl",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# The exec platform `--config=zero` names with --host_platform. Carrying
+# `gnu` is what keeps exec configuration (proc macros, build scripts) on the
+# host toolchain: the gnu wrapper requires this value and the musl one
+# cannot satisfy it.
+platform(
+    name = "aarch64_gnu_host",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        ":gnu",
+    ],
+    visibility = ["//visibility:public"],
+)

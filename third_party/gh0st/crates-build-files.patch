@@ -1,0 +1,112 @@
+diff --git crates/gh0st-app/BUILD.bazel crates/gh0st-app/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ crates/gh0st-app/BUILD.bazel
+@@ -0,0 +1,23 @@
++# From this repository: the Bazel target over the archive's gh0st-app
++# sources. lib.rs opens with `include_str!("../../../docs/sdk.md")`, so the
++# archive's doc file is an input to the compile: it sits at the same
++# repo-relative path the include expects.
++
++load("@rules_rust//rust:defs.bzl", "rust_library")
++
++package(default_visibility = ["//visibility:public"])
++
++rust_library(
++    name = "gh0st_app",
++    srcs = glob(["src/**/*.rs"]),
++    compile_data = [
++        "//:sdk_md",
++    ],
++    edition = "2024",
++    deps = [
++        "//crates/gh0st-core:gh0st_core",
++        "//crates/gh0st-dbus:gh0st_dbus",
++        "//crates/gh0st-ui:gh0st_ui",
++        "@crates//:libc",
++    ],
++)
+diff --git crates/gh0st-core/BUILD.bazel crates/gh0st-core/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ crates/gh0st-core/BUILD.bazel
+@@ -0,0 +1,15 @@
++# From this repository: the Bazel target over the archive's gh0st-core
++# sources.
++
++load("@rules_rust//rust:defs.bzl", "rust_library")
++
++package(default_visibility = ["//visibility:public"])
++
++rust_library(
++    name = "gh0st_core",
++    srcs = glob(["src/**/*.rs"]),
++    edition = "2024",
++    deps = [
++        "@crates//:libc",
++    ],
++)
+diff --git crates/gh0st-dbus/BUILD.bazel crates/gh0st-dbus/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ crates/gh0st-dbus/BUILD.bazel
+@@ -0,0 +1,15 @@
++# From this repository: the Bazel target over the archive's gh0st-dbus
++# sources.
++
++load("@rules_rust//rust:defs.bzl", "rust_library")
++
++package(default_visibility = ["//visibility:public"])
++
++rust_library(
++    name = "gh0st_dbus",
++    srcs = glob(["src/**/*.rs"]),
++    edition = "2024",
++    deps = [
++        "@crates//:libc",
++    ],
++)
+diff --git crates/gh0st-ui/BUILD.bazel crates/gh0st-ui/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ crates/gh0st-ui/BUILD.bazel
+@@ -0,0 +1,39 @@
++# From this repository: the Bazel targets over the archive's gh0st-ui
++# sources. `build.rs` bakes fonts and icons into `.rodata` at build time;
++# the assets it reads are in the archive root, so they come in by label
++# (`//:fonts`, `//:icons`) and land at their repo-relative paths in the
++# build script's runfiles, where `CARGO_MANIFEST_DIR/../../assets` finds
++# them, as cargo would.
++
++load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
++load("@rules_rust//rust:defs.bzl", "rust_library")
++
++package(default_visibility = ["//visibility:public"])
++
++cargo_build_script(
++    name = "build_script",
++    srcs = ["build.rs"],
++    data = [
++        "//:fonts",
++        "//:icons",
++    ],
++    edition = "2024",
++    deps = [
++        "@crates//:ab_glyph",
++        "@crates//:resvg",
++    ],
++)
++
++rust_library(
++    name = "gh0st_ui",
++    srcs = glob(["src/**/*.rs"]),
++    edition = "2024",
++    features = ["cjk"],
++    deps = [
++        ":build_script",
++        "@crates//:ab_glyph",
++        "@crates//:libc",
++        "@crates//:png",
++        "@crates//:qrcodegen",
++    ],
++)

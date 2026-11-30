@@ -1,0 +1,10 @@
+[package]
+name = "tinyhermes-transport"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "ssh ControlMaster tunnel, gateway attach ticket mint, WebSocket client and JSON-RPC correlation"
+repository = "https://github.com/pondycrane/hermes-cardputer-zero"
+
+[dependencies]
+libc.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "tinyhermes-testdriver"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Scripted key/event injection and frame diff over the sim"
+repository = "https://github.com/pondycrane/hermes-cardputer-zero"
+
+[dependencies]
+tinyhermes-sim = { path = "../tinyhermes-sim" }

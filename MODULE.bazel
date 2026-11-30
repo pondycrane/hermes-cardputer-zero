@@ -1,0 +1,107 @@
+"""TinyHermes: the Bazel workspace for the CardputerZero Rust port (issue #10).
+
+The build is hermetic: rules_rust fetches the toolchain, and every registry
+crate comes from `crate_universe` driven by the workspace `Cargo.lock` — the
+lockfile is the source of truth. No system `cargo`, no `~/.cargo` state.
+
+The `gh0st` app SDK is fetched by Bazel from upstream, pinned by commit and
+verified by sha256, and built from those fetched sources through targets
+declared in our patch and root build file (see `third_party/gh0st`). It is
+pinned to:
+
+    https://github.com/therezor/CardPuterZeroOS
+    commit 8b946e4090f4c598c9a0c4a3dc2b003950366534
+    2026-11-29 20:14:27 +0000 — "v0.5.2 beta: version, changelog, README"
+"""
+
+module(
+    name = "tinyhermes",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_pkg", version = "1.3.0")
+bazel_dep(name = "rules_rust", version = "0.75.0")
+
+# The gh0st app SDK: fetched from the pinned upstream commit and verified by
+# the archive hash — immutable, and cached per machine by Bazel's repository
+# cache (see .bazelrc). Our root build file declares the asset/doc
+# filegroups; the patch adds the four per-crate targets. The mirror of this
+# tarball that does not depend on GitHub staying up is a P5 item (issue #10,
+# before the first store submission).
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "gh0st",
+    build_file = "//third_party/gh0st:BUILD.gh0st.bazel",
+    patch_args = ["-p0"],
+    patches = ["//third_party/gh0st:crates-build-files.patch"],
+    sha256 = "e45163d24e79cc535950256fc20be225dcfb64a7781b3b4de2444ad2fb23dbfe",
+    strip_prefix = "CardPuterZeroOS-8b946e4090f4c598c9a0c4a3dc2b003950366534",
+    # codeload's URL ends in the bare commit SHA, so the archive type must be
+    # stated: download_and_extract infers it from the file suffix otherwise.
+    type = "tar.gz",
+    urls = [
+        "https://codeload.github.com/therezor/CardPuterZeroOS/tar.gz/8b946e4090f4c598c9a0c4a3dc2b003950366534",
+        "https://github.com/therezor/CardPuterZeroOS/archive/8b946e4090f4c598c9a0c4a3dc2b003950366534.tar.gz",
+    ],
+)
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2021",
+    # The host (op4, aarch64-unknown-linux-gnu) gets its toolchain from
+    # DEFAULT_TOOLCHAIN_TRIPLES; the device triple comes from the
+    # repository_set below, so this list stays empty.
+    extra_target_triples = [],
+    versions = ["1.100.1"],
+)
+# The CardputerZero's target: aarch64-unknown-linux-musl, static, linked by
+# rust-lld. This tag fetches the toolchain components; it does not select
+# them. Target configuration under `--config=zero` resolves to
+# `//toolchains:musl`, which re-declares the generated musl toolchain with
+# this module's libc constraint values (see that BUILD file), and exec
+# configuration keeps the host's gnu wrapper. The constraint list here stays
+# default because rules_rust writes it into toolchain repositories generated
+# under rules_rust, where a label into this module would not resolve.
+rust.repository_set(
+    name = "tinyhermes_musl",
+    exec_triple = "aarch64-unknown-linux-gnu",
+    target_triple = "aarch64-unknown-linux-musl",
+    versions = ["1.100.1"],
+)
+# The generated components, re-declared in //toolchains with the libc
+# constraints that tell exec (host) from target (the Zero) apart; see that
+# BUILD file.
+use_repo(
+    rust,
+    "rust_toolchains",
+    "tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools",
+    "tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools",
+)
+
+# Ours first: registered toolchains earlier in this list have priority, so
+# target configuration under --config=zero resolves to //toolchains:musl and
+# exec configuration and plain builds fall through to the host toolchain.
+register_toolchains(
+    "//toolchains:musl",
+    "//toolchains:gnu",
+)
+register_toolchains("@rust_toolchains//:all")
+
+# Registry crates, generated from the workspace Cargo.toml + Cargo.lock.
+#
+# supported_platform_triples keeps the gnu host only: rules_rust's platform
+# settings have no entry for aarch64-unknown-linux-musl, so a select() keyed
+# on it cannot resolve. The musl and gnu triples share cpu/os constraints in
+# Bazel, so a musl build correctly takes the (identical) gnu branches.
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.from_cargo(
+    manifests = ["//:Cargo.toml"],
+    cargo_lockfile = "//:Cargo.lock",
+    lockfile = "//:cargo-bazel-lock.json",
+    supported_platform_triples = [
+        "aarch64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "crates")

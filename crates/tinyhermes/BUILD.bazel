@@ -1,0 +1,39 @@
+# The TinyHermes binary and the P0 spike targets.
+#
+# `hello` is the P0 deliverable: one line drawn through the gh0st-app SDK,
+# then exit (issue #10). `tinyhermes` is the client entry the `.deb` ships;
+# at P0 it runs the same spike until P1 lands the real screens.
+
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "tinyhermes",
+    srcs = glob(
+        ["src/**/*.rs"],
+        exclude = ["src/main.rs", "src/bin/*.rs"],
+    ),
+    edition = "2021",
+    deps = [
+        "//crates/tinyhermes-core:tinyhermes_core",
+        "//crates/tinyhermes-input:tinyhermes_input",
+        "//crates/tinyhermes-panel:tinyhermes_panel",
+        "//crates/tinyhermes-transport:tinyhermes_transport",
+        "@gh0st//crates/gh0st-app:gh0st_app",
+    ],
+)
+
+rust_binary(
+    name = "tinyhermes_bin",
+    srcs = ["src/main.rs"],
+    edition = "2021",
+    deps = [":tinyhermes"],
+)
+
+rust_binary(
+    name = "hello",
+    srcs = ["src/bin/hello.rs"],
+    edition = "2021",
+    deps = [":tinyhermes"],
+)

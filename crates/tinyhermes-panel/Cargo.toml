@@ -1,0 +1,14 @@
+[package]
+name = "tinyhermes-panel"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "RGB565 canvas, glyph raster, layout and dirty-row flush for the Cardputer Zero panel"
+repository = "https://github.com/pondycrane/hermes-cardputer-zero"
+
+# The layout from issue #10 §4: libc for the framebuffer ioctls, ab_glyph for
+# the glyph raster. Both are used from P1 on; P0 keeps them declared so the
+# crate graph the lockfile covers matches the plan.
+[dependencies]
+libc.workspace = true
+ab_glyph = "0.2"

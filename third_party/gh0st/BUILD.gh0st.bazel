@@ -1,0 +1,25 @@
+# The root build file of the @gh0st http_archive (pinned commit and sha256
+# in MODULE.bazel; see README.md). The sources are upstream's, fetched by
+# Bazel; this file is ours.
+#
+# Filegroups for what `gh0st-ui`'s build.rs bakes in and what `gh0st-app`'s
+# library doc includes: Bazel packages cannot reach across directories with
+# globs, so the consumers take these by label.
+
+filegroup(
+    name = "fonts",
+    srcs = glob(["assets/fonts/**"]),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "icons",
+    srcs = glob(["assets/icons/*.svg"]),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "sdk_md",
+    srcs = ["docs/sdk.md"],
+    visibility = ["//visibility:public"],
+)

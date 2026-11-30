@@ -1,0 +1,42 @@
+# TinyHermes — the Rust port of the Cardputer Zero client (issue #10).
+#
+# One workspace. The gh0st SDK crates come from upstream pinned by commit —
+# the same commit Bazel's http_archive in MODULE.bazel pins and verifies by
+# sha256 — so cargo and Bazel build the same sources from the same pin; the
+# details live in third_party/gh0st/README.md.
+#
+# Cargo.lock is the source of truth: Bazel's crate_universe only consumes it.
+
+[workspace]
+resolver = "3"
+members = [
+    "crates/tinyhermes-core",
+    "crates/tinyhermes-panel",
+    "crates/tinyhermes-input",
+    "crates/tinyhermes-transport",
+    "crates/tinyhermes",
+    "crates/tinyhermes-sim",
+    "crates/tinyhermes-testdriver",
+]
+
+# The vendored gh0st crates inherit their package metadata from here; the
+# values are upstream's (CardPuterZeroOS), not ours. The TinyHermes crates
+# The gh0st crates are not workspace members: they come from upstream pinned
+# by commit, and inherit their package metadata from upstream's own workspace
+# root in that git checkout. Our crates state their own [package] values.
+[workspace.dependencies]
+gh0st-core = { git = "https://github.com/therezor/CardPuterZeroOS", rev = "8b946e4090f4c598c9a0c4a3dc2b003950366534" }
+gh0st-ui = { git = "https://github.com/therezor/CardPuterZeroOS", rev = "8b946e4090f4c598c9a0c4a3dc2b003950366534" }
+gh0st-dbus = { git = "https://github.com/therezor/CardPuterZeroOS", rev = "8b946e4090f4c598c9a0c4a3dc2b003950366534" }
+gh0st-app = { git = "https://github.com/therezor/CardPuterZeroOS", rev = "8b946e4090f4c598c9a0c4a3dc2b003950366534" }
+libc = "0.2"
+
+# From CardPuterZeroOS: a 512 MB board — small code, no unwinding tables,
+# stripped. Bazel's --config=zero carries the same flags (see .bazelrc);
+# this profile governs cargo users of this workspace.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

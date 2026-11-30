@@ -1,0 +1,6 @@
+# The root package: the Cargo workspace files the crate_universe extension
+# reads, and the workspace-level filegroups.
+#
+# The registry crates are generated into @crates by crate_universe from the
+# workspace Cargo.toml + Cargo.lock; the local (workspace member) crates have
+# hand-written BUILD files.

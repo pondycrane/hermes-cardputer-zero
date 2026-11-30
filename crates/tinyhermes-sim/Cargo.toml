@@ -1,0 +1,11 @@
+[package]
+name = "tinyhermes-sim"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Host-side panel and control-socket stand-in so the suite runs without a device"
+repository = "https://github.com/pondycrane/hermes-cardputer-zero"
+
+[dependencies]
+tinyhermes-core = { path = "../tinyhermes-core" }
+tinyhermes-panel = { path = "../tinyhermes-panel" }

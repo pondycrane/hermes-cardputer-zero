@@ -1,0 +1,23 @@
+[package]
+name = "tinyhermes"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Chat with your Hermes agent from the Cardputer Zero"
+repository = "https://github.com/pondycrane/hermes-cardputer-zero"
+
+[dependencies]
+tinyhermes-core = { path = "../tinyhermes-core" }
+tinyhermes-panel = { path = "../tinyhermes-panel" }
+tinyhermes-input = { path = "../tinyhermes-input" }
+tinyhermes-transport = { path = "../tinyhermes-transport" }
+gh0st-app.workspace = true
+
+# gh0st-ui's own dependency set, declared here so crate_universe generates
+# the @crates targets and aliases the @gh0st BUILD files reference: it only
+# aliases packages a workspace member declares, and gh0st-ui is a git
+# dependency at the pinned commit, not a member. Versions and features match
+# upstream's Cargo.toml exactly; nothing here is used by tinyhermes code.
+png = "0.17"
+qrcodegen = "1.8"
+resvg = { version = "0.45", default-features = false }
