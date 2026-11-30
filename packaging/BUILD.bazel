@@ -1,8 +1,11 @@
 # The TinyHermes .deb and the store asset set.
 #
-# The deb is what P0 proves on the Zero: /usr/bin/tinyhermes (the spike
-# binary), /usr/share/APPLaunch/applications/tinyhermes.desktop — plain, no
-# X-Gh0st-* keys — and the tile icon at the store-precedent image path.
+# The deb is the shipped install: /usr/bin/tinyhermes, exactly one desktop
+# entry at /usr/share/APPLaunch/applications/tinyhermes.desktop (the store
+# requires that path; it carries the X-Gh0st-* grid keys itself, since the
+# shell scans both that folder and /usr/share/gh0st/applications and a
+# second entry would show a duplicate tile), and the tile icon at the
+# store-precedent image path.
 #
 # `assets` is the store file set, not part of the deb: the 256x256 icon and
 # the 320x170 device captures for the submission. The metadata itself is the

@@ -34,8 +34,21 @@ the demo video are owner-approved steps).
 
 - `/usr/bin/tinyhermes` — the static musl aarch64 binary, **1 654 656 B**
   (unchanged from P4: P5 touches no code), 0755.
-- `/usr/share/APPLaunch/applications/tinyhermes.desktop` — plain
-  (`Type`, `Name`, `Exec`, `Icon`, `Terminal=false`), no `X-Gh0st-*` keys, 0644.
+- `/usr/share/APPLaunch/applications/tinyhermes.desktop` — `Type`, `Name`,
+  `Exec`, `TryExec`, `Icon`, `Comment`, `Terminal=false`, plus the three
+  `X-Gh0st-*` keys (`Bars=both`, `Background=true`, `Sandbox=false`), 0644.
+  This is the **only** desktop entry the package ships. The shell scans
+  both `/usr/share/gh0st/applications` (`ours`) and
+  `/usr/share/APPLaunch/applications` (`stock`), keying apps by file name
+  (`apps::App::file` is "unique across both folders"); a second copy in the
+  other folder under the same name is deduped, but a second entry under a
+  *different* name (`zeroagent.desktop`, the Python client) shows a second
+  tile. Both classes get the shell link: `run.rs` calls `Link::pair()` and
+  passes the app's end to `child::spawn_with` for every launch, which the
+  child exports as `GH0ST_SHELL_FD`. The store requires the
+  `usr/share/APPLaunch/applications/<name>.desktop` path
+  (`install_path_policy.py:110`), and `usr/share/gh0st/**` is not an
+  allowed root, so the entry lives here and carries the grid keys itself.
 - `/usr/share/APPLaunch/share/images/tinyhermes.png` — the 256×256 icon, 0644.
 - Data tar owned `0/0` throughout — the same thing `dpkg-deb
   --root-owner-group` produces.
