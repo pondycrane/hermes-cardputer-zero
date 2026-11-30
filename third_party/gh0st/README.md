@@ -24,6 +24,14 @@ and built from these sources by Bazel targets (see the `BUILD.bazel` files).
   `[workspace.package]`/`[workspace.dependencies]` carry the values upstream's
   workspace root provided.
 
+## What the Bazel targets build
+
+Only the library targets: the `src/` trees of the four crates. The vendored
+`tests/` and `examples/` are kept for reference but are not built by any
+Bazel target, and some of them read fixtures from the upstream tree that are
+not vendored here (`os/store/testdata/…`, `os/repo/gh0st.sources`), so they
+cannot be built from this tree alone.
+
 ## Updating
 
 Re-vendor the same paths from a new upstream commit, update the SHA here and

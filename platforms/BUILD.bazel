@@ -1,12 +1,24 @@
-# The CardputerZero's target platform.
+# Constraint values and platforms for telling the two rust toolchains apart.
 #
-# @platforms has no libc constraint and the host toolchain
+# @platforms has no libc constraint, and the host toolchain
 # (aarch64-unknown-linux-gnu) shares cpu/os with the device triple
-# (aarch64-unknown-linux-musl), so this extra constraint — the one
-# MODULE.bazel gives the musl toolchain and no other — is what makes
-# `--platforms=//platforms:aarch64_musl` select the musl toolchain and never
-# the host's gnu one. Exec configuration keeps the host toolchain: proc
-# macros and build scripts run on op4.
+# (aarch64-unknown-linux-musl), so Bazel alone cannot tell them apart.
+# Selection is done by the two rust toolchains re-declared in
+# `toolchains/BUILD.bazel`, which each require one of the values here:
+#
+# - `--config=zero` targets `//platforms:aarch64_musl` (cpu+os+`musl`): the
+#   musl wrapper's target_compatible_with is satisfied, the gnu wrapper's
+#   `gnu` requirement is not, and the musl wrapper is registered first.
+# - `--config=zero` also sets `--host_platform=//platforms:aarch64_gnu_host`
+#   (cpu+os+`gnu`): exec configuration (proc macros, build scripts) resolves
+#   to the gnu wrapper and the musl wrapper cannot satisfy it.
+# - A plain build targets and runs on the auto-detected host, which carries
+#   neither value: both wrappers are out and rules_rust's registered default
+#   host toolchain serves it, as Bazel normally would.
+#
+# A constraint value on the platform by itself does nothing to toolchain
+# selection: Bazel checks whether the platform satisfies the toolchain's
+# constraints, not the other way round.
 
 constraint_setting(name = "libc")
 

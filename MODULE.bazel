@@ -31,11 +31,12 @@ rust.toolchain(
     versions = ["1.100.1"],
 )
 # The CardputerZero's target: aarch64-unknown-linux-musl, static, linked by
-# rust-lld. `--config=zero` selects it with --platforms; the platform carries
-# a musl constraint the host toolchain does not have, so target configuration
-# resolves to this toolchain while exec configuration (proc macros and build
-# scripts run on op4) keeps the host's gnu one. The constraint list here
-# stays default: rules_rust writes it into toolchain repositories generated
+# rust-lld. This tag fetches the toolchain components; it does not select
+# them. Target configuration under `--config=zero` resolves to
+# `//toolchains:musl`, which re-declares the generated musl toolchain with
+# this module's libc constraint values (see that BUILD file), and exec
+# configuration keeps the host's gnu wrapper. The constraint list here stays
+# default because rules_rust writes it into toolchain repositories generated
 # under rules_rust, where a label into this module would not resolve.
 rust.repository_set(
     name = "tinyhermes_musl",

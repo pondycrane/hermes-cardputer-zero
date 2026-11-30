@@ -18,15 +18,13 @@ build:remote --remote_timeout=60
 # strip=symbols.
 build:zero --platforms=//platforms:aarch64_musl
 build:zero --host_platform=//platforms:aarch64_gnu_host
-# rust-lld, as CardPuterZeroOS's .cargo/config.toml links the musl target.
-# The bare name resolves inside the hermetic toolchain's own sysroot. What
-# actually makes it the linker is the musl toolchain's
-# `linker_preference = "rust"` in toolchains/BUILD.bazel: rules_rust then
-# drives the toolchain's own linker directly and reduces the CC toolchain's
-# link args to library-locating flags only — not this flag's position in the
-# link line. Exec configuration (proc macros, build scripts) is unaffected:
-# extra rustc flags apply to the target configuration only.
-build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Clinker=rust-lld
+# rust-lld, as CardPuterZeroOS's .cargo/config.toml links the musl target:
+# the musl toolchain in //toolchains sets `linker_preference = "rust"`, which
+# makes rules_rust link with the toolchain's own rust-lld and reduce the CC
+# toolchain's link args to library-locating flags only. Without it the host
+# CC toolchain's link line (-B/usr/bin, -lstdc++, -lm) reaches the musl link
+# and rust-lld rejects it. Exec configuration (proc macros, build scripts)
+# is unaffected: the gnu wrapper keeps the default CC-toolchain linking.
 build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-cpu=cortex-a53
 build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=-aes,-sha2
 build:zero --@rules_rust//rust/settings:extra_rustc_flag=-Copt-level=s
