@@ -87,6 +87,35 @@ the same scenario names.
   `//crates/tinyhermes-core:session_flow_test` runs the same function in
   CI.
 
+## The wrap fix
+
+`wrap()` had a defect inherited from `zeroagent`: when a word overflowed it
+flushed the line and then hard-broke the word **straight away**, without
+first asking whether the word fitted on a line of its own. Every
+overflowing word therefore became its own line, and a paragraph read one
+word wide every other line ("...Disk at 70% is the" / "only" / "thing
+trending up..."). Both sides now try the word alone first and leave the
+last piece of a genuine hard break open so the next word can join it; the
+Python original is fixed in the same commit so the parity goldens
+(`crates/tinyhermes-panel/testdata/results.tsv`, regenerated with
+`tools/p1-dump-metrics.py`) encode the corrected behaviour rather than the
+bug.
+
+## The shell link
+
+`GH0ST_SHELL_FD` is not only a "did the grid start me" flag. It is one end
+of a `socketpair(AF_UNIX, SOCK_SEQPACKET)` and the **only** channel that
+makes the shell hand the panel over: the shell treats an app that never
+says `hello 2` on it as a *stock* app and keeps painting the launcher grid
+behind it, so the panel flickers between the grid and the client's frames.
+`crate::shell` claims the fd, checks it really is a message socket (fd 3
+is the framebuffer in a hand start — writing `hello` there would paint the
+panel), says `hello 2`, and forwards `pause`/`resume`/`redraw`; `pause` is
+answered `paused` and the loop stops drawing until `resume`, which forces a
+whole-panel repaint because the shell owned the screen while we were
+behind. `tools/test-shell-link.py` plays the shell against the real binary
+and asserts each of those steps.
+
 ## The ported suite (same scenario names)
 
 `bazel run //crates/tinyhermes-core:session_flow --config=remote
@@ -185,11 +214,14 @@ Two device-found fixes are in this head, both parity bugs against
   typing, the sym layer under real keys, Ctrl+C and the held-Esc exit
   need hands on the device; the input layer itself is P2's device
   evidence.
-- **Grid launch** — the client was run standalone with `APPLaunch`
-  stopped. The gh0st-refusal was verified (it refuses when the shell
-  runs without `GH0ST_SHELL_FD`), but a launch *from* the grid (passive
-  keypad, shell-owned hold-Esc at its own 3000 ms threshold, SIGTERM
-  from the shell) is not exercised.
+- **Grid launch** — the client was run standalone with `APPLaunch` stopped.
+  The gh0st-refusal was verified (it refuses when the shell runs without
+  `GH0ST_SHELL_FD`), and the **shell link** is now implemented and driven
+  by `tools/test-shell-link.py` (the handshake, `pause`/`paused`, no frame
+  while paused, `resume` repainting — see "The shell link" above). What is
+  still unexercised is a real **tile tap**: the launcher is not scriptable
+  from SSH, so the shell's own `GH0ST_SHELL_FD`, its hold-Esc at its own
+  3000 ms threshold and its SIGTERM are the owner's step.
 - **`runtime_coordination_required` on-device** — resuming a session a
   live agent holds is covered by the ported suite's `session busy · new
   session` fallback, not reproduced against a busy live session.

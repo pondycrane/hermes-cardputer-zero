@@ -10,6 +10,8 @@
 //!   at most 10 Hz when something changed, and blinks at 2 Hz;
 //! - a **keypad thread** reads evdev (never grabbed) and resolves
 //!   [`Action`]s; in standalone mode it owns the held-Esc exit;
+//! - a **shell link thread** says `hello 2` on the gh0st shell's socket and
+//!   forwards its `pause`/`resume`/`redraw` (see [`crate::shell`]);
 //! - a **control thread** accepts on `/tmp/tinyhermes.sock` (0600) and
 //!   applies one JSON command per line;
 //! - the **reconnect thread** mints and dials with the 2→30 s backoff, and
@@ -38,6 +40,7 @@ use tinyhermes_panel::{PANEL_H, PANEL_W};
 use tinyhermes_transport::{Event, Gateway, GatewayConfig, Reconnect, Tunnel};
 
 use crate::render::{draw, lines, picker_lines};
+use crate::shell::ShellLink;
 
 /// Render coalescing cap (`FRAME_HZ` = 10).
 const FRAME_PERIOD: Duration = Duration::from_millis(100);
@@ -50,6 +53,9 @@ pub enum Msg {
     Gw(Event),
     Ctl(Value),
     Key(Action),
+    /// A message from the gh0st shell link: its verb, and its first
+    /// argument when it carries one.
+    Shell(String, Option<String>),
     /// The keypad thread noticed the held-Esc exit (standalone mode).
     Quit(String),
 }
@@ -260,6 +266,10 @@ pub fn run() -> i32 {
 
     // ── guards before the app touches anything else ────────────────────
     let grid = launcher();
+    // Claim the shell link before anything paints: saying `hello` on it is
+    // what stops the shell treating this app as stock and painting the grid
+    // over it (see `shell`).
+    let shell_link = ShellLink::from_env().map(Arc::new);
     match grid {
         Launcher::Refuse => {
             eprintln!(
@@ -268,7 +278,14 @@ pub fn run() -> i32 {
             );
             return 1;
         }
-        Launcher::Grid => log_line(&log, "launch: gh0st grid (passive keypad)"),
+        Launcher::Grid => match &shell_link {
+            Some(_) => log_line(&log, "launch: gh0st grid (shell link up)"),
+            None => log_line(
+                &log,
+                "launch: gh0st grid but GH0ST_SHELL_FD is not a usable fd — \
+                 the shell will keep painting the panel",
+            ),
+        },
         Launcher::Standalone => log_line(&log, "launch: standalone"),
     }
     let lock = match InstanceLock::acquire(&lock_path(&ctl_sock)) {
@@ -324,6 +341,18 @@ pub fn run() -> i32 {
         .name("keypad".into())
         .spawn(move || keypad_loop(keypad_paths, sym, key_tx, grid == Launcher::Grid));
 
+    // ── the shell link thread ──────────────────────────────────────────
+    // `hello` goes out here, before the loop starts painting, so the shell
+    // has handed the panel over by the time the first frame lands.
+    let shell_handle = shell_link.as_ref().map(|link| {
+        let link = Arc::clone(link);
+        let tx = tx.clone();
+        std::thread::Builder::new()
+            .name("shell".into())
+            .spawn(move || shell_loop(link, tx))
+            .expect("the shell link thread")
+    });
+
     // ── the control thread ─────────────────────────────────────────────
     let ctl_tx = tx.clone();
     let ctl_sym = ctl_sym_sym;
@@ -362,6 +391,11 @@ pub fn run() -> i32 {
     let mut last_render = Instant::now() - FRAME_PERIOD;
     let mut last_tick = blink_tick();
     let mut exit_note = String::new();
+    // The shell put us behind: draw nothing and answer `paused`, as the
+    // link contract requires. `full` forces a whole-panel repaint, which
+    // `resume` needs because the shell owns the panel while we are behind.
+    let mut paused = false;
+    let mut full = false;
     loop {
         if term.load(Ordering::SeqCst) {
             exit_note = "SIGTERM — exiting".to_owned();
@@ -383,6 +417,28 @@ pub fn run() -> i32 {
                 apply_action(&mut model, a, &mut glue);
                 dirty = true;
             }
+            Ok(Msg::Shell(verb, _arg)) => match verb.as_str() {
+                "pause" => {
+                    if let Some(l) = &shell_link {
+                        l.send(&["paused"]);
+                    }
+                    paused = true;
+                    dirty = false;
+                    log_line(&log, "shell: pause");
+                }
+                "resume" => {
+                    paused = false;
+                    dirty = true;
+                    full = true;
+                    log_line(&log, "shell: resume");
+                }
+                "redraw" => {
+                    dirty = true;
+                    full = true;
+                }
+                "hello" => {}
+                other => log_line(&log, &format!("shell: {other}")),
+            },
             Ok(Msg::Quit(why)) => {
                 exit_note = why;
                 model.stop = true;
@@ -390,15 +446,18 @@ pub fn run() -> i32 {
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
-        let tick = blink_tick();
-        if tick != last_tick {
-            last_tick = tick;
-            dirty = true;
+        if !paused {
+            let tick = blink_tick();
+            if tick != last_tick {
+                last_tick = tick;
+                dirty = true;
+            }
         }
-        if dirty && last_render.elapsed() >= FRAME_PERIOD {
-            render_frame(&mut canvas, &mut model, &fonts, &mut screen, false);
+        if dirty && !paused && last_render.elapsed() >= FRAME_PERIOD {
+            render_frame(&mut canvas, &mut model, &fonts, &mut screen, full);
             last_render = Instant::now();
             dirty = false;
+            full = false;
         }
     }
 
@@ -409,6 +468,7 @@ pub fn run() -> i32 {
     drop(pump_handle);
     drop(keypad_handle);
     drop(ctl_handle);
+    drop(shell_handle);
     let _ = std::fs::remove_file(&pidfile);
     // the control thread owns the listener; unlink the path so the next
     // start binds fresh
@@ -525,6 +585,47 @@ fn render_frame(
         && (model.t0.elapsed().as_millis() as u64 / 500) % 2 == 0;
     draw(canvas, model, fonts, &ls, blink, pulse);
     let _ = if first { screen.show_all(canvas) } else { screen.show(canvas) };
+}
+
+/// The shell link read loop: say `hello` so the shell hands the panel over,
+/// then forward its verbs to the loop thread. Exits when the shell hangs up
+/// — the app runs on alone rather than spin on a dead socket.
+fn shell_loop(link: Arc<ShellLink>, tx: Sender<Msg>) {
+    // Version 2 is what this app speaks; a shell that never reads leaves us
+    // with nothing to drive, so the thread does not start at all.
+    if !link.send(&["hello", &crate::shell::VERSION.to_string()]) {
+        return;
+    }
+    loop {
+        let mut pfd = libc::pollfd { fd: link.fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: polls one pollfd we own, for the loop's own tick.
+        let rc = unsafe { libc::poll(&mut pfd, 1, LOOP_TICK.as_millis() as i32) };
+        if rc < 0 {
+            if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
+                continue;
+            }
+            return;
+        }
+        if rc == 0 {
+            continue;
+        }
+        if pfd.revents & libc::POLLIN == 0 {
+            if pfd.revents & (libc::POLLHUP | libc::POLLERR) != 0 {
+                return;
+            }
+            continue;
+        }
+        match link.recv() {
+            Some(fields) => {
+                let verb = fields.first().cloned().unwrap_or_default();
+                if tx.send(Msg::Shell(verb, fields.get(1).cloned())).is_err() {
+                    return;
+                }
+            }
+            // Readable and empty: the shell hung up.
+            None => return,
+        }
+    }
 }
 
 /// The keypad read loop (never grabbed): resolve EV_KEY events into
