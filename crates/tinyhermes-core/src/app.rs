@@ -621,7 +621,19 @@ impl App {
     }
 
     /// A gateway event (method with no id) — the reducer.
+    ///
+    /// The wire shape is an envelope: `{"method": "event", "params":
+    /// {"type": "message.delta", "payload": {…}}}` — zeroagent's `_on_rpc`
+    /// unwraps it exactly here, and so does this entry: a `kind` of
+    /// `"event"` carrying a `type` is unwrapped, anything else (the flow
+    /// suite's direct calls, already-unwrapped shapes) is taken as-is.
     pub fn on_gateway_event(&mut self, kind: &str, pl: &Value, link: &mut dyn Link) {
+        if kind == "event" {
+            if let Some(Value::String(t)) = pl.get("type") {
+                let payload = pl.get("payload").cloned().unwrap_or(Value::Null);
+                return self.on_gateway_event(t, &payload, link);
+            }
+        }
         match kind {
             "message.start" => {
                 let tid = pl.get("turn_id").and_then(Value::as_str).map(String::from);
