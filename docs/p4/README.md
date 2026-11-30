@@ -95,17 +95,18 @@ the same scenario names.
 scenarios came out of review round 1):
 
 ```
-ok  slash: plain /new resets and creates
-ok  slash: /new armed its create timer
+ok  reconnect after /new: the new store key is persisted
+ok  reconnect after /new: check resumes the file's current key
+ok  reconnect after /new: the store key followed the new session
 ok  last_session: written 0600, one line, reads back
 ok  last_session: whitespace-laden file refused
 ok  last_session: clear removes the file
-harness: 49 checks, 0 failed
+harness: 52 checks, 0 failed
 ```
 
 `bazel test --config=remote --config=zero` (all six targets, uncached):
-core 34, session-flow 1 (the 52-check suite, now run by a real `#[test]`),
-transport 25, input 18, panel 12, tinyhermes 11 — **all passing**, twice
+core 36, session-flow 1 (the 52-check suite, now run by a real `#[test]`),
+transport 24, input 18, panel 24, tinyhermes 11 — **all passing**, twice
 in a row uncached (the suite was flaky under the
 test sandbox until the control socket's bind stopped touching the
 process-global umask; see the commit history). The suite drives the real `App` with a fake `Link`
@@ -118,7 +119,7 @@ the request itself, and a reply for a popped request reaches nothing.
 
 `//crates/tinyhermes:tinyhermes_bin` at this head, built with
 `--config=remote --config=zero --config=release` (the shipped profile:
-`-Cpanic=abort` only lives there), static musl, stripped — **1 654 144 B**.
+`-Cpanic=abort` only lives there), static musl, stripped — **1 654 656 B**.
 `APPLaunch.service` was stopped for the panel; the binary ran standalone
 with `ZERO_CTL_SOCK=/tmp/tinyhermes.sock`, driven through the control
 socket, and `APPLaunch.service` was restarted after.
