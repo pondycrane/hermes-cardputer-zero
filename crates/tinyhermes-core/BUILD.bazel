@@ -1,0 +1,11 @@
+# P0 skeleton; the session/transcript model lands with P1 and P4.
+
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "tinyhermes_core",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+)

@@ -1,0 +1,14 @@
+[package]
+name = "tinyhermes"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Chat with your Hermes agent from the Cardputer Zero"
+repository = "https://github.com/pondycrane/hermes-cardputer-zero"
+
+[dependencies]
+tinyhermes-core = { path = "../tinyhermes-core" }
+tinyhermes-panel = { path = "../tinyhermes-panel" }
+tinyhermes-input = { path = "../tinyhermes-input" }
+tinyhermes-transport = { path = "../tinyhermes-transport" }
+gh0st-app.workspace = true

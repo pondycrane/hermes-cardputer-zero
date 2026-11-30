@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=TinyHermes
+Exec=/usr/bin/tinyhermes
+Icon=gh0st:info
+Terminal=false

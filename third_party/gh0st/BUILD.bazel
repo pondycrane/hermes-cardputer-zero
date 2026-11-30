@@ -1,0 +1,24 @@
+# Vendored from therezor/CardPuterZeroOS (pinned SHA in MODULE.bazel;
+# see README.md). The Bazel targets are ours; the sources are upstream's.
+#
+# Filegroups for what `gh0st-ui`'s build.rs bakes in and what `gh0st-app`'s
+# library doc includes: Bazel packages cannot reach across directories with
+# globs, so the consumers take these by label.
+
+filegroup(
+    name = "fonts",
+    srcs = glob(["assets/fonts/**"]),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "icons",
+    srcs = glob(["assets/icons/*.svg"]),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "sdk_md",
+    srcs = ["docs/sdk.md"],
+    visibility = ["//visibility:public"],
+)

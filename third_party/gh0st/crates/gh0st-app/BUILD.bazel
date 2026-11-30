@@ -1,0 +1,25 @@
+# Vendored: gh0st-app from CardPuterZeroOS (pinned SHA in MODULE.bazel).
+#
+# The sources are upstream's; this BUILD file is ours. lib.rs opens with
+# `include_str!("../../../docs/sdk.md")`, so the vendored doc file is an
+# input to the compile: it sits at the same workspace-relative path the
+# include expects.
+
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "gh0st_app",
+    srcs = glob(["src/**/*.rs"]),
+    compile_data = [
+        "//third_party/gh0st:sdk_md",
+    ],
+    edition = "2024",
+    deps = [
+        "//third_party/gh0st/crates/gh0st-core:gh0st_core",
+        "//third_party/gh0st/crates/gh0st-dbus:gh0st_dbus",
+        "//third_party/gh0st/crates/gh0st-ui:gh0st_ui",
+        "@crates//:libc",
+    ],
+)

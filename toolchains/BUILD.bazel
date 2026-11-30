@@ -1,0 +1,99 @@
+# The two rust toolchains, wrapped so Bazel can tell them apart.
+#
+# rules_rust generates the toolchain components under
+# `@tinyhermes_musl__aarch64-...__stable_tools` (the repository_set in
+# MODULE.bazel downloads them) and `@rust_linux_aarch64__aarch64-...` for the
+# host. The declarations here give each one a libc constraint from
+# //platforms, which the generated ones cannot reference:
+#
+#   - exec configuration runs against `--host_platform`'s platform, which
+#     `--config=zero` sets to the `gnu` one in //platforms. The gnu wrapper
+#     requires that value and the musl wrapper cannot satisfy it, so exec
+#     keeps the host toolchain, as cargo would compile host code.
+#   - `--config=zero`'s target platform carries `musl`: the musl wrapper
+#     matches first (it is registered first) and the gnu wrapper is
+#     excluded by its `gnu` requirement.
+#   - a plain build (no --config=zero) targets and runs on the auto-detected
+#     host platform, which carries neither value: both wrappers are out, and
+#     the registered default host toolchain serves it, as Bazel normally
+#     would.
+#
+# Bazel toolchain constraints are a platform-must-satisfy-the-toolchain
+# check, so a constraint on the platform alone cannot deselect the host
+# toolchain — the gnu requirement is what does.
+
+load("@rules_rust//rust:toolchain.bzl", "rust_toolchain")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_toolchain(
+    name = "musl_rust_toolchain",
+    binary_ext = "",
+    cargo = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:cargo",
+    cargo_clippy = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:cargo_clippy_bin",
+    clippy_driver = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:clippy_driver_bin",
+    default_edition = "2021",
+    dylib_ext = ".so",
+    exec_triple = "aarch64-unknown-linux-gnu",
+    linker = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rust-lld",
+    linker_type = "direct",
+    rust_doc = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rustdoc",
+    rust_objcopy = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rust-objcopy",
+    rust_std = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rust_std-aarch64-unknown-linux-musl",
+    rustc = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rustc",
+    rustc_lib = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rustc_lib",
+    staticlib_ext = ".a",
+    stdlib_linkflags = ["-ldl", "-lpthread"],
+    target_triple = "aarch64-unknown-linux-musl",
+)
+
+toolchain(
+    name = "musl",
+    exec_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        "//platforms:musl",
+    ],
+    toolchain = ":musl_rust_toolchain",
+    toolchain_type = "@rules_rust//rust:toolchain_type",
+)
+
+rust_toolchain(
+    name = "gnu_rust_toolchain",
+    binary_ext = "",
+    cargo = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:cargo",
+    cargo_clippy = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:cargo_clippy_bin",
+    clippy_driver = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:clippy_driver_bin",
+    default_edition = "2021",
+    dylib_ext = ".so",
+    exec_triple = "aarch64-unknown-linux-gnu",
+    linker = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:rust-lld",
+    linker_type = "direct",
+    rust_doc = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:rustdoc",
+    rust_objcopy = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:rust-objcopy",
+    rust_std = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:rust_std-aarch64-unknown-linux-gnu",
+    rustc = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:rustc",
+    rustc_lib = "@tinyhermes_musl__aarch64-unknown-linux-gnu__stable_tools//:rustc_lib",
+    staticlib_ext = ".a",
+    stdlib_linkflags = ["-ldl", "-lpthread"],
+    target_triple = "aarch64-unknown-linux-gnu",
+)
+
+toolchain(
+    name = "gnu",
+    exec_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        "//platforms:gnu",
+    ],
+    toolchain = ":gnu_rust_toolchain",
+    toolchain_type = "@rules_rust//rust:toolchain_type",
+)

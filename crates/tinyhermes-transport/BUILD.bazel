@@ -1,0 +1,14 @@
+# P0 skeleton; transport is P3.
+
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "tinyhermes_transport",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    deps = [
+        "@crates//:libc",
+    ],
+)

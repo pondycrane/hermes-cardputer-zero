@@ -1,0 +1,14 @@
+# Vendored: gh0st-core from CardPuterZeroOS (pinned SHA in MODULE.bazel).
+
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "gh0st_core",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2024",
+    deps = [
+        "@crates//:libc",
+    ],
+)

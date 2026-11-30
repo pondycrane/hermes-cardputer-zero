@@ -1,0 +1,41 @@
+# Vendored: gh0st-ui from CardPuterZeroOS (pinned SHA in MODULE.bazel).
+#
+# The sources are upstream's; this BUILD file is ours. `build.rs` bakes fonts
+# and icons into `.rodata` at build time; the assets it reads are in the
+# parent tree, so they come in by label (`//third_party/gh0st:fonts`,
+# `:icons`) and land at their workspace-relative paths in the build script's
+# runfiles, where `CARGO_MANIFEST_DIR/../../assets` finds them, as cargo
+# would.
+
+load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cargo_build_script(
+    name = "build_script",
+    srcs = ["build.rs"],
+    data = [
+        "//third_party/gh0st:fonts",
+        "//third_party/gh0st:icons",
+    ],
+    edition = "2024",
+    deps = [
+        "@crates//:ab_glyph",
+        "@crates//:resvg",
+    ],
+)
+
+rust_library(
+    name = "gh0st_ui",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2024",
+    features = ["cjk"],
+    deps = [
+        ":build_script",
+        "@crates//:ab_glyph",
+        "@crates//:libc",
+        "@crates//:png",
+        "@crates//:qrcodegen",
+    ],
+)

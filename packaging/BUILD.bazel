@@ -1,0 +1,62 @@
+# The TinyHermes .deb and the store asset set.
+#
+# The deb is exactly what P0 needs to prove on the Zero: /usr/bin/tinyhermes
+# (the spike binary) and /usr/share/APPLaunch/applications/tinyhermes.desktop,
+# plain, with no X-Gh0st-* keys (those belong to gh0st's own apps only).
+#
+# `assets` is the store file set, not part of the deb: the 256x256 icon and
+# the 320x170 device captures for the submission (P5 adds screenshots; the
+# icon here is the existing app icon as a placeholder until P5 sizes it).
+
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_filegroup", "pkg_files")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_pkg//pkg:deb.bzl", "pkg_deb")
+
+package(default_visibility = ["//visibility:public"])
+
+pkg_files(
+    name = "usr_bin",
+    srcs = ["//crates/tinyhermes:tinyhermes_bin"],
+    prefix = "usr/bin",
+    attributes = pkg_attributes(mode = "0755"),
+    renames = {
+        "//crates/tinyhermes:tinyhermes_bin": "tinyhermes",
+    },
+)
+
+pkg_files(
+    name = "usr_share_applaunch_applications",
+    srcs = ["tinyhermes.desktop"],
+    prefix = "usr/share/APPLaunch/applications",
+    attributes = pkg_attributes(mode = "0644"),
+)
+
+pkg_filegroup(
+    name = "payload",
+    srcs = [
+        ":usr_bin",
+        ":usr_share_applaunch_applications",
+    ],
+)
+
+pkg_tar(
+    name = "payload_tar",
+    srcs = [":payload"],
+)
+
+pkg_deb(
+    name = "tinyhermes_deb",
+    package = "tinyhermes",
+    version = "0.1.0-1",
+    architecture = "arm64",
+    maintainer = "pondycrane <pondycrane@gmail.com>",
+    description = """Chat with your Hermes agent from the Cardputer Zero.""",
+    data = ":payload_tar",
+)
+
+filegroup(
+    name = "assets",
+    srcs = [
+        "tinyhermes.png",
+    ],
+)

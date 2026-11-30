@@ -30,6 +30,13 @@ __pycache__/
 .venv/
 venv/
 
+# Bazel — symlinks into the output tree, and built artifacts
+bazel-bin
+bazel-out
+bazel-testlogs
+bazel-tinyhermes
+dist/
+
 # Local captures / scratch from the framebuffer iteration loop
 *.raw
 *-3x.png

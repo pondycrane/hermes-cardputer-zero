@@ -1,0 +1,52 @@
+# TinyHermes — the Rust port of the Cardputer Zero client (issue #10).
+#
+# One workspace. The vendored gh0st SDK crates under third_party/gh0st are
+# members too, so their [workspace] inheritance and the dependency graph they
+# pull resolve from here; the pinned upstream is documented in
+# third_party/gh0st/README.md and MODULE.bazel.
+#
+# Cargo.lock is the source of truth: Bazel's crate_universe only consumes it.
+
+[workspace]
+resolver = "3"
+members = [
+    "crates/tinyhermes-core",
+    "crates/tinyhermes-panel",
+    "crates/tinyhermes-input",
+    "crates/tinyhermes-transport",
+    "crates/tinyhermes",
+    "crates/tinyhermes-sim",
+    "crates/tinyhermes-testdriver",
+    "third_party/gh0st/crates/gh0st-core",
+    "third_party/gh0st/crates/gh0st-dbus",
+    "third_party/gh0st/crates/gh0st-ui",
+    "third_party/gh0st/crates/gh0st-app",
+]
+
+# The vendored gh0st crates inherit their package metadata from here; the
+# values are upstream's (CardPuterZeroOS), not ours. The TinyHermes crates
+# state their own [package] values explicitly.
+[workspace.package]
+version = "0.5.2"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/therezor/CardPuterZeroOS"
+description = "The Gh0st OS shell for the M5Stack CardputerZero"
+
+[workspace.dependencies]
+gh0st-core = { path = "third_party/gh0st/crates/gh0st-core" }
+gh0st-ui = { path = "third_party/gh0st/crates/gh0st-ui" }
+gh0st-dbus = { path = "third_party/gh0st/crates/gh0st-dbus" }
+gh0st-app = { path = "third_party/gh0st/crates/gh0st-app" }
+libc = "0.2"
+
+# From CardPuterZeroOS: a 512 MB board — small code, no unwinding tables,
+# stripped. Bazel's --config=zero carries the same flags (see .bazelrc);
+# this profile governs cargo users of this workspace.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

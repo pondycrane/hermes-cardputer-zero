@@ -1,0 +1,15 @@
+# P0 skeleton; the real panel work is P1.
+
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "tinyhermes_panel",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    deps = [
+        "@crates//:ab_glyph",
+        "@crates//:libc",
+    ],
+)

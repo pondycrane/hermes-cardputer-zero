@@ -1,0 +1,47 @@
+# The CardputerZero's target platform.
+#
+# @platforms has no libc constraint and the host toolchain
+# (aarch64-unknown-linux-gnu) shares cpu/os with the device triple
+# (aarch64-unknown-linux-musl), so this extra constraint — the one
+# MODULE.bazel gives the musl toolchain and no other — is what makes
+# `--platforms=//platforms:aarch64_musl` select the musl toolchain and never
+# the host's gnu one. Exec configuration keeps the host toolchain: proc
+# macros and build scripts run on op4.
+
+constraint_setting(name = "libc")
+
+constraint_value(
+    name = "musl",
+    constraint_setting = ":libc",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "gnu",
+    constraint_setting = ":libc",
+    visibility = ["//visibility:public"],
+)
+
+platform(
+    name = "aarch64_musl",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        ":musl",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# The exec platform `--config=zero` names with --host_platform. Carrying
+# `gnu` is what keeps exec configuration (proc macros, build scripts) on the
+# host toolchain: the gnu wrapper requires this value and the musl one
+# cannot satisfy it.
+platform(
+    name = "aarch64_gnu_host",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        ":gnu",
+    ],
+    visibility = ["//visibility:public"],
+)
