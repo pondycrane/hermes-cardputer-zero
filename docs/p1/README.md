@@ -26,8 +26,8 @@ output captured on the device.
   Bold 12) loaded from the device's standard paths, tolerant of absence
   (embedded DejaVu fallback, licence beside the file), Noto Sans CJK opened
   explicitly as face 0 of its `.ttc` collection, and a JetBrains Mono
-  probe that returns `None` where the font is absent (it is on this
-  device).
+  probe that returns `None` when the font is absent — it is absent on this
+  device, so the Mono face falls back as designed.
 - **`screen`** — `Screen`: 320×170 RGB565, stride 640, 108 800 bytes.
   First frame = one full-frame `pwrite` (exactly zeroagent's `show`);
   after that, only the rows that changed are written, contiguous runs

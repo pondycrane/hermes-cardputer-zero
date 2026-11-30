@@ -86,8 +86,10 @@ fn render_frame(
     let small = fonts.small.px(SMALL_PX);
     let tiny = fonts.tiny.px(TINY_PX);
     // zeroagent's render() works in W = 320, H = 170 with endpoint-inclusive
-    // rectangles; the canvas API is exclusive on x1/y1, so every coordinate
-    // here comes from PANEL_W/PANEL_H, never from a literal 319/169.
+    // rectangles, and this canvas API is endpoint-inclusive too (PIL-style),
+    // so `fill_rect(0, 0, w - 1, h - 1)` covers the whole panel. Every
+    // coordinate here is derived from PANEL_W/PANEL_H, never a literal
+    // 319/169, so the geometry cannot drift from the panel size.
     let (w, h) = (PANEL_W, PANEL_H);
 
     // page + status bar, as zeroagent's render()
