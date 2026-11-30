@@ -1,4 +1,4 @@
-use super::{expanduser, parse_gateway_table, GatewayConfig};
+use super::{expanduser, is_neutral, parse_gateway_table, GatewayConfig};
 
 fn sample_config() -> &'static str {
     // The tracked config.example.toml, verbatim shape.
@@ -70,12 +70,33 @@ fn malformed_lines_are_skipped_not_fatal() {
 }
 
 #[test]
-fn defaults_match_zeroconf() {
+fn defaults_are_neutral_for_a_first_run() {
     let cfg = GatewayConfig::default();
     assert_eq!(cfg.local_port, 48630);
     assert_eq!(cfg.remote_port, 48629);
     assert_eq!(cfg.ssh_ctl, "/tmp/tinyhermes-ssh.sock");
-    assert_eq!(cfg.hosts.len(), 2);
+    assert!(cfg.hosts.is_empty());
+    assert_eq!(cfg.user, "");
+    assert_eq!(cfg.hermes, "hermes");
+    assert!(!cfg.configured);
+    assert!(is_neutral(&cfg));
+}
+
+#[test]
+fn a_deployment_table_is_configured() {
+    let mut cfg = GatewayConfig::default();
+    let table = parse_gateway_table(sample_config()).expect("gateway table found");
+    super::apply_table(&mut cfg, &table);
+    assert!(!is_neutral(&cfg));
+    assert_eq!(cfg.user, "pondycrane");
+}
+
+#[test]
+fn a_file_that_only_changes_ports_is_still_unconfigured() {
+    let text = "[gateway]\nlocal_port = 48630\nremote_port = 48629\n";
+    let mut cfg = GatewayConfig::default();
+    super::apply_table(&mut cfg, &parse_gateway_table(text).expect("table"));
+    assert!(is_neutral(&cfg));
 }
 
 #[test]

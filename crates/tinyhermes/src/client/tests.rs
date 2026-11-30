@@ -55,3 +55,34 @@ fn fb_path_prefers_the_shell_env() {
     std::env::remove_var("APPLAUNCH_LINUX_FBDEV_DEVICE");
     assert_eq!(fb_path(&dev), dev.fb.clone());
 }
+
+#[test]
+fn the_wizard_generates_a_0600_key_and_reads_its_public_half() {
+    let dir = std::env::temp_dir().join(format!("th-wizard-key-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let key = dir.join("tinyhermes_ed25519");
+    let path = key.to_string_lossy().to_string();
+    let pubkey = ensure_key(&path).expect("ssh-keygen generates the key");
+    assert!(pubkey.starts_with("ssh-ed25519 "), "{pubkey}");
+    let mode = std::fs::metadata(&key).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "the private half must be owner-only");
+    // a second call is idempotent and reads the same public half.
+    assert_eq!(ensure_key(&path).unwrap(), pubkey);
+    assert_eq!(read_pubkey(&path), pubkey);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_wizard_key_path_keeps_a_configured_key_that_exists() {
+    let dir = std::env::temp_dir().join(format!("th-wizard-path-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = dir.join("id_ed25519");
+    std::fs::write(&key, b"placeholder").unwrap();
+    let mut cfg = GatewayConfig::default();
+    cfg.ssh_key = key.to_string_lossy().to_string();
+    assert_eq!(wizard_key_path(&cfg), cfg.ssh_key);
+    cfg.ssh_key = "/dev/null".to_string();
+    assert_eq!(wizard_key_path(&cfg), "/dev/null");
+    let _ = std::fs::remove_dir_all(&dir);
+}

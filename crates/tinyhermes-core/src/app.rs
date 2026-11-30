@@ -167,6 +167,9 @@ pub struct App {
     pub t0: Instant,
     /// Whether the app should leave the run loop (Ctrl+C, /quit, SIGTERM).
     pub stop: bool,
+    /// Set by `/setup` or the dead state's `s`; the binary consumes it and
+    /// opens the wizard. Refused while a turn is streaming (issue #19 §3.6).
+    pub setup_requested: bool,
     turn_id: Option<String>,
     cur_msg: Option<usize>,
     cur_thought: Option<usize>,
@@ -198,6 +201,7 @@ impl App {
             last_session,
             t0: Instant::now(),
             stop: false,
+            setup_requested: false,
             turn_id: None,
             cur_msg: None,
             cur_thought: None,
@@ -1292,7 +1296,7 @@ impl App {
     }
 
     pub fn cmd_help(&mut self) {
-        self.note("commands: /new · /resume · /help · /quit");
+        self.note("commands: /new · /resume · /setup · /help · /quit");
     }
 
     pub fn cmd_quit(&mut self, link: &mut dyn Link) {
@@ -1305,11 +1309,18 @@ impl App {
         let cmd = parts.next().unwrap_or("").to_lowercase();
         let rest = parts.next().unwrap_or("").trim();
         match cmd.as_str() {
-            "/new" | "/resume" | "/help" if !rest.is_empty() => {
+            "/new" | "/resume" | "/setup" | "/help" if !rest.is_empty() => {
                 self.note_err(&format!("usage: {cmd} (no arguments)"));
             }
             "/new" => self.cmd_new(link),
             "/resume" => self.cmd_resume(link),
+            "/setup" => {
+                if self.state == State::Working {
+                    self.note_err("streaming — /setup refused");
+                } else {
+                    self.setup_requested = true;
+                }
+            }
             "/help" => self.cmd_help(),
             "/quit" => self.cmd_quit(link),
             other => self.note_err(&format!("unknown command: {other}")),
@@ -1418,6 +1429,13 @@ impl App {
                 }
                 _ => {}
             }
+            return;
+        }
+        // The dead state's way out: `s` opens the setup wizard. Other
+        // printable keys still edit the input, so a prompt can be typed
+        // once the gateway is back.
+        if self.state == State::Dead && self.input.is_empty() && ch == Some('s') {
+            self.setup_requested = true;
             return;
         }
         if self.pending.is_some() && name == "KEY_ENTER" {

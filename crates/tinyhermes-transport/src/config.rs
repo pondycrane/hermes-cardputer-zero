@@ -31,22 +31,27 @@ pub struct GatewayConfig {
     pub remote_port: u16,
     /// ControlMaster socket path.
     pub ssh_ctl: String,
+    /// True when a config source supplied a non-neutral gateway: hosts, user
+    /// or hermes differ from the built-in defaults. The client opens the
+    /// first-run wizard when this is false (issue #19 §3.1).
+    pub configured: bool,
 }
 
 impl Default for GatewayConfig {
     fn default() -> Self {
-        // zeroconf.py DEFAULTS["gateway"] — the usual LAN setup.
+        // Issue #19 §3.5: the neutral first-run defaults. A store install
+        // has no gateway host and no user; the wizard fills them in. Ports
+        // and the control socket stay the deployment values so an existing
+        // config keeps working unchanged.
         GatewayConfig {
-            hosts: vec![
-                "selfhost.tailab9655.ts.net".to_string(),
-                "192.168.50.153".to_string(),
-            ],
-            user: "pondycrane".to_string(),
+            hosts: Vec::new(),
+            user: String::new(),
             ssh_key: "~/.ssh/id_ed25519".to_string(),
-            hermes: "/home/pondycrane/.local/bin/hermes".to_string(),
+            hermes: "hermes".to_string(),
             local_port: 48630,
             remote_port: 48629,
             ssh_ctl: "/tmp/tinyhermes-ssh.sock".to_string(),
+            configured: false,
         }
     }
 }
@@ -114,8 +119,16 @@ impl GatewayConfig {
             }
         }
         apply_env(&mut cfg);
+        cfg.configured = !is_neutral(&cfg);
         cfg
     }
+}
+
+/// The wizard's notion of "still the built-in defaults": no hosts, no user,
+/// and the neutral `hermes` command. A file that only changes ports or the
+/// key path is still unconfigured (issue #19 §3.1).
+pub fn is_neutral(cfg: &GatewayConfig) -> bool {
+    cfg.hosts.is_empty() && cfg.user.is_empty() && cfg.hermes == "hermes"
 }
 
 /// Expand a leading `~` the way the Python layer does ( HOME, then /dev/null silence).
@@ -186,7 +199,7 @@ pub fn parse_gateway_table(text: &str) -> Option<Vec<(String, TomlValue)>> {
     if any { Some(out) } else { None }
 }
 
-fn apply_table(cfg: &mut GatewayConfig, table: &[(String, TomlValue)]) {
+pub(crate) fn apply_table(cfg: &mut GatewayConfig, table: &[(String, TomlValue)]) {
     for (key, val) in table {
         match (key.as_str(), val) {
             ("hosts", TomlValue::List(items)) if !items.is_empty() => {

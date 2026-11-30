@@ -88,10 +88,9 @@ impl Tunnel {
     /// Enforced by a deadline like zeroagent's `subprocess.run(timeout=...)`:
     /// on expiry the child is killed and an `Err` comes back.
     fn ctl_ssh(&self, host: &str, remote_cmd: &str, timeout: Duration) -> Result<StdOutErr, String> {
-        let mut child = Command::new("ssh")
-            .arg("-i")
-            .arg(crate::config::expanduser(&self.cfg.ssh_key))
-            .arg("-o")
+        let mut cmd = Command::new("ssh");
+        identity_args(&mut cmd, &self.cfg);
+        cmd.arg("-o")
             .arg("BatchMode=yes")
             .arg("-o")
             .arg(format!("ConnectTimeout={}", SSH_CONNECT_TIMEOUT))
@@ -105,7 +104,8 @@ impl Tunnel {
             .arg(remote_cmd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("{}", e))?;
 
@@ -212,10 +212,9 @@ impl Tunnel {
                     Err(_) => return false,
                 },
             };
-            let child = Command::new("ssh")
-                .arg("-i")
-                .arg(crate::config::expanduser(&self.cfg.ssh_key))
-                .arg("-o")
+            let mut cmd = Command::new("ssh");
+            identity_args(&mut cmd, &self.cfg);
+            cmd.arg("-o")
                 .arg("BatchMode=yes")
                 .arg("-o")
                 .arg(format!("ConnectTimeout={}", SSH_CONNECT_TIMEOUT))
@@ -239,8 +238,8 @@ impl Tunnel {
                 .arg(format!("{}@{}", self.cfg.user, host))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
-                .stderr(Stdio::from(err_file))
-                .spawn();
+                .stderr(Stdio::from(err_file));
+            let child = cmd.spawn();
 
             let mut child = match child {
                 Ok(c) => c,
@@ -569,6 +568,21 @@ pub fn stale_pids_in(
         }
     }
     out
+}
+
+/// The identity the saved config means: `/dev/null` + `IdentitiesOnly` for a
+/// keyless tailnet, the key path otherwise. A keyless gateway must not have
+/// ssh offer the device's default key, or the tunnel would silently need one.
+fn identity_args(cmd: &mut Command, cfg: &GatewayConfig) {
+    if cfg.ssh_key == "/dev/null" {
+        cmd.arg("-i")
+            .arg("/dev/null")
+            .arg("-o")
+            .arg("IdentitiesOnly=yes");
+    } else {
+        cmd.arg("-i")
+            .arg(crate::config::expanduser(&cfg.ssh_key));
+    }
 }
 
 #[cfg(test)]

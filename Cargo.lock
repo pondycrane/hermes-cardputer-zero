@@ -436,6 +436,7 @@ name = "tinyhermes"
 version = "0.1.0"
 dependencies = [
  "gh0st-app",
+ "libc",
  "png",
  "qrcodegen",
  "resvg",
@@ -449,6 +450,10 @@ dependencies = [
 [[package]]
 name = "tinyhermes-core"
 version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
+]
 
 [[package]]
 name = "tinyhermes-input"

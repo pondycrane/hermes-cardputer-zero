@@ -10,6 +10,7 @@ pub mod blocks;
 pub mod config;
 pub mod control;
 pub mod session;
+pub mod setup;
 pub mod text;
 
 /// The crate's version, for logs and the control socket.
