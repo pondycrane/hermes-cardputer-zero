@@ -15,6 +15,7 @@ fn main() {
     let _ = writeln!(out, "(App + a fake transport Link, real session-identity rules)");
     let _ = writeln!(out);
     let (checks, failed) = tinyhermes_core::app::flow::run(&mut out);
+    let _ = checks;
     let _ = out.flush();
     std::process::exit(if failed == 0 { 0 } else { 1 });
 }

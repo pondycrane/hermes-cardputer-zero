@@ -15,8 +15,7 @@ use std::time::Instant;
 use serde_json::{json, Value};
 
 use crate::blocks::{as_text, field_text, tool_failed, tool_result_text, Block, Kind, ToolStatus};
-use crate::session::{clear_last_session, read_last_session, remember_session, session_row_sid,
-                     write_last_session};
+use crate::session::{clear_last_session, read_last_session, remember_session, session_row_sid};
 
 /// The transcript tail a resume restores (`RESUME_TAIL`): the panel only
 /// ever shows the last rows, so restoring 40 blocks is enough and keeps
@@ -246,7 +245,7 @@ impl App {
         self.epoch += 1;
     }
 
-    fn push(&mut self, mut b: Block) -> usize {
+    fn push(&mut self, b: Block) -> usize {
         self.blocks.push(b);
         if self.blocks.len() > crate::blocks::MAX_BLOCKS {
             let drop = self.blocks.len() - crate::blocks::MAX_BLOCKS;

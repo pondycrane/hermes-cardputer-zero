@@ -317,7 +317,7 @@ fn scroll_clamps_against_the_last_render() {
 
 #[test]
 fn marker_uses_the_title_then_the_id_tail() {
-    let (mut a, _l) = app();
+    let (a, _l) = app();
     assert_eq!(a.marker_for(Some("sym notes"), Some("store-abcdefgh")), "sym notes");
     assert_eq!(a.marker_for(None, Some("store-abcdefgh")), "abcdefgh");
     assert_eq!(a.marker_for(None, None), "");

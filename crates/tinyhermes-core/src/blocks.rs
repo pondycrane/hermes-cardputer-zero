@@ -173,26 +173,23 @@ pub fn field_text<'a>(pl: &'a Value, key: &str) -> String {
 /// encoded inside `result` as `{"output":…, "exit_code":1, "error":…}`.
 pub fn tool_failed(pl: &Value) -> bool {
     // Owned: a string result that parses as an object replaces `d`.
-    let parsed;
-    let mut d: Option<&Value> = pl.get("result");
-    if let Some(Value::String(r)) = pl.get("result") {
-        let s = r.trim();
-        if s.starts_with('{') {
-            match serde_json::from_str::<Value>(s) {
-                Ok(v) if v.is_object() => {
-                    parsed = v;
-                    d = Some(&parsed);
-                }
-                _ => {
-                    parsed = Value::Null;
-                    d = None;
-                }
-            }
-        } else {
-            parsed = Value::Null;
-            d = None;
+    let parsed = match pl.get("result") {
+        Some(Value::String(r)) if r.trim().starts_with('{') => {
+            serde_json::from_str::<Value>(r.trim()).ok()
         }
-    }
+        _ => None,
+    };
+    let d: Option<&Value> = match &parsed {
+        Some(v) => Some(v),
+        None => {
+            // a result that is a string but not an object cannot be the
+            // failure source; anything else is taken as it arrived
+            match pl.get("result") {
+                Some(Value::String(_)) => None,
+                other => other,
+            }
+        }
+    };
     if let Some(obj) = d.and_then(Value::as_object) {
         if obj.get("error").map(truthy) == Some(true) {
             return true;

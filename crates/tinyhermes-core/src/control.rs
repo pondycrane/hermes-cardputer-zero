@@ -93,7 +93,8 @@ impl Control {
 /// kept open for the process's lifetime.
 #[derive(Debug)]
 pub struct InstanceLock {
-    file: std::fs::File,
+    /// Held open for the process's lifetime: the flock dies with this fd.
+    _file: std::fs::File,
     pub path: String,
 }
 
@@ -114,7 +115,7 @@ impl InstanceLock {
         }
         let _ = file.set_len(0);
         let _ = writeln!(&file, "{}", std::process::id());
-        Ok(InstanceLock { file, path: path.to_owned() })
+        Ok(InstanceLock { _file: file, path: path.to_owned() })
     }
 }
 
