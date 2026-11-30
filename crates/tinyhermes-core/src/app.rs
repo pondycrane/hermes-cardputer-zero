@@ -1008,9 +1008,12 @@ impl App {
             }
             match req.via {
                 Via::Event => {
+                    // zeroagent's gw_call carries the session id the gateway
+                    // attributes the answer to.
                     link.call(
                         "approval.respond",
                         json!({
+                            "session_id": self.session.sid,
                             "prompt_id": req.prompt_id,
                             "execution_generation": req.generation,
                             "choice": choice,
@@ -1030,6 +1033,7 @@ impl App {
                     link.call(
                         "clarify.respond",
                         json!({
+                            "session_id": self.session.sid,
                             "prompt_id": req.prompt_id,
                             "execution_generation": req.generation,
                             "answer": ans,
