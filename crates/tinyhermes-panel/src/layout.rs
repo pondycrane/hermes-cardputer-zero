@@ -51,7 +51,16 @@ pub fn wrap<M: Metrics>(text: &str, font: &M, max_px: i32) -> Vec<String> {
             if !line.is_empty() {
                 out.push(std::mem::take(&mut line));
             }
+            // The word that overflowed may still fit on a line of its own —
+            // and must be given the chance to, or every overflowing word
+            // becomes its own line and the paragraph reads one word wide
+            // every other line. Only a word too wide even alone is broken.
+            if font.width(word) <= max_px {
+                line = word.to_owned();
+                continue;
+            }
             let mut rest: Vec<char> = word.chars().collect();
+            let mut pieces: Vec<String> = Vec::new();
             while !rest.is_empty() {
                 let cap = rest.len().min(max_px.max(0.0) as usize);
                 if cap == 0 {
@@ -59,7 +68,7 @@ pub fn wrap<M: Metrics>(text: &str, font: &M, max_px: i32) -> Vec<String> {
                 }
                 let chunk: String = rest[..cap].iter().collect();
                 if font.width(&chunk) <= max_px {
-                    out.push(chunk);
+                    pieces.push(chunk);
                     rest.drain(..cap);
                     continue;
                 }
@@ -73,8 +82,14 @@ pub fn wrap<M: Metrics>(text: &str, font: &M, max_px: i32) -> Vec<String> {
                         hi = mid - 1;
                     }
                 }
-                out.push(rest[..lo].iter().collect());
+                pieces.push(rest[..lo].iter().collect());
                 rest.drain(..lo);
+            }
+            // Every piece fits. The last one stays open so the next word can
+            // join it rather than being stranded on a line of its own.
+            if let Some(last) = pieces.pop() {
+                out.extend(pieces);
+                line = last;
             }
         }
         if !line.is_empty() {
@@ -159,6 +174,17 @@ mod tests {
         let f = Fixed(1.0);
         assert_eq!(wrap("a bb ccc", &f, 4), vec!["a bb", "ccc"]);
         assert_eq!(wrap("a bb ccc", &f, 8), vec!["a bb ccc"]);
+    }
+
+    /// An overflowing word that fits alone takes its own line and the words
+    /// after it join — it must not be stranded one-per-line, which is what
+    /// the Python original (and the first port of it) did.
+    #[test]
+    fn an_overflowing_word_keeps_the_line_open() {
+        let f = Fixed(1.0);
+        assert_eq!(wrap("aaaa bb cc dd", &f, 6), vec!["aaaa", "bb cc", "dd"]);
+        // Same text through the old path read ["aaaa", "bb", "cc dd"].
+        assert_eq!(wrap("aaa bbbb c", &f, 5), vec!["aaa", "bbbb", "c"]);
     }
 
     #[test]

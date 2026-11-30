@@ -8,6 +8,7 @@
 pub mod client;
 pub mod parity;
 pub mod render;
+pub mod shell;
 pub mod spike;
 
 #[cfg(test)]

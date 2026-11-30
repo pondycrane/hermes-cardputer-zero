@@ -45,7 +45,7 @@ fit	bold	0
 width	bold	-	148.515625
 wrap	bold	312	unreasonable request
 wrap	bold	298	unreasonable request
-wrap	bold	90	unreasonabl\x1fe\x1frequest
+wrap	bold	90	unreasonabl\x1fe request
 wrap	bold	40	unrea\x1fsona\x1fble\x1freque\x1fst
 fit	bold	312	unreasonable request
 fit	bold	84	unreasona…
@@ -67,7 +67,7 @@ fit	bold	0
 width	bold	-	202.859375
 wrap	bold	312	ToTa WaWi Totoro Volvo AWAY
 wrap	bold	298	ToTa WaWi Totoro Volvo AWAY
-wrap	bold	90	ToTa WaWi\x1fTotoro\x1fVolvo AWAY
+wrap	bold	90	ToTa WaWi\x1fTotoro Volvo\x1fAWAY
 wrap	bold	40	ToTa\x1fWaWi\x1fTotor\x1fo\x1fVolvo\x1fAWAY
 fit	bold	312	ToTa WaWi Totoro Volvo AWAY
 fit	bold	84	ToTa WaWi…
@@ -78,8 +78,8 @@ fit	bold	0
 width	bold	-	304.109375
 wrap	bold	312	The quick brown fox jumps over the lazy dog
 wrap	bold	298	The quick brown fox jumps over the lazy\x1fdog
-wrap	bold	90	The quick\x1fbrown\x1ffox jumps\x1fover\x1fthe lazy dog
-wrap	bold	40	The\x1fquick\x1fbrow\x1fn\x1ffox\x1fjump\x1fs\x1fover\x1fthe\x1flazy\x1fdog
+wrap	bold	90	The quick\x1fbrown fox\x1fjumps over\x1fthe lazy dog
+wrap	bold	40	The\x1fquick\x1fbrow\x1fn fox\x1fjump\x1fs\x1fover\x1fthe\x1flazy\x1fdog
 fit	bold	312	The quick brown fox jumps over the lazy dog
 fit	bold	84	The quick …
 fit	bold	30	Th…
@@ -90,7 +90,7 @@ width	bold	-	101.875000
 wrap	bold	312	hermes · ready
 wrap	bold	298	hermes · ready
 wrap	bold	90	hermes ·\x1fready
-wrap	bold	40	herm\x1fes\x1f·\x1fready
+wrap	bold	40	herm\x1fes ·\x1fready
 fit	bold	312	hermes · ready
 fit	bold	84	hermes · r…
 fit	bold	30	he…
@@ -123,7 +123,7 @@ width	bold	-	140.343750
 wrap	bold	312	uname -m → aarch64
 wrap	bold	298	uname -m → aarch64
 wrap	bold	90	uname -m →\x1faarch64
-wrap	bold	40	unam\x1fe\x1f-m →\x1faarch\x1f64
+wrap	bold	40	unam\x1fe -m\x1f→\x1faarch\x1f64
 fit	bold	312	uname -m → aarch64
 fit	bold	84	uname -m …
 fit	bold	30	un…
@@ -134,7 +134,7 @@ width	bold	-	294.296875
 wrap	bold	312	exit code 1: {"output": "…", "exit_code": 1}
 wrap	bold	298	exit code 1: {"output": "…", "exit_code": 1}
 wrap	bold	90	exit code 1:\x1f{"output":\x1f"…",\x1f"exit_code":\x1f1}
-wrap	bold	40	exit\x1fcode\x1f1:\x1f{"out\x1fput":\x1f"…",\x1f"exit_\x1fcode"\x1f:\x1f1}
+wrap	bold	40	exit\x1fcode\x1f1:\x1f{"out\x1fput":\x1f"…",\x1f"exit_\x1fcode"\x1f: 1}
 fit	bold	312	exit code 1: {"output": "…", "exit_code": 1}
 fit	bold	84	exit code …
 fit	bold	30	ex…
@@ -243,8 +243,8 @@ fit	bold	0
 width	bold	-	192.812500
 wrap	bold	312	multiple    internal     spaces
 wrap	bold	298	multiple    internal     spaces
-wrap	bold	90	multiple   \x1finternal\x1fspaces
-wrap	bold	40	multi\x1fple\x1finter\x1fnal\x1fspace\x1fs
+wrap	bold	90	multiple   \x1finternal    \x1fspaces
+wrap	bold	40	multi\x1fple   \x1finter\x1fnal    \x1fspace\x1fs
 fit	bold	312	multiple    internal     spaces
 fit	bold	84	multiple   …
 fit	bold	30	m…
@@ -254,7 +254,7 @@ fit	bold	0
 width	bold	-	316.187500
 wrap	bold	312	mixed case WITH Caps AND digits\x1f0123456789
 wrap	bold	298	mixed case WITH Caps AND digits\x1f0123456789
-wrap	bold	90	mixed case\x1fWITH\x1fCaps AND\x1fdigits\x1f0123456789
+wrap	bold	90	mixed case\x1fWITH Caps\x1fAND digits\x1f0123456789
 wrap	bold	40	mixe\x1fd\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f0123\x1f4567\x1f89
 fit	bold	312	mixed case WITH Caps AND digits 01234567…
 fit	bold	84	mixed cas…
@@ -265,8 +265,8 @@ fit	bold	0
 width	bold	-	266.218750
 wrap	bold	312	punct: “quotes”, — dashes — … ellipsis
 wrap	bold	298	punct: “quotes”, — dashes — … ellipsis
-wrap	bold	90	punct:\x1f“quotes”,\x1f— dashes —\x1f…\x1fellipsis
-wrap	bold	40	punct\x1f:\x1f“quot\x1fes”,\x1f—\x1fdash\x1fes\x1f— …\x1fellips\x1fis
+wrap	bold	90	punct:\x1f“quotes”, —\x1fdashes — …\x1fellipsis
+wrap	bold	40	punct\x1f:\x1f“quot\x1fes”,\x1f—\x1fdash\x1fes —\x1f…\x1fellips\x1fis
 fit	bold	312	punct: “quotes”, — dashes — … ellipsis
 fit	bold	84	punct: “q…
 fit	bold	30	pu…
@@ -285,10 +285,10 @@ fit	bold	8
 fit	bold	6	
 fit	bold	0	
 width	bold	-	380.078125
-wrap	bold	312	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
-wrap	bold	298	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
-wrap	bold	90	中文 mixed\x1fwith\x1fLatin words\x1fin\x1fone flowing\x1fparagraph\x1fline
-wrap	bold	40	中文\x1fmixe\x1fd\x1fwith\x1fLatin\x1fword\x1fs\x1fin\x1fone\x1fflowi\x1fng\x1fparag\x1fraph\x1fline
+wrap	bold	312	中文 mixed with Latin words in one flowing\x1fparagraph line
+wrap	bold	298	中文 mixed with Latin words in one flowing\x1fparagraph line
+wrap	bold	90	中文 mixed\x1fwith Latin\x1fwords in one\x1fflowing\x1fparagraph\x1fline
+wrap	bold	40	中文\x1fmixe\x1fd\x1fwith\x1fLatin\x1fword\x1fs in\x1fone\x1fflowi\x1fng\x1fparag\x1fraph\x1fline
 fit	bold	312	中文 mixed with Latin words in one flowing pa…
 fit	bold	84	中文 mixed …
 fit	bold	30	中文…
@@ -331,7 +331,7 @@ fit	bold	0
 width	bold	-	160.390625
 wrap	bold	312	Русский текст в строке
 wrap	bold	298	Русский текст в строке
-wrap	bold	90	Русский\x1fтекст\x1fв строке
+wrap	bold	90	Русский\x1fтекст в\x1fстроке
 wrap	bold	40	Русск\x1fий\x1fтекст\x1fв\x1fстрок\x1fе
 fit	bold	312	Русский текст в строке
 fit	bold	84	Русский т…
@@ -430,8 +430,8 @@ fit	bold	0
 width	bold	-	127.703125
 wrap	bold	312	three with trailing 
 wrap	bold	298	three with trailing 
-wrap	bold	90	three with\x1ftrailing
-wrap	bold	40	three\x1fwith\x1ftraili\x1fng
+wrap	bold	90	three with\x1ftrailing 
+wrap	bold	40	three\x1fwith\x1ftraili\x1fng 
 fit	bold	312	three with trailing 
 fit	bold	84	three with…
 fit	bold	30	th…
@@ -452,8 +452,8 @@ fit	bold	0
 width	bold	-	152.375000
 wrap	bold	312	emoji 👍 and ⚑ markers
 wrap	bold	298	emoji 👍 and ⚑ markers
-wrap	bold	90	emoji 👍 and\x1f⚑\x1fmarkers
-wrap	bold	40	emoji\x1f👍\x1fand\x1f⚑\x1fmark\x1fers
+wrap	bold	90	emoji 👍 and\x1f⚑ markers
+wrap	bold	40	emoji\x1f👍 and\x1f⚑\x1fmark\x1fers
 fit	bold	312	emoji 👍 and ⚑ markers
 fit	bold	84	emoji 👍 an…
 fit	bold	30	e…
@@ -463,8 +463,8 @@ fit	bold	0
 width	bold	-	313.468750
 wrap	bold	312	● done ✗ failed ◐ running ○ idle ◌\x1fgenerating
 wrap	bold	298	● done ✗ failed ◐ running ○ idle ◌\x1fgenerating
-wrap	bold	90	● done ✗\x1ffailed\x1f◐ running ○\x1fidle\x1f◌ generating
-wrap	bold	40	●\x1fdone\x1f✗\x1ffailed\x1f◐\x1frunni\x1fng\x1f○ idle\x1f◌\x1fgener\x1fating
+wrap	bold	90	● done ✗\x1ffailed ◐\x1frunning ○\x1fidle ◌\x1fgenerating
+wrap	bold	40	●\x1fdone\x1f✗\x1ffailed\x1f◐\x1frunni\x1fng ○\x1fidle ◌\x1fgener\x1fating
 fit	bold	312	● done ✗ failed ◐ running ○ idle ◌ generati…
 fit	bold	84	● done ✗ f…
 fit	bold	30	● …
@@ -474,7 +474,7 @@ fit	bold	0
 width	bold	-	121.718750
 wrap	bold	312	› user prompt line
 wrap	bold	298	› user prompt line
-wrap	bold	90	› user\x1fprompt\x1fline
+wrap	bold	90	› user\x1fprompt line
 wrap	bold	40	› user\x1fprom\x1fpt\x1fline
 fit	bold	312	› user prompt line
 fit	bold	84	› user pro…
@@ -527,10 +527,10 @@ fit	bold	8
 fit	bold	6	
 fit	bold	0	
 width	bold	-	487.812500
-wrap	bold	312	Kernel panic - not syncing: Attempted to kill\x1finit!\x1fexitcode=0x0000000b
-wrap	bold	298	Kernel panic - not syncing: Attempted to\x1fkill\x1finit! exitcode=0x0000000b
-wrap	bold	90	Kernel panic\x1f-\x1fnot syncing:\x1fAttempted\x1fto kill init!\x1fexitcode=0x\x1f0000000b
-wrap	bold	40	Kerne\x1fl\x1fpanic\x1f-\x1fnot\x1fsynci\x1fng:\x1fAtte\x1fmpte\x1fd\x1fto kill\x1finit!\x1fexitc\x1fode=\x1f0x00\x1f0000\x1f0b
+wrap	bold	312	Kernel panic - not syncing: Attempted to kill\x1finit! exitcode=0x0000000b
+wrap	bold	298	Kernel panic - not syncing: Attempted to\x1fkill init! exitcode=0x0000000b
+wrap	bold	90	Kernel panic\x1f- not\x1fsyncing:\x1fAttempted\x1fto kill init!\x1fexitcode=0x\x1f0000000b
+wrap	bold	40	Kerne\x1fl\x1fpanic\x1f- not\x1fsynci\x1fng:\x1fAtte\x1fmpte\x1fd to\x1fkill\x1finit!\x1fexitc\x1fode=\x1f0x00\x1f0000\x1f0b
 fit	bold	312	Kernel panic - not syncing: Attempted to kil…
 fit	bold	84	Kernel pa…
 fit	bold	30	Ke…
@@ -540,15 +540,15 @@ fit	bold	0
 width	bold	-	328.515625
 wrap	bold	312	squeeze  the  kerning  pairs  AV To Wa Tt y?\x1fyes!
 wrap	bold	298	squeeze  the  kerning  pairs  AV To Wa Tt y?\x1fyes!
-wrap	bold	90	squeeze  the\x1fkerning \x1fpairs\x1fAV To Wa Tt\x1fy?\x1fyes!
-wrap	bold	40	sque\x1feze\x1fthe \x1fkerni\x1fng\x1fpairs \x1fAV\x1fTo Wa\x1fTt\x1fy?\x1fyes!
+wrap	bold	90	squeeze  the\x1fkerning \x1fpairs  AV To\x1fWa Tt y?\x1fyes!
+wrap	bold	40	sque\x1feze \x1fthe \x1fkerni\x1fng \x1fpairs \x1fAV To\x1fWa Tt\x1fy?\x1fyes!
 fit	bold	312	squeeze  the  kerning  pairs  AV To Wa Tt y? …
 fit	bold	84	squeeze  t…
 fit	bold	30	sq…
 fit	bold	8	
 fit	bold	6	
 fit	bold	0	
-wrap	bold	312	first para\x1fsecond para with more words that must wrap\x1fon\x1fits own
+wrap	bold	312	first para\x1fsecond para with more words that must wrap\x1fon its own
 wrap	bold	312	\x1f
 wrap	bold	312	a\x1f
 width	bold	-	0.000000
@@ -631,7 +631,7 @@ fit	mono	0
 width	mono	-	178.875000
 wrap	mono	312	ToTa WaWi Totoro Volvo AWAY
 wrap	mono	298	ToTa WaWi Totoro Volvo AWAY
-wrap	mono	90	ToTa WaWi\x1fTotoro\x1fVolvo AWAY
+wrap	mono	90	ToTa WaWi\x1fTotoro Volvo\x1fAWAY
 wrap	mono	40	ToTa\x1fWaWi\x1fTotoro\x1fVolvo\x1fAWAY
 fit	mono	312	ToTa WaWi Totoro Volvo AWAY
 fit	mono	84	ToTa WaWi T…
@@ -642,7 +642,7 @@ fit	mono	0
 width	mono	-	284.875000
 wrap	mono	312	The quick brown fox jumps over the lazy dog
 wrap	mono	298	The quick brown fox jumps over the lazy dog
-wrap	mono	90	The quick\x1fbrown\x1ffox jumps\x1fover\x1fthe lazy dog
+wrap	mono	90	The quick\x1fbrown fox\x1fjumps over\x1fthe lazy dog
 wrap	mono	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover\x1fthe\x1flazy\x1fdog
 fit	mono	312	The quick brown fox jumps over the lazy dog
 fit	mono	84	The quick b…
@@ -687,7 +687,7 @@ width	mono	-	119.250000
 wrap	mono	312	uname -m → aarch64
 wrap	mono	298	uname -m → aarch64
 wrap	mono	90	uname -m →\x1faarch64
-wrap	mono	40	uname\x1f-m\x1f→\x1faarch6\x1f4
+wrap	mono	40	uname\x1f-m →\x1faarch6\x1f4
 fit	mono	312	uname -m → aarch64
 fit	mono	84	uname -m → …
 fit	mono	30	una…
@@ -786,7 +786,7 @@ width	mono	-	145.750000
 wrap	mono	312	leading and trailing
 wrap	mono	298	leading and trailing
 wrap	mono	90	leading and\x1ftrailing
-wrap	mono	40	leadin\x1fg\x1fand\x1ftraili\x1fng
+wrap	mono	40	leadin\x1fg and\x1ftraili\x1fng
 fit	mono	312	  leading and trailing
 fit	mono	84	  leading a…
 fit	mono	30	  l…
@@ -807,8 +807,8 @@ fit	mono	0
 width	mono	-	205.375000
 wrap	mono	312	multiple    internal     spaces
 wrap	mono	298	multiple    internal     spaces
-wrap	mono	90	multiple   \x1finternal\x1fspaces
-wrap	mono	40	multip\x1fle\x1fintern\x1fal\x1fspaces
+wrap	mono	90	multiple   \x1finternal    \x1fspaces
+wrap	mono	40	multip\x1fle   \x1fintern\x1fal    \x1fspaces
 fit	mono	312	multiple    internal     spaces
 fit	mono	84	multiple   …
 fit	mono	30	mul…
@@ -818,7 +818,7 @@ fit	mono	0
 width	mono	-	278.250000
 wrap	mono	312	mixed case WITH Caps AND digits 0123456789
 wrap	mono	298	mixed case WITH Caps AND digits 0123456789
-wrap	mono	90	mixed case\x1fWITH\x1fCaps AND\x1fdigits\x1f0123456789
+wrap	mono	90	mixed case\x1fWITH Caps AND\x1fdigits\x1f0123456789
 wrap	mono	40	mixed\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f012345\x1f6789
 fit	mono	312	mixed case WITH Caps AND digits 0123456789
 fit	mono	84	mixed case …
@@ -829,8 +829,8 @@ fit	mono	0
 width	mono	-	251.750000
 wrap	mono	312	punct: “quotes”, — dashes — … ellipsis
 wrap	mono	298	punct: “quotes”, — dashes — … ellipsis
-wrap	mono	90	punct:\x1f“quotes”,\x1f— dashes — …\x1fellipsis
-wrap	mono	40	punct:\x1f“quote\x1fs”,\x1f—\x1fdashes\x1f— …\x1fellips\x1fis
+wrap	mono	90	punct:\x1f“quotes”, —\x1fdashes — …\x1fellipsis
+wrap	mono	40	punct:\x1f“quote\x1fs”, —\x1fdashes\x1f— …\x1fellips\x1fis
 fit	mono	312	punct: “quotes”, — dashes — … ellipsis
 fit	mono	84	punct: “quo…
 fit	mono	30	pun…
@@ -849,10 +849,10 @@ fit	mono	8	…
 fit	mono	6	
 fit	mono	0	
 width	mono	-	364.375000
-wrap	mono	312	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
-wrap	mono	298	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
-wrap	mono	90	中文 mixed with\x1fLatin\x1fwords in one\x1fflowing\x1fparagraph\x1fline
-wrap	mono	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin\x1fone\x1fflowin\x1fg\x1fparagr\x1faph\x1fline
+wrap	mono	312	中文 mixed with Latin words in one flowing\x1fparagraph line
+wrap	mono	298	中文 mixed with Latin words in one flowing\x1fparagraph line
+wrap	mono	90	中文 mixed with\x1fLatin words\x1fin one\x1fflowing\x1fparagraph\x1fline
+wrap	mono	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin one\x1fflowin\x1fg\x1fparagr\x1faph\x1fline
 fit	mono	312	中文 mixed with Latin words in one flowing parag…
 fit	mono	84	中文 mixed wi…
 fit	mono	30	中文 …
@@ -895,7 +895,7 @@ fit	mono	0
 width	mono	-	145.750000
 wrap	mono	312	Русский текст в строке
 wrap	mono	298	Русский текст в строке
-wrap	mono	90	Русский текст\x1fв\x1fстроке
+wrap	mono	90	Русский текст\x1fв строке
 wrap	mono	40	Русски\x1fй\x1fтекст\x1fв\x1fстроке
 fit	mono	312	Русский текст в строке
 fit	mono	84	Русский тек…
@@ -994,8 +994,8 @@ fit	mono	0
 width	mono	-	132.500000
 wrap	mono	312	three with trailing 
 wrap	mono	298	three with trailing 
-wrap	mono	90	three with\x1ftrailing
-wrap	mono	40	three\x1fwith\x1ftraili\x1fng
+wrap	mono	90	three with\x1ftrailing 
+wrap	mono	40	three\x1fwith\x1ftraili\x1fng 
 fit	mono	312	three with trailing 
 fit	mono	84	three with …
 fit	mono	30	thr…
@@ -1017,7 +1017,7 @@ width	mono	-	139.125000
 wrap	mono	312	emoji 👍 and ⚑ markers
 wrap	mono	298	emoji 👍 and ⚑ markers
 wrap	mono	90	emoji 👍 and ⚑\x1fmarkers
-wrap	mono	40	emoji\x1f👍\x1fand ⚑\x1fmarker\x1fs
+wrap	mono	40	emoji\x1f👍 and\x1f⚑\x1fmarker\x1fs
 fit	mono	312	emoji 👍 and ⚑ markers
 fit	mono	84	emoji 👍 and…
 fit	mono	30	emo…
@@ -1027,8 +1027,8 @@ fit	mono	0
 width	mono	-	298.125000
 wrap	mono	312	● done ✗ failed ◐ running ○ idle ◌ generating
 wrap	mono	298	● done ✗ failed ◐ running ○ idle ◌\x1fgenerating
-wrap	mono	90	● done ✗\x1ffailed\x1f◐ running ○\x1fidle\x1f◌ generating
-wrap	mono	40	● done\x1f✗\x1ffailed\x1f◐\x1frunnin\x1fg\x1f○ idle\x1f◌\x1fgenera\x1fting
+wrap	mono	90	● done ✗\x1ffailed ◐\x1frunning ○\x1fidle ◌\x1fgenerating
+wrap	mono	40	● done\x1f✗\x1ffailed\x1f◐\x1frunnin\x1fg ○\x1fidle ◌\x1fgenera\x1fting
 fit	mono	312	● done ✗ failed ◐ running ○ idle ◌ generating
 fit	mono	84	● done ✗ fa…
 fit	mono	30	● d…
@@ -1091,10 +1091,10 @@ fit	mono	8	…
 fit	mono	6	
 fit	mono	0	
 width	mono	-	470.375000
-wrap	mono	312	Kernel panic - not syncing: Attempted to kill\x1finit!\x1fexitcode=0x0000000b
-wrap	mono	298	Kernel panic - not syncing: Attempted to\x1fkill\x1finit! exitcode=0x0000000b
-wrap	mono	90	Kernel panic\x1f-\x1fnot syncing:\x1fAttempted\x1fto kill init!\x1fexitcode=0x00\x1f00000b
-wrap	mono	40	Kernel\x1fpanic\x1f- not\x1fsyncin\x1fg:\x1fAttemp\x1fted\x1fto\x1fkill\x1finit!\x1fexitco\x1fde=0x0\x1f000000\x1fb
+wrap	mono	312	Kernel panic - not syncing: Attempted to kill\x1finit! exitcode=0x0000000b
+wrap	mono	298	Kernel panic - not syncing: Attempted to\x1fkill init! exitcode=0x0000000b
+wrap	mono	90	Kernel panic\x1f- not\x1fsyncing:\x1fAttempted to\x1fkill init!\x1fexitcode=0x00\x1f00000b
+wrap	mono	40	Kernel\x1fpanic\x1f- not\x1fsyncin\x1fg:\x1fAttemp\x1fted to\x1fkill\x1finit!\x1fexitco\x1fde=0x0\x1f000000\x1fb
 fit	mono	312	Kernel panic - not syncing: Attempted to kill …
 fit	mono	84	Kernel pani…
 fit	mono	30	Ker…
@@ -1104,15 +1104,15 @@ fit	mono	0
 width	mono	-	324.625000
 wrap	mono	312	squeeze  the  kerning  pairs  AV To Wa Tt y?\x1fyes!
 wrap	mono	298	squeeze  the  kerning  pairs  AV To Wa Tt y?\x1fyes!
-wrap	mono	90	squeeze  the \x1fkerning\x1fpairs  AV To\x1fWa\x1fTt y? yes!
-wrap	mono	40	squeez\x1fe\x1fthe \x1fkernin\x1fg\x1fpairs \x1fAV\x1fTo Wa\x1fTt\x1fy?\x1fyes!
+wrap	mono	90	squeeze  the \x1fkerning \x1fpairs  AV To\x1fWa Tt y? yes!
+wrap	mono	40	squeez\x1fe  the\x1fkernin\x1fg \x1fpairs \x1fAV To\x1fWa Tt\x1fy?\x1fyes!
 fit	mono	312	squeeze  the  kerning  pairs  AV To Wa Tt y? y…
 fit	mono	84	squeeze  th…
 fit	mono	30	squ…
 fit	mono	8	…
 fit	mono	6	
 fit	mono	0	
-wrap	mono	312	first para\x1fsecond para with more words that must wrap on\x1fits\x1fown
+wrap	mono	312	first para\x1fsecond para with more words that must wrap on\x1fits own
 wrap	mono	312	\x1f
 wrap	mono	312	a\x1f
 width	mono	-	0.000000
@@ -1195,7 +1195,7 @@ fit	prose	0
 width	prose	-	176.406250
 wrap	prose	312	ToTa WaWi Totoro Volvo AWAY
 wrap	prose	298	ToTa WaWi Totoro Volvo AWAY
-wrap	prose	90	ToTa WaWi\x1fTotoro\x1fVolvo AWAY
+wrap	prose	90	ToTa WaWi\x1fTotoro Volvo\x1fAWAY
 wrap	prose	40	ToTa\x1fWaWi\x1fTotoro\x1fVolvo\x1fAWAY
 fit	prose	312	ToTa WaWi Totoro Volvo AWAY
 fit	prose	84	ToTa WaWi …
@@ -1206,7 +1206,7 @@ fit	prose	0
 width	prose	-	269.968750
 wrap	prose	312	The quick brown fox jumps over the lazy dog
 wrap	prose	298	The quick brown fox jumps over the lazy dog
-wrap	prose	90	The quick\x1fbrown\x1ffox jumps over\x1fthe\x1flazy dog
+wrap	prose	90	The quick\x1fbrown fox\x1fjumps over\x1fthe lazy dog
 wrap	prose	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover\x1fthe\x1flazy\x1fdog
 fit	prose	312	The quick brown fox jumps over the lazy dog
 fit	prose	84	The quick b…
@@ -1218,7 +1218,7 @@ width	prose	-	90.656250
 wrap	prose	312	hermes · ready
 wrap	prose	298	hermes · ready
 wrap	prose	90	hermes ·\x1fready
-wrap	prose	40	herme\x1fs\x1f·\x1fready
+wrap	prose	40	herme\x1fs ·\x1fready
 fit	prose	312	hermes · ready
 fit	prose	84	hermes · re…
 fit	prose	30	he…
@@ -1251,7 +1251,7 @@ width	prose	-	128.046875
 wrap	prose	312	uname -m → aarch64
 wrap	prose	298	uname -m → aarch64
 wrap	prose	90	uname -m →\x1faarch64
-wrap	prose	40	unam\x1fe\x1f-m →\x1faarch\x1f64
+wrap	prose	40	unam\x1fe -m\x1f→\x1faarch\x1f64
 fit	prose	312	uname -m → aarch64
 fit	prose	84	uname -m …
 fit	prose	30	un…
@@ -1350,7 +1350,7 @@ width	prose	-	124.328125
 wrap	prose	312	leading and trailing
 wrap	prose	298	leading and trailing
 wrap	prose	90	leading and\x1ftrailing
-wrap	prose	40	leadin\x1fg\x1fand\x1ftrailin\x1fg
+wrap	prose	40	leadin\x1fg and\x1ftrailin\x1fg
 fit	prose	312	  leading and trailing
 fit	prose	84	  leading an…
 fit	prose	30	  l…
@@ -1371,8 +1371,8 @@ fit	prose	0
 width	prose	-	170.843750
 wrap	prose	312	multiple    internal     spaces
 wrap	prose	298	multiple    internal     spaces
-wrap	prose	90	multiple   \x1finternal\x1fspaces
-wrap	prose	40	multip\x1fle\x1fintern\x1fal\x1fspace\x1fs
+wrap	prose	90	multiple   \x1finternal    \x1fspaces
+wrap	prose	40	multip\x1fle   \x1fintern\x1fal    \x1fspace\x1fs
 fit	prose	312	multiple    internal     spaces
 fit	prose	84	multiple    i…
 fit	prose	30	m…
@@ -1382,7 +1382,7 @@ fit	prose	0
 width	prose	-	284.296875
 wrap	prose	312	mixed case WITH Caps AND digits 0123456789
 wrap	prose	298	mixed case WITH Caps AND digits 0123456789
-wrap	prose	90	mixed case\x1fWITH\x1fCaps AND\x1fdigits\x1f0123456789
+wrap	prose	90	mixed case\x1fWITH Caps\x1fAND digits\x1f0123456789
 wrap	prose	40	mixed\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f01234\x1f56789
 fit	prose	312	mixed case WITH Caps AND digits 0123456789
 fit	prose	84	mixed case …
@@ -1393,8 +1393,8 @@ fit	prose	0
 width	prose	-	237.546875
 wrap	prose	312	punct: “quotes”, — dashes — … ellipsis
 wrap	prose	298	punct: “quotes”, — dashes — … ellipsis
-wrap	prose	90	punct:\x1f“quotes”,\x1f— dashes — …\x1fellipsis
-wrap	prose	40	punct:\x1f“quot\x1fes”,\x1f—\x1fdashe\x1fs\x1f— …\x1fellipsi\x1fs
+wrap	prose	90	punct:\x1f“quotes”, —\x1fdashes — …\x1fellipsis
+wrap	prose	40	punct:\x1f“quot\x1fes”, —\x1fdashe\x1fs — …\x1fellipsi\x1fs
 fit	prose	312	punct: “quotes”, — dashes — … ellipsis
 fit	prose	84	punct: “quo…
 fit	prose	30	pu…
@@ -1414,9 +1414,9 @@ fit	prose	6
 fit	prose	0	
 width	prose	-	337.046875
 wrap	prose	312	中文 mixed with Latin words in one flowing paragraph\x1fline
-wrap	prose	298	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
-wrap	prose	90	中文 mixed with\x1fLatin\x1fwords in one\x1fflowing\x1fparagraph line
-wrap	prose	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin\x1fone\x1fflowin\x1fg\x1fparagr\x1faph\x1fline
+wrap	prose	298	中文 mixed with Latin words in one flowing\x1fparagraph line
+wrap	prose	90	中文 mixed with\x1fLatin words in\x1fone flowing\x1fparagraph line
+wrap	prose	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin one\x1fflowin\x1fg\x1fparagr\x1faph\x1fline
 fit	prose	312	中文 mixed with Latin words in one flowing paragra…
 fit	prose	84	中文 mixed wi…
 fit	prose	30	中文…
@@ -1459,7 +1459,7 @@ fit	prose	0
 width	prose	-	147.281250
 wrap	prose	312	Русский текст в строке
 wrap	prose	298	Русский текст в строке
-wrap	prose	90	Русский текст\x1fв\x1fстроке
+wrap	prose	90	Русский текст\x1fв строке
 wrap	prose	40	Русск\x1fий\x1fтекст\x1fв\x1fстрок\x1fе
 fit	prose	312	Русский текст в строке
 fit	prose	84	Русский те…
@@ -1558,8 +1558,8 @@ fit	prose	0
 width	prose	-	110.875000
 wrap	prose	312	three with trailing 
 wrap	prose	298	three with trailing 
-wrap	prose	90	three with\x1ftrailing
-wrap	prose	40	three\x1fwith\x1ftrailin\x1fg
+wrap	prose	90	three with\x1ftrailing 
+wrap	prose	40	three\x1fwith\x1ftrailin\x1fg 
 fit	prose	312	three with trailing 
 fit	prose	84	three with t…
 fit	prose	30	thr…
@@ -1581,7 +1581,7 @@ width	prose	-	137.984375
 wrap	prose	312	emoji 👍 and ⚑ markers
 wrap	prose	298	emoji 👍 and ⚑ markers
 wrap	prose	90	emoji 👍 and ⚑\x1fmarkers
-wrap	prose	40	emoji\x1f👍\x1fand ⚑\x1fmarke\x1frs
+wrap	prose	40	emoji\x1f👍 and\x1f⚑\x1fmarke\x1frs
 fit	prose	312	emoji 👍 and ⚑ markers
 fit	prose	84	emoji 👍 and…
 fit	prose	30	e…
@@ -1591,8 +1591,8 @@ fit	prose	0
 width	prose	-	283.046875
 wrap	prose	312	● done ✗ failed ◐ running ○ idle ◌ generating
 wrap	prose	298	● done ✗ failed ◐ running ○ idle ◌ generating
-wrap	prose	90	● done ✗\x1ffailed\x1f◐ running ○\x1fidle\x1f◌ generating
-wrap	prose	40	●\x1fdone\x1f✗\x1ffailed\x1f◐\x1frunnin\x1fg\x1f○ idle\x1f◌\x1fgener\x1fating
+wrap	prose	90	● done ✗\x1ffailed ◐\x1frunning ○ idle\x1f◌ generating
+wrap	prose	40	●\x1fdone\x1f✗\x1ffailed\x1f◐\x1frunnin\x1fg ○\x1fidle ◌\x1fgener\x1fating
 fit	prose	312	● done ✗ failed ◐ running ○ idle ◌ generating
 fit	prose	84	● done ✗ f…
 fit	prose	30	● …
@@ -1603,7 +1603,7 @@ width	prose	-	107.734375
 wrap	prose	312	› user prompt line
 wrap	prose	298	› user prompt line
 wrap	prose	90	› user prompt\x1fline
-wrap	prose	40	› user\x1fpromp\x1ft\x1fline
+wrap	prose	40	› user\x1fpromp\x1ft line
 fit	prose	312	› user prompt line
 fit	prose	84	› user prom…
 fit	prose	30	› u…
@@ -1657,7 +1657,7 @@ fit	prose	0
 width	prose	-	432.515625
 wrap	prose	312	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
 wrap	prose	298	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
-wrap	prose	90	Kernel panic -\x1fnot\x1fsyncing:\x1fAttempted\x1fto kill init!\x1fexitcode=0x0\x1f000000b
+wrap	prose	90	Kernel panic -\x1fnot syncing:\x1fAttempted to\x1fkill init!\x1fexitcode=0x0\x1f000000b
 wrap	prose	40	Kernel\x1fpanic\x1f- not\x1fsyncin\x1fg:\x1fAttem\x1fpted\x1fto kill\x1finit!\x1fexitco\x1fde=0x\x1f00000\x1f00b
 fit	prose	312	Kernel panic - not syncing: Attempted to kill init! …
 fit	prose	84	Kernel pani…
@@ -1668,8 +1668,8 @@ fit	prose	0
 width	prose	-	291.359375
 wrap	prose	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
 wrap	prose	298	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
-wrap	prose	90	squeeze  the \x1fkerning\x1fpairs  AV To\x1fWa\x1fTt y? yes!
-wrap	prose	40	squee\x1fze\x1fthe \x1fkernin\x1fg\x1fpairs \x1fAV\x1fTo Wa\x1fTt\x1fy?\x1fyes!
+wrap	prose	90	squeeze  the \x1fkerning  pairs \x1fAV To Wa Tt y?\x1fyes!
+wrap	prose	40	squee\x1fze \x1fthe \x1fkernin\x1fg \x1fpairs \x1fAV To\x1fWa Tt\x1fy?\x1fyes!
 fit	prose	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
 fit	prose	84	squeeze  th…
 fit	prose	30	sq…
@@ -1759,7 +1759,7 @@ fit	small	0
 width	small	-	147.046875
 wrap	small	312	ToTa WaWi Totoro Volvo AWAY
 wrap	small	298	ToTa WaWi Totoro Volvo AWAY
-wrap	small	90	ToTa WaWi Totoro\x1fVolvo\x1fAWAY
+wrap	small	90	ToTa WaWi Totoro\x1fVolvo AWAY
 wrap	small	40	ToTa\x1fWaWi\x1fTotoro\x1fVolvo\x1fAWAY
 fit	small	312	ToTa WaWi Totoro Volvo AWAY
 fit	small	84	ToTa WaWi Tot…
@@ -1770,7 +1770,7 @@ fit	small	0
 width	small	-	224.906250
 wrap	small	312	The quick brown fox jumps over the lazy dog
 wrap	small	298	The quick brown fox jumps over the lazy dog
-wrap	small	90	The quick brown\x1ffox\x1fjumps over the\x1flazy\x1fdog
+wrap	small	90	The quick brown\x1ffox jumps over\x1fthe lazy dog
 wrap	small	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover\x1fthe lazy\x1fdog
 fit	small	312	The quick brown fox jumps over the lazy dog
 fit	small	84	The quick bro…
@@ -1782,7 +1782,7 @@ width	small	-	75.484375
 wrap	small	312	hermes · ready
 wrap	small	298	hermes · ready
 wrap	small	90	hermes · ready
-wrap	small	40	hermes\x1f·\x1fready
+wrap	small	40	hermes\x1f· ready
 fit	small	312	hermes · ready
 fit	small	84	hermes · ready
 fit	small	30	her…
@@ -1815,7 +1815,7 @@ width	small	-	106.640625
 wrap	small	312	uname -m → aarch64
 wrap	small	298	uname -m → aarch64
 wrap	small	90	uname -m →\x1faarch64
-wrap	small	40	uname\x1f-m\x1f→\x1faarch6\x1f4
+wrap	small	40	uname\x1f-m →\x1faarch6\x1f4
 fit	small	312	uname -m → aarch64
 fit	small	84	uname -m → a…
 fit	small	30	una…
@@ -1825,8 +1825,8 @@ fit	small	0
 width	small	-	218.796875
 wrap	small	312	exit code 1: {"output": "…", "exit_code": 1}
 wrap	small	298	exit code 1: {"output": "…", "exit_code": 1}
-wrap	small	90	exit code 1:\x1f{"output":\x1f"…", "exit_code":\x1f1}
-wrap	small	40	exit\x1fcode\x1f1:\x1f{"outp\x1fut":\x1f"…",\x1f"exit_co\x1fde":\x1f1}
+wrap	small	90	exit code 1:\x1f{"output": "…",\x1f"exit_code": 1}
+wrap	small	40	exit\x1fcode 1:\x1f{"outp\x1fut":\x1f"…",\x1f"exit_co\x1fde": 1}
 fit	small	312	exit code 1: {"output": "…", "exit_code": 1}
 fit	small	84	exit code 1: {"…
 fit	small	30	exit…
@@ -1935,8 +1935,8 @@ fit	small	0
 width	small	-	142.312500
 wrap	small	312	multiple    internal     spaces
 wrap	small	298	multiple    internal     spaces
-wrap	small	90	multiple   \x1finternal\x1fspaces
-wrap	small	40	multipl\x1fe\x1finternal\x1fspaces
+wrap	small	90	multiple   \x1finternal     spaces
+wrap	small	40	multipl\x1fe   \x1finternal\x1fspaces
 fit	small	312	multiple    internal     spaces
 fit	small	84	multiple    inte…
 fit	small	30	mul…
@@ -1946,7 +1946,7 @@ fit	small	0
 width	small	-	236.765625
 wrap	small	312	mixed case WITH Caps AND digits 0123456789
 wrap	small	298	mixed case WITH Caps AND digits 0123456789
-wrap	small	90	mixed case WITH\x1fCaps\x1fAND digits\x1f0123456789
+wrap	small	90	mixed case WITH\x1fCaps AND digits\x1f0123456789
 wrap	small	40	mixed\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f012345\x1f6789
 fit	small	312	mixed case WITH Caps AND digits 0123456789
 fit	small	84	mixed case WI…
@@ -1957,8 +1957,8 @@ fit	small	0
 width	small	-	197.906250
 wrap	small	312	punct: “quotes”, — dashes — … ellipsis
 wrap	small	298	punct: “quotes”, — dashes — … ellipsis
-wrap	small	90	punct: “quotes”,\x1f—\x1fdashes — …\x1fellipsis
-wrap	small	40	punct:\x1f“quotes\x1f”,\x1f—\x1fdashes\x1f— …\x1fellipsis
+wrap	small	90	punct: “quotes”,\x1f— dashes — …\x1fellipsis
+wrap	small	40	punct:\x1f“quotes\x1f”, —\x1fdashes\x1f— …\x1fellipsis
 fit	small	312	punct: “quotes”, — dashes — … ellipsis
 fit	small	84	punct: “quote…
 fit	small	30	pun…
@@ -1979,8 +1979,8 @@ fit	small	0
 width	small	-	280.765625
 wrap	small	312	中文 mixed with Latin words in one flowing paragraph line
 wrap	small	298	中文 mixed with Latin words in one flowing paragraph line
-wrap	small	90	中文 mixed with\x1fLatin\x1fwords in one\x1fflowing\x1fparagraph line
-wrap	small	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin\x1fone\x1fflowing\x1fparagra\x1fph\x1fline
+wrap	small	90	中文 mixed with\x1fLatin words in\x1fone flowing\x1fparagraph line
+wrap	small	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin one\x1fflowing\x1fparagra\x1fph line
 fit	small	312	中文 mixed with Latin words in one flowing paragraph line
 fit	small	84	中文 mixed with …
 fit	small	30	中文 …
@@ -2024,7 +2024,7 @@ width	small	-	122.765625
 wrap	small	312	Русский текст в строке
 wrap	small	298	Русский текст в строке
 wrap	small	90	Русский текст в\x1fстроке
-wrap	small	40	Русски\x1fй\x1fтекст в\x1fстроке
+wrap	small	40	Русски\x1fй текст\x1fв\x1fстроке
 fit	small	312	Русский текст в строке
 fit	small	84	Русский текс…
 fit	small	30	Рус…
@@ -2145,7 +2145,7 @@ width	small	-	114.921875
 wrap	small	312	emoji 👍 and ⚑ markers
 wrap	small	298	emoji 👍 and ⚑ markers
 wrap	small	90	emoji 👍 and ⚑\x1fmarkers
-wrap	small	40	emoji 👍\x1fand\x1f⚑\x1fmarker\x1fs
+wrap	small	40	emoji 👍\x1fand ⚑\x1fmarker\x1fs
 fit	small	312	emoji 👍 and ⚑ markers
 fit	small	84	emoji 👍 and ⚑…
 fit	small	30	em…
@@ -2155,8 +2155,8 @@ fit	small	0
 width	small	-	235.765625
 wrap	small	312	● done ✗ failed ◐ running ○ idle ◌ generating
 wrap	small	298	● done ✗ failed ◐ running ○ idle ◌ generating
-wrap	small	90	● done ✗ failed\x1f◐\x1frunning ○ idle ◌\x1fgenerating
-wrap	small	40	● done\x1f✗\x1ffailed ◐\x1frunning\x1f○ idle\x1f◌\x1fgenerat\x1fing
+wrap	small	90	● done ✗ failed\x1f◐ running ○ idle\x1f◌ generating
+wrap	small	40	● done\x1f✗ failed\x1f◐\x1frunning\x1f○ idle\x1f◌\x1fgenerat\x1fing
 fit	small	312	● done ✗ failed ◐ running ○ idle ◌ generating
 fit	small	84	● done ✗ faile…
 fit	small	30	● d…
@@ -2188,7 +2188,7 @@ fit	small	0
 width	small	-	247.328125
 wrap	small	312	"quoted json": {"error": "oom", "exit_code": 137}
 wrap	small	298	"quoted json": {"error": "oom", "exit_code": 137}
-wrap	small	90	"quoted json":\x1f{"error":\x1f"oom",\x1f"exit_code":\x1f137}
+wrap	small	90	"quoted json":\x1f{"error": "oom",\x1f"exit_code": 137}
 wrap	small	40	"quoted\x1fjson":\x1f{"error"\x1f:\x1f"oom",\x1f"exit_co\x1fde":\x1f137}
 fit	small	312	"quoted json": {"error": "oom", "exit_code": 137}
 fit	small	84	"quoted json":…
@@ -2222,7 +2222,7 @@ width	small	-	360.343750
 wrap	small	312	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
 wrap	small	298	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
 wrap	small	90	Kernel panic - not\x1fsyncing:\x1fAttempted to kill\x1finit!\x1fexitcode=0x0000\x1f000b
-wrap	small	40	Kernel\x1fpanic\x1f- not\x1fsyncing\x1f:\x1fAttemp\x1fted\x1fto kill\x1finit!\x1fexitcod\x1fe=0x00\x1f00000b
+wrap	small	40	Kernel\x1fpanic -\x1fnot\x1fsyncing\x1f:\x1fAttemp\x1fted to\x1fkill init!\x1fexitcod\x1fe=0x00\x1f00000b
 fit	small	312	Kernel panic - not syncing: Attempted to kill init! exitcode=…
 fit	small	84	Kernel panic - …
 fit	small	30	Ker…
@@ -2232,8 +2232,8 @@ fit	small	0
 width	small	-	242.687500
 wrap	small	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
 wrap	small	298	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
-wrap	small	90	squeeze  the \x1fkerning\x1fpairs  AV To Wa Tt\x1fy?\x1fyes!
-wrap	small	40	squeez\x1fe\x1fthe \x1fkerning\x1fpairs \x1fAV\x1fTo Wa\x1fTt\x1fy? yes!
+wrap	small	90	squeeze  the \x1fkerning  pairs  AV\x1fTo Wa Tt y? yes!
+wrap	small	40	squeez\x1fe  the \x1fkerning\x1fpairs \x1fAV To\x1fWa Tt\x1fy? yes!
 fit	small	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
 fit	small	84	squeeze  the  …
 fit	small	30	squ…
@@ -2323,7 +2323,7 @@ fit	tiny	0
 width	tiny	-	132.312500
 wrap	tiny	312	ToTa WaWi Totoro Volvo AWAY
 wrap	tiny	298	ToTa WaWi Totoro Volvo AWAY
-wrap	tiny	90	ToTa WaWi Totoro\x1fVolvo\x1fAWAY
+wrap	tiny	90	ToTa WaWi Totoro\x1fVolvo AWAY
 wrap	tiny	40	ToTa\x1fWaWi\x1fTotoro\x1fVolvo\x1fAWAY
 fit	tiny	312	ToTa WaWi Totoro Volvo AWAY
 fit	tiny	84	ToTa WaWi Totor…
@@ -2334,8 +2334,8 @@ fit	tiny	0
 width	tiny	-	202.406250
 wrap	tiny	312	The quick brown fox jumps over the lazy dog
 wrap	tiny	298	The quick brown fox jumps over the lazy dog
-wrap	tiny	90	The quick brown\x1ffox\x1fjumps over the lazy\x1fdog
-wrap	tiny	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover\x1fthe lazy\x1fdog
+wrap	tiny	90	The quick brown\x1ffox jumps over the\x1flazy dog
+wrap	tiny	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover the\x1flazy dog
 fit	tiny	312	The quick brown fox jumps over the lazy dog
 fit	tiny	84	The quick brown…
 fit	tiny	30	The …
@@ -2379,7 +2379,7 @@ width	tiny	-	95.984375
 wrap	tiny	312	uname -m → aarch64
 wrap	tiny	298	uname -m → aarch64
 wrap	tiny	90	uname -m →\x1faarch64
-wrap	tiny	40	uname\x1f-m\x1f→\x1faarch64
+wrap	tiny	40	uname\x1f-m →\x1faarch64
 fit	tiny	312	uname -m → aarch64
 fit	tiny	84	uname -m → aar…
 fit	tiny	30	una…
@@ -2389,8 +2389,8 @@ fit	tiny	0
 width	tiny	-	196.890625
 wrap	tiny	312	exit code 1: {"output": "…", "exit_code": 1}
 wrap	tiny	298	exit code 1: {"output": "…", "exit_code": 1}
-wrap	tiny	90	exit code 1:\x1f{"output":\x1f"…", "exit_code":\x1f1}
-wrap	tiny	40	exit\x1fcode\x1f1:\x1f{"output\x1f":\x1f"…",\x1f"exit_co\x1fde":\x1f1}
+wrap	tiny	90	exit code 1:\x1f{"output": "…",\x1f"exit_code": 1}
+wrap	tiny	40	exit\x1fcode 1:\x1f{"output\x1f": "…",\x1f"exit_co\x1fde": 1}
 fit	tiny	312	exit code 1: {"output": "…", "exit_code": 1}
 fit	tiny	84	exit code 1: {"o…
 fit	tiny	30	exit …
@@ -2510,7 +2510,7 @@ fit	tiny	0
 width	tiny	-	213.109375
 wrap	tiny	312	mixed case WITH Caps AND digits 0123456789
 wrap	tiny	298	mixed case WITH Caps AND digits 0123456789
-wrap	tiny	90	mixed case WITH\x1fCaps\x1fAND digits\x1f0123456789
+wrap	tiny	90	mixed case WITH\x1fCaps AND digits\x1f0123456789
 wrap	tiny	40	mixed\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f012345\x1f6789
 fit	tiny	312	mixed case WITH Caps AND digits 0123456789
 fit	tiny	84	mixed case WIT…
@@ -2521,8 +2521,8 @@ fit	tiny	0
 width	tiny	-	178.109375
 wrap	tiny	312	punct: “quotes”, — dashes — … ellipsis
 wrap	tiny	298	punct: “quotes”, — dashes — … ellipsis
-wrap	tiny	90	punct: “quotes”, —\x1fdashes\x1f— … ellipsis
-wrap	tiny	40	punct:\x1f“quotes”\x1f,\x1f—\x1fdashes\x1f— …\x1fellipsis
+wrap	tiny	90	punct: “quotes”, —\x1fdashes — … ellipsis
+wrap	tiny	40	punct:\x1f“quotes”\x1f, —\x1fdashes\x1f— …\x1fellipsis
 fit	tiny	312	punct: “quotes”, — dashes — … ellipsis
 fit	tiny	84	punct: “quotes”,…
 fit	tiny	30	pun…
@@ -2543,8 +2543,8 @@ fit	tiny	0
 width	tiny	-	252.718750
 wrap	tiny	312	中文 mixed with Latin words in one flowing paragraph line
 wrap	tiny	298	中文 mixed with Latin words in one flowing paragraph line
-wrap	tiny	90	中文 mixed with Latin\x1fwords\x1fin one flowing\x1fparagraph\x1fline
-wrap	tiny	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords in\x1fone\x1fflowing\x1fparagra\x1fph\x1fline
+wrap	tiny	90	中文 mixed with Latin\x1fwords in one\x1fflowing paragraph\x1fline
+wrap	tiny	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords in\x1fone\x1fflowing\x1fparagra\x1fph line
 fit	tiny	312	中文 mixed with Latin words in one flowing paragraph line
 fit	tiny	84	中文 mixed with L…
 fit	tiny	30	中文 …
@@ -2588,7 +2588,7 @@ width	tiny	-	110.468750
 wrap	tiny	312	Русский текст в строке
 wrap	tiny	298	Русский текст в строке
 wrap	tiny	90	Русский текст в\x1fстроке
-wrap	tiny	40	Русский\x1fтекст\x1fв\x1fстроке
+wrap	tiny	40	Русский\x1fтекст в\x1fстроке
 fit	tiny	312	Русский текст в строке
 fit	tiny	84	Русский текст …
 fit	tiny	30	Русс…
@@ -2709,7 +2709,7 @@ width	tiny	-	103.437500
 wrap	tiny	312	emoji 👍 and ⚑ markers
 wrap	tiny	298	emoji 👍 and ⚑ markers
 wrap	tiny	90	emoji 👍 and ⚑\x1fmarkers
-wrap	tiny	40	emoji 👍\x1fand\x1f⚑\x1fmarkers
+wrap	tiny	40	emoji 👍\x1fand ⚑\x1fmarkers
 fit	tiny	312	emoji 👍 and ⚑ markers
 fit	tiny	84	emoji 👍 and ⚑ …
 fit	tiny	30	emo…
@@ -2719,8 +2719,8 @@ fit	tiny	0
 width	tiny	-	212.250000
 wrap	tiny	312	● done ✗ failed ◐ running ○ idle ◌ generating
 wrap	tiny	298	● done ✗ failed ◐ running ○ idle ◌ generating
-wrap	tiny	90	● done ✗ failed ◐\x1frunning\x1f○ idle ◌ generating
-wrap	tiny	40	● done\x1f✗\x1ffailed ◐\x1frunning\x1f○ idle ◌\x1fgenerati\x1fng
+wrap	tiny	90	● done ✗ failed ◐\x1frunning ○ idle ◌\x1fgenerating
+wrap	tiny	40	● done\x1f✗ failed\x1f◐\x1frunning\x1f○ idle ◌\x1fgenerati\x1fng
 fit	tiny	312	● done ✗ failed ◐ running ○ idle ◌ generating
 fit	tiny	84	● done ✗ failed …
 fit	tiny	30	● d…
@@ -2741,7 +2741,7 @@ fit	tiny	0
 width	tiny	-	167.750000
 wrap	tiny	312	[1]once [2]session [3]always [4]deny
 wrap	tiny	298	[1]once [2]session [3]always [4]deny
-wrap	tiny	90	[1]once [2]session\x1f[3]always\x1f[4]deny
+wrap	tiny	90	[1]once [2]session\x1f[3]always [4]deny
 wrap	tiny	40	[1]once\x1f[2]sessi\x1fon\x1f[3]alway\x1fs\x1f[4]deny
 fit	tiny	312	[1]once [2]session [3]always [4]deny
 fit	tiny	84	[1]once [2]sessi…
@@ -2752,7 +2752,7 @@ fit	tiny	0
 width	tiny	-	222.546875
 wrap	tiny	312	"quoted json": {"error": "oom", "exit_code": 137}
 wrap	tiny	298	"quoted json": {"error": "oom", "exit_code": 137}
-wrap	tiny	90	"quoted json":\x1f{"error":\x1f"oom", "exit_code":\x1f137}
+wrap	tiny	90	"quoted json":\x1f{"error": "oom",\x1f"exit_code": 137}
 wrap	tiny	40	"quoted\x1fjson":\x1f{"error":\x1f"oom",\x1f"exit_co\x1fde":\x1f137}
 fit	tiny	312	"quoted json": {"error": "oom", "exit_code": 137}
 fit	tiny	84	"quoted json": {…
@@ -2785,8 +2785,8 @@ fit	tiny	0
 width	tiny	-	324.234375
 wrap	tiny	312	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
 wrap	tiny	298	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
-wrap	tiny	90	Kernel panic - not\x1fsyncing:\x1fAttempted to kill\x1finit!\x1fexitcode=0x00000\x1f00b
-wrap	tiny	40	Kernel\x1fpanic\x1f- not\x1fsyncing:\x1fAttempt\x1fed\x1fto kill\x1finit!\x1fexitcode\x1f=0x000\x1f0000b
+wrap	tiny	90	Kernel panic - not\x1fsyncing: Attempted\x1fto kill init!\x1fexitcode=0x00000\x1f00b
+wrap	tiny	40	Kernel\x1fpanic -\x1fnot\x1fsyncing:\x1fAttempt\x1fed to kill\x1finit!\x1fexitcode\x1f=0x000\x1f0000b
 fit	tiny	312	Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000…
 fit	tiny	84	Kernel panic - n…
 fit	tiny	30	Kern…
@@ -2796,8 +2796,8 @@ fit	tiny	0
 width	tiny	-	218.421875
 wrap	tiny	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
 wrap	tiny	298	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
-wrap	tiny	90	squeeze  the \x1fkerning\x1fpairs  AV To Wa Tt\x1fy?\x1fyes!
-wrap	tiny	40	squeeze\x1fthe \x1fkerning\x1fpairs  AV\x1fTo\x1fWa Tt y?\x1fyes!
+wrap	tiny	90	squeeze  the \x1fkerning  pairs  AV\x1fTo Wa Tt y? yes!
+wrap	tiny	40	squeeze\x1fthe \x1fkerning \x1fpairs  AV\x1fTo Wa Tt\x1fy? yes!
 fit	tiny	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
 fit	tiny	84	squeeze  the  ke…
 fit	tiny	30	squ…

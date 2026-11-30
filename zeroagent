@@ -335,22 +335,35 @@ def wrap(text, font, max_px=TEXT_W):
             if line:
                 out.append(line)
                 line = ""
-            while word:
-                cap = min(len(word), max_px)
-                chunk = word[:cap]
+            # The word that overflowed may still fit on a line of its own,
+            # and must be given the chance to: hard-breaking it straight
+            # away strands every overflowing word on a line by itself, so
+            # the paragraph reads one word wide every other line.
+            if font.getlength(word) <= max_px:
+                line = word
+                continue
+            rest, pieces = word, []
+            while rest:
+                cap = min(len(rest), max_px)
+                chunk = rest[:cap]
                 if font.getlength(chunk) <= max_px:
-                    out.append(chunk)
-                    word = word[cap:]
+                    pieces.append(chunk)
+                    rest = rest[cap:]
                     continue
                 lo, hi = 1, cap
                 while lo < hi:                       # widest prefix that fits
                     mid = (lo + hi + 1) // 2
-                    if font.getlength(word[:mid]) <= max_px:
+                    if font.getlength(rest[:mid]) <= max_px:
                         lo = mid
                     else:
                         hi = mid - 1
-                out.append(word[:lo])
-                word = word[lo:]
+                pieces.append(rest[:lo])
+                rest = rest[lo:]
+            # Every piece fits. The last stays open so the next word can join
+            # it rather than being stranded on a line of its own.
+            if pieces:
+                out.extend(pieces[:-1])
+                line = pieces[-1]
         if line:
             out.append(line)
     return out
