@@ -101,6 +101,45 @@ restarted after (active again).
 
 ![the deb's payload binary running on the Zero](deb-payload-run-device.png)
 
+## The isolation requirement (found on the device)
+
+The app **cannot run sandboxed**. `gh0st-core/src/sandbox.rs` keeps `.ssh`
+in `HIDDEN` and tmpfs's it into every sandboxed launch; the client reaches
+the gateway only through an SSH ControlMaster plus a per-connection ticket,
+so a sandboxed run has no identity key and every reconnect fails with
+`reconnect failed: 9 not accessible: No such file or directory` (and, under
+`--unshare-user`, `Bad owner or permissions on
+/etc/ssh/ssh_config.d/20-systemd-ssh-proxy.conf` because root-owned files
+read back as the overflow uid). Plain `ssh` from an ordinary shell on the
+same device succeeds, which is what makes it look like a client bug.
+
+`X-Gh0st-Sandbox=false` does **not** cover this, because
+`apps::exempt()` only honours it for `app.ours` — an entry in
+`/usr/share/APPLaunch/applications` is `ours: false`, so the key is
+dropped and the launch is sandboxed anyway. The switch that does work is
+the Settings > Apps one, i.e. `gh0st.app.<file>.isolate` in
+`~/.config/gh0st/config.json`:
+
+```json
+"gh0st.app.tinyhermes_desktop.isolate": false
+```
+
+`isolation()` reads it before `exempt()`, and `run.rs`'s
+`let sandboxed = self.on_device && iso.sandbox;` then spawns the binary
+directly while still handing it the shell link. It is read at launch, so
+the tile must be relaunched after setting it.
+
+Verified with it set: the binary launched from a plain shell resumed the
+stored session (`resumed · gateway`), drove a turn and the reply
+(`RUST OK`) painted.
+
+**This is an open store question, not a solved one:** a user who installs
+from the store gets the sandboxed launch, and nothing in the deb sets that
+key. Either the submission documents the switch as a required first-run
+step, or the client stops needing `~/.ssh` (a non-SSH route to the
+gateway). Do not claim the store build "just works" until one of those is
+settled.
+
 ## NOT VERIFIED (owner steps)
 
 - `dpkg -i tinyhermes_0.1.0-1_arm64.deb` and the launcher tile launch —
