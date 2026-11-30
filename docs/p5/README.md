@@ -14,10 +14,13 @@ the demo video are owner-approved steps).
   `source_repo`, `author` pondycrane / pondycrane@gmail.com, `share_code`
   `THMS`, `icon` and six `screenshots` pointing at `packaging/`.
 - **`packaging/tinyhermes.png`** — the 256×256 store icon (the
-  recommended size): full-bleed square on the panel-dark background, a chat
-  bubble with the `>_` prompt, **no rounded corners, no border** (the four
-  corner pixels are opaque background). It replaces the 100×100 P5
-  placeholder at the same deb path.
+  recommended size): the app's own artwork, a baby with headphones, redrawn
+  from the 100×100 original (Lanczos upscale, then a 12-colour median-cut
+  quantise so the flat-vector edges stay crisp). Square, **no
+  rounded-corner mask and no border**; the transparent surround is kept,
+  as half the accepted catalog icons do (`clawputer`, `cz-peers`, `czx`,
+  `camillia`, `cardputer-mdx`, `esp32c5-spectrum`). It replaces the
+  100×100 P0 placeholder at the same deb path.
 - **`packaging/screenshots/`** — six PNGs, **exactly 320×170**, taken from
   the real device captures of this exact binary at the P4 head
   (`docs/p4/`): a turn with tool rows, the clarify prompt bar, the answered
