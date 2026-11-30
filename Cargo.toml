@@ -31,6 +31,9 @@ gh0st-dbus = { git = "https://github.com/therezor/CardPuterZeroOS", rev = "8b946
 gh0st-app = { git = "https://github.com/therezor/CardPuterZeroOS", rev = "8b946e4090f4c598c9a0c4a3dc2b003950366534" }
 libc = "0.2"
 
+# Settled decision (issue #10 §8): serde_json for JSON — do not hand-roll a codec.
+serde_json = "1"
+
 # From CardPuterZeroOS: a 512 MB board — small code, no unwinding tables,
 # stripped. Bazel's --config=zero carries the same flags (see .bazelrc);
 # this profile governs cargo users of this workspace.

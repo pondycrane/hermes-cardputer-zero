@@ -41,3 +41,7 @@ dist/
 *.raw
 *-3x.png
 captures/
+
+# Rust — cargo's own build dir (Bazel is the build system; this exists only
+# when someone runs cargo locally)
+target/
