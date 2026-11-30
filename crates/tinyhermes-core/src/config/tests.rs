@@ -1,0 +1,101 @@
+//! The control-socket paths and the single-writer guard.
+//!
+//! Config precedence is `zeroconf.py`'s: `ZERO_CONFIG`/explicit file, then
+//! the deployment config files, then the built-in defaults, then the
+//! `ZERO_FB` / `ZERO_KEYPAD` / `ZERO_CTL_SOCK` environment overrides.
+
+use super::*;
+use std::fs;
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+fn dir() -> PathBuf {
+    let d = std::env::temp_dir().join(format!("tinyhermes-config-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// `ZERO_*` variables are process-global: every test that writes them holds
+/// this, so two `load`s cannot observe each other's leftovers.
+fn env_lock() -> MutexGuard<'static, ()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(())).lock().unwrap()
+}
+
+#[test]
+fn defaults_match_the_tinyhermes_paths() {
+    let c = DeviceConfig::default();
+    assert_eq!(c.fb, "/dev/fb0");
+    assert_eq!(c.keypad, "/dev/input/by-path/platform-3f804000.i2c-event");
+    assert_eq!(c.ctl_sock, "/tmp/tinyhermes.sock");
+    assert_eq!(lock_path("/tmp/tinyhermes.sock"), "/tmp/tinyhermes.sock.lock");
+    assert_eq!(pidfile_path("/tmp/tinyhermes.sock"), "/tmp/tinyhermes.pid");
+    assert_eq!(log_path("/tmp/tinyhermes.sock"), "/tmp/tinyhermes.log");
+    assert_eq!(pidfile_path("/tmp/x.sock"), "/tmp/x.pid");
+}
+
+#[test]
+fn device_table_is_read_from_the_config_file() {
+    let _env = env_lock();
+    let d = dir();
+    let p = d.join("config.toml");
+    fs::write(
+        &p,
+        "# a config\n[device]\nfb = \"/tmp/fb\"\nkeypad = '/dev/ev'\nctl_sock=/tmp/ctl.sock\n\n[gateway]\nhosts = [\"h\"]\n",
+    )
+    .unwrap();
+    for v in ["ZERO_FB", "ZERO_KEYPAD", "ZERO_CTL_SOCK", "ZERO_CONFIG"] {
+        env::remove_var(v);
+    }
+    // explicit path first, like ZERO_CONFIG would be
+    let c = DeviceConfig::load_from(Some(&p.to_string_lossy()));
+    assert_eq!(c.fb, "/tmp/fb");
+    assert_eq!(c.keypad, "/dev/ev");
+    assert_eq!(c.ctl_sock, "/tmp/ctl.sock");
+    // the [gateway] table's keys are not device keys
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn env_overrides_win() {
+    let _env = env_lock();
+    let d = dir();
+    let p = d.join("config.toml");
+    fs::write(&p, "[device]\nfb = \"/tmp/fromfile\"\nctl_sock = \"/tmp/sockfile\"\n").unwrap();
+    env::set_var("ZERO_FB", "/dev/fb9");
+    env::set_var("ZERO_CTL_SOCK", "/tmp/sockenv");
+    env::remove_var("ZERO_KEYPAD");
+    let c = DeviceConfig::load_from(Some(&p.to_string_lossy()));
+    assert_eq!(c.fb, "/dev/fb9");
+    assert_eq!(c.ctl_sock, "/tmp/sockenv");
+    assert_eq!(c.keypad, DeviceConfig::default().keypad);
+    for v in ["ZERO_FB", "ZERO_CTL_SOCK", "ZERO_KEYPAD"] {
+        env::remove_var(v);
+    }
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_missing_or_tableless_file_falls_back_to_the_defaults() {
+    let _env = env_lock();
+    let d = dir();
+    for v in ["ZERO_FB", "ZERO_KEYPAD", "ZERO_CTL_SOCK"] {
+        env::remove_var(v);
+    }
+    // a config without a [device] table: the defaults survive
+    let p = d.join("config.toml");
+    fs::write(&p, "[gateway]\nhosts = [\"h\"]\n").unwrap();
+    assert_eq!(DeviceConfig::load_from(Some(&p.to_string_lossy())), DeviceConfig::default());
+    // a missing file: the defaults
+    assert_eq!(
+        DeviceConfig::load_from(Some(&d.join("nope.toml").to_string_lossy())),
+        DeviceConfig::default()
+    );
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn paths_follow_the_socket_name() {
+    assert_eq!(last_session_path(), home().join(".config/tinyhermes/last_session"));
+    assert_eq!(legacy_last_session_path(), home().join(".config/zeroagent/last_session"));
+}

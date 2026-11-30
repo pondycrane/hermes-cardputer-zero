@@ -1,6 +1,8 @@
-//! TinyHermes. At P0: the gh0st-app spike — one line on the panel, then
-//! exit. The real app loop lands with P1–P4 (issue #10).
+//! TinyHermes, the client: the panel, the keypad, the control socket and
+//! the gateway, over the [`tinyhermes_core::app::App`] model (issue #10,
+//! P4). `tinyhermes::spike` remains the P0 evidence target (`hello`).
 
 fn main() {
-    tinyhermes::spike::run("TinyHermes", "hermes · ready");
+    let code = tinyhermes::client::run();
+    std::process::exit(code);
 }

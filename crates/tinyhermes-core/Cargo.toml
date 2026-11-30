@@ -3,7 +3,9 @@ name = "tinyhermes-core"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Session store, transcript model, event reducer, slash commands and the control-socket protocol"
+description = "Session store, transcript model, event reducer, slash commands, last_session and the control-socket protocol"
 repository = "https://github.com/pondycrane/hermes-cardputer-zero"
 
 [dependencies]
+serde_json.workspace = true
+libc.workspace = true

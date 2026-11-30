@@ -5,7 +5,9 @@
 //! P1 brings the panel layer in ([`parity`] and the `panel-demo` target);
 //! P2–P4 replace `spike` with the real client.
 
+pub mod client;
 pub mod parity;
+pub mod render;
 pub mod spike;
 
 #[cfg(test)]

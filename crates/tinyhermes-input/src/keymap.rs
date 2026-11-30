@@ -79,6 +79,22 @@ impl SymMap {
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
     }
+
+    /// Iterate `(keycode, char)` in keycode order — the control socket's
+    /// `{"cmd":"key"}` resolves a key NAME through the device map the same
+    /// way the physical path does.
+    pub fn iter(&self) -> impl Iterator<Item = (u16, char)> + '_ {
+        self.map.iter().map(|(k, v)| (*k, *v))
+    }
+
+    /// The char the sym layer gives a key NAME, or `None` when the name is
+    /// not a sym key (the builtin layers remain the fallback).
+    pub fn char_for_name(&self, name: &str) -> Option<char> {
+        self.map
+            .iter()
+            .find(|(code, _)| crate::keys::key_name(**code) == Some(name))
+            .map(|(_, c)| *c)
+    }
 }
 
 /// Parse the keymap text: `keycode <n> = <keysym> …`, `#` comments. A line
