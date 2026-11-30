@@ -48,7 +48,10 @@ ok  slash: //text sends the literal text
 ok  slash: /resume with arguments prints usage and does nothing
 ok  slash: plain /new resets and creates
 ok  slash: /new armed its create timer
+ok  reconnect after /new: the new store key is persisted
+ok  reconnect after /new: check resumes the file's current key
+ok  reconnect after /new: the store key followed the new session
 ok  last_session: written 0600, one line, reads back
 ok  last_session: whitespace-laden file refused
 ok  last_session: clear removes the file
-harness: 49 checks, 0 failed
+harness: 52 checks, 0 failed

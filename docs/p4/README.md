@@ -88,7 +88,8 @@ the same scenario names.
 
 `bazel run //crates/tinyhermes-core:session_flow --config=remote
 --config=zero` on op4 — the full output is committed as
-`session-flow-output.txt`; its tail:
+`session-flow-output.txt`; its tail (the reconnect-after-`/new`
+scenarios came out of review round 1):
 
 ```
 ok  slash: plain /new resets and creates
@@ -101,7 +102,9 @@ harness: 49 checks, 0 failed
 
 `bazel test --config=remote --config=zero` (all six targets, uncached):
 core 34, session-flow 1, transport 25, input 18, panel 12, tinyhermes 11
-— **all passing**. The suite drives the real `App` with a fake `Link`
+— **all passing**, twice in a row uncached (the suite was flaky under the
+test sandbox until the control socket's bind stopped touching the
+process-global umask; see the commit history). The suite drives the real `App` with a fake `Link`
 (the transport's send half; the real transport is covered by its own
 stand-in tests and by the device run), replaying delivery the way the
 reader behaves: a reply pops the request it answers, a watchdog fire pops
