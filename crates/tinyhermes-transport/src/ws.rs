@@ -80,6 +80,12 @@ pub struct WebSocket {
     stream: TcpStream,
     /// The subprotocol the server selected, if any.
     pub subprotocol: Option<String>,
+    /// Mid-message reassembly state: `(first fragment's opcode, bytes so
+    /// far)`. Kept ACROSS read() calls, because a surfaced control frame
+    /// (ping/pong) ends one read() without finishing the message — RFC 6455
+    /// §5.4 lets a peer interleave control frames between fragments, and
+    /// losing the state here would abort the message as a protocol error.
+    assembling: Option<(u8, Vec<u8>)>,
 }
 
 impl WebSocket {
@@ -112,6 +118,7 @@ impl WebSocket {
         let mut ws = WebSocket {
             stream,
             subprotocol: None,
+            assembling: None,
         };
         ws.handshake(host, port, path_and_query, protocols)?;
         Ok(ws)
@@ -265,10 +272,11 @@ impl WebSocket {
 
     /// Read one frame. Ping, pong and close are SURFACED, never answered
     /// here — the caller replies through the shared writer (see the module
-    /// doc). Fragmented text/binary are reassembled up to [`MAX_FRAME`].
+    /// doc). Fragmented text/binary are reassembled up to [`MAX_FRAME`];
+    /// the partial state lives on the struct, so a control frame surfaced
+    /// between fragments does not abort the message — the next `read()`
+    /// resumes it.
     pub fn read(&mut self) -> Result<Frame, WsError> {
-        let mut first_opcode: u8 = 0;
-        let mut assembled: Vec<u8> = Vec::new();
         loop {
             let (fin, opcode, payload) = self.read_raw()?;
             match opcode {
@@ -281,30 +289,49 @@ impl WebSocket {
                     } else {
                         None
                     };
+                    // The connection is over either way; drop any partial
+                    // message so a later read on this struct cannot resume it.
+                    self.assembling = None;
                     // The caller echoes the close through the shared writer.
                     return Ok(Frame::Close(close));
                 }
                 0x1 | 0x2 | 0x0 => {
-                    if opcode == 0x0 && first_opcode == 0 {
-                        return Err(WsError::Protocol("continuation without a start".into()));
-                    }
-                    if opcode != 0x0 && first_opcode != 0 {
-                        return Err(WsError::Protocol("new data frame mid-message".into()));
-                    }
-                    if opcode != 0x0 {
-                        first_opcode = opcode;
-                    }
-                    if assembled.len() + payload.len() > MAX_FRAME {
-                        return Err(WsError::FrameTooLarge);
-                    }
-                    assembled.extend_from_slice(&payload);
-                    if fin {
-                        return Ok(match first_opcode {
-                            0x1 => Frame::Text(
-                                String::from_utf8_lossy(&assembled).into_owned(),
-                            ),
-                            _ => Frame::Binary(assembled),
-                        });
+                    if opcode == 0x0 {
+                        let Some((_, assembled)) = self.assembling.as_ref() else {
+                            return Err(WsError::Protocol("continuation without a start".into()));
+                        };
+                        if assembled.len() + payload.len() > MAX_FRAME {
+                            self.assembling = None;
+                            return Err(WsError::FrameTooLarge);
+                        }
+                        self.assembling.as_mut().unwrap().1.extend_from_slice(&payload);
+                        if fin {
+                            let (first_opcode, assembled) = self.assembling.take().unwrap();
+                            return Ok(match first_opcode {
+                                0x1 => Frame::Text(
+                                    String::from_utf8_lossy(&assembled).into_owned(),
+                                ),
+                                _ => Frame::Binary(assembled),
+                            });
+                        }
+                    } else {
+                        if self.assembling.is_some() {
+                            return Err(WsError::Protocol("new data frame mid-message".into()));
+                        }
+                        if payload.len() > MAX_FRAME {
+                            return Err(WsError::FrameTooLarge);
+                        }
+                        if fin {
+                            return Ok(match opcode {
+                                0x1 => Frame::Text(
+                                    String::from_utf8_lossy(&payload).into_owned(),
+                                ),
+                                _ => Frame::Binary(payload),
+                            });
+                        }
+                        // A fragment that starts a message: remember it and
+                        // surface the next control frame or fragment later.
+                        self.assembling = Some((opcode, payload));
                     }
                 }
                 other => {
@@ -364,6 +391,7 @@ impl WebSocket {
         WebSocket {
             stream,
             subprotocol,
+            assembling: None,
         }
     }
 

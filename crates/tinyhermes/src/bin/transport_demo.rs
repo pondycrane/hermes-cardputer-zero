@@ -303,6 +303,17 @@ fn main() {
     if let Ok(mut t) = tunnel.lock() {
         t.down();
     }
+    // Grace plus one more sweep: a long-lived `ssh -N -L` can only be
+    // spawned while its loop holds the tunnel mutex (up() via ensure or
+    // reforward), and this path waits on that mutex before sweeping, so
+    // the first down() ran after such a spawn. The second sweep catches a
+    // straggler anyway before the process exits; it is cheap when nothing
+    // is left. (A control-path `ssh` the loop might still mint with is
+    // short-lived and fails fast once the master is gone.)
+    std::thread::sleep(Duration::from_millis(300));
+    if let Ok(mut t) = tunnel.lock() {
+        t.down();
+    }
     println!("{} transport-demo: gone", ctx.ts());
 }
 

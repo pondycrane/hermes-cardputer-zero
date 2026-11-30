@@ -189,6 +189,37 @@ fn peer_close_is_surfaced_not_echoed() {
 }
 
 #[test]
+fn ping_mid_fragmentation_keeps_assembly_state() {
+    const PORT: u16 = 49346;
+    with_server_on(PORT, &[], move |mut stream| {
+        // start a fragmented message, then interleave a ping (RFC 6455
+        // §5.4 allows control frames between fragments), then finish it
+        server_write_frame(&mut stream, false, 0x1, b"frag-");
+        server_write_frame(&mut stream, true, 0x9, b"mid-ping");
+        server_write_frame(&mut stream, true, 0x0, b"ment");
+        // the pong the caller answers the ping with
+        let (fin, opcode, payload) = server_read_frame(&mut stream);
+        assert!(fin && opcode == 0xA);
+        assert_eq!(payload, b"mid-ping");
+        thread::sleep(std::time::Duration::from_millis(200));
+    });
+    let mut ws = WebSocket::connect("127.0.0.1", PORT, "/", &[]).expect("handshake");
+    match ws.read().unwrap() {
+        Frame::Ping(p) => {
+            assert_eq!(p, b"mid-ping");
+            ws.write(&Frame::Pong(p)).unwrap();
+        }
+        f => panic!("expected the interleaved ping, got {:?}", f),
+    }
+    // the continuation must finish the message the first fragment started
+    match ws.read().unwrap() {
+        Frame::Text(s) => assert_eq!(s, "frag-ment"),
+        f => panic!("expected the reassembled text, got {:?}", f),
+    }
+    ws.shutdown();
+}
+
+#[test]
 fn handshake_bad_accept_fails() {
     const PORT: u16 = 49342;
     let listener = TcpListener::bind(("127.0.0.1", PORT)).unwrap();

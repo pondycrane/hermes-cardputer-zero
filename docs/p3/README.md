@@ -29,8 +29,11 @@ reconnect on drop — with host-side tests and on-device evidence.
   ping, pong or close is SURFACED to the caller, never answered inside
   `read()` — every frame the client sends goes out through the one shared
   writer, so a reader writing its own pong from a stream clone can never
-  interleave inside another writer's half-sent frame. ~450 lines, no
-  dependency tree.
+  interleave inside another writer's half-sent frame. The partial
+  reassembly state lives on the struct, so a control frame interleaved
+  between fragments (RFC 6455 §5.4) ends one `read()` and the next one
+  resumes the message instead of aborting it. ~450 lines, no dependency
+  tree.
 - **`rpc`** — zeroagent's `Gateway` + its reconnect loop. Frames classify
   into server→client **requests** (method + id: `approval`, `clarify`, … —
   answered with a result, or `-32601` for a method the client cannot
@@ -88,7 +91,7 @@ reconnect on drop — with host-side tests and on-device evidence.
 ## Host-side tests (no device)
 
 `bazel test //crates/tinyhermes-transport:tinyhermes_transport_test …
---config=remote --config=zero` on op4 — **24 tests, all passing** (23
+--config=remote --config=zero` on op4 — **25 tests, all passing** (24
 host-side; the ignored `real_ssh` one passed on the device, see below):
 
 - the WS codec against a scripted stand-in server: the SHA-1 vectors and
@@ -115,7 +118,7 @@ host-side; the ignored `real_ssh` one passed on the device, see below):
   `ticket:`, and with a space after either — and long query strings).
 
 ## On the device (`192.168.50.132`, built on op4, deployed as a static musl
-binary — 689 864 B for the demo at this head, re-run after the review fixes)
+binary — 690 112 B for the demo at this head, re-run after the round-2 fixes)
 
 - **A turn streams end-to-end** (`docs/p3/fresh-create-turn.log`): tunnel
   up, ticket minted over the same ControlMaster, WebSocket connected with
@@ -126,8 +129,8 @@ binary — 689 864 B for the demo at this head, re-run after the review fixes)
 - **A killed gateway recovers without restarting the client**
   (`docs/p3/turn-and-gateway-kill-recovery.log`): the client resumed a
   stored session and completed turns; `hermes-gateway.service` was then
-  `SIGKILL`ed on the gateway host at wall-clock 10:37:36 while the client
-  stayed running; the client logged
+  `SIGKILL`ed on the gateway host while the client stayed running; the
+  client logged
   `ws closed (#1) — reconnecting without a restart`, one backoff step
   (`attach failed: TimeoutExpired` while the gateway rebooted), then
   reconnected (`attach --start` boots the gateway again; the mint's ticket
@@ -135,7 +138,8 @@ binary — 689 864 B for the demo at this head, re-run after the review fixes)
   session through the resume-check, and the reprompted `prompt.submit`s
   streamed to `message.complete` on the recovered connection. The client
   process was never restarted and exited only on `SIGTERM`
-  (`signal — exiting` / `transport-demo: gone`, no ssh left behind).
+  (`signal — exiting` / `transport-demo: gone`, no ssh left behind —
+  `pgrep` for the tunnel's ssh after the exit found none).
 - **The tunnel against a real SSH session** (`docs/p3/tunnel-real-ssh.log`):
   the crate's own `real_ssh` test, run on the device against the gateway
   host's sshd (`test tunnel::tests::real_ssh_tunnel_forwards_and_reuses …
