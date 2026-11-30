@@ -29,10 +29,18 @@ hermetic rules_rust toolchain — no system cargo/rustc) with:
 
     /usr/local/bin/bazelisk build //crates/tinyhermes:hello \
         //crates/tinyhermes:tinyhermes_bin //packaging:tinyhermes_deb \
-        //packaging:assets --config=remote --config=zero
+        //packaging:assets --config=remote --config=zero --config=release
+
+`--config=release` carries `-Cpanic=abort` (see `.bazelrc`): the panic
+strategy is scoped to shipped-binary builds because a `rust_test` target
+cannot compile with panic=abort on stable rustc. P0's measurements were
+taken with the whole release profile, panic=abort included, on every
+crate.
 
 The binary is `ELF 64-bit LSB executable, ARM aarch64, statically linked,
-stripped` (1,369,408 bytes for `hello`).
+stripped` (1,369,408 bytes for `hello` at the P0 head; the same command
+run at this head gives 1,369,696, because panic-location line numbers move
+with the sources — treat the size as the P0 record, not a current figure).
 
 On the Zero (`192.168.50.132`, panel stopped first with
 `systemctl --user stop APPLaunch.service`, restored after):

@@ -1,0 +1,2896 @@
+width	bold	-	34.656250
+wrap	bold	312	Hello
+wrap	bold	298	Hello
+wrap	bold	90	Hello
+wrap	bold	40	Hello
+fit	bold	312	Hello
+fit	bold	84	Hello
+fit	bold	30	H…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	78.515625
+wrap	bold	312	Hello World
+wrap	bold	298	Hello World
+wrap	bold	90	Hello World
+wrap	bold	40	Hello\x1fWorld
+fit	bold	312	Hello World
+fit	bold	84	Hello World
+fit	bold	30	H…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	93.500000
+wrap	bold	312	a bb ccc dddd
+wrap	bold	298	a bb ccc dddd
+wrap	bold	90	a bb ccc\x1fdddd
+wrap	bold	40	a bb\x1fccc\x1fdddd
+fit	bold	312	a bb ccc dddd
+fit	bold	84	a bb ccc d…
+fit	bold	30	a …
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	75.031250
+wrap	bold	312	reasonable
+wrap	bold	298	reasonable
+wrap	bold	90	reasonable
+wrap	bold	40	reaso\x1fnable
+fit	bold	312	reasonable
+fit	bold	84	reasonable
+fit	bold	30	re…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	148.515625
+wrap	bold	312	unreasonable request
+wrap	bold	298	unreasonable request
+wrap	bold	90	unreasonabl\x1fe\x1frequest
+wrap	bold	40	unrea\x1fsona\x1fble\x1freque\x1fst
+fit	bold	312	unreasonable request
+fit	bold	84	unreasona…
+fit	bold	30	un…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	161.484375
+wrap	bold	312	AVATAR AVATAR AVATAR
+wrap	bold	298	AVATAR AVATAR AVATAR
+wrap	bold	90	AVATAR\x1fAVATAR\x1fAVATAR
+wrap	bold	40	AVAT\x1fAR\x1fAVAT\x1fAR\x1fAVAT\x1fAR
+fit	bold	312	AVATAR AVATAR AVATAR
+fit	bold	84	AVATAR A…
+fit	bold	30	AV…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	202.859375
+wrap	bold	312	ToTa WaWi Totoro Volvo AWAY
+wrap	bold	298	ToTa WaWi Totoro Volvo AWAY
+wrap	bold	90	ToTa WaWi\x1fTotoro\x1fVolvo AWAY
+wrap	bold	40	ToTa\x1fWaWi\x1fTotor\x1fo\x1fVolvo\x1fAWAY
+fit	bold	312	ToTa WaWi Totoro Volvo AWAY
+fit	bold	84	ToTa WaWi…
+fit	bold	30	To…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	304.109375
+wrap	bold	312	The quick brown fox jumps over the lazy dog
+wrap	bold	298	The quick brown fox jumps over the lazy\x1fdog
+wrap	bold	90	The quick\x1fbrown\x1ffox jumps\x1fover\x1fthe lazy dog
+wrap	bold	40	The\x1fquick\x1fbrow\x1fn\x1ffox\x1fjump\x1fs\x1fover\x1fthe\x1flazy\x1fdog
+fit	bold	312	The quick brown fox jumps over the lazy dog
+fit	bold	84	The quick …
+fit	bold	30	Th…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	101.875000
+wrap	bold	312	hermes · ready
+wrap	bold	298	hermes · ready
+wrap	bold	90	hermes ·\x1fready
+wrap	bold	40	herm\x1fes\x1f·\x1fready
+fit	bold	312	hermes · ready
+fit	bold	84	hermes · r…
+fit	bold	30	he…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	66.500000
+wrap	bold	312	working…
+wrap	bold	298	working…
+wrap	bold	90	working…
+wrap	bold	40	worki\x1fng…
+fit	bold	312	working…
+fit	bold	84	working…
+fit	bold	30	w…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	115.390625
+wrap	bold	312	…ay justify exact
+wrap	bold	298	…ay justify exact
+wrap	bold	90	…ay justify\x1fexact
+wrap	bold	40	…ay\x1fjustif\x1fy\x1fexact
+fit	bold	312	…ay justify exact
+fit	bold	84	…ay justif…
+fit	bold	30	……
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	140.343750
+wrap	bold	312	uname -m → aarch64
+wrap	bold	298	uname -m → aarch64
+wrap	bold	90	uname -m →\x1faarch64
+wrap	bold	40	unam\x1fe\x1f-m →\x1faarch\x1f64
+fit	bold	312	uname -m → aarch64
+fit	bold	84	uname -m …
+fit	bold	30	un…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	294.296875
+wrap	bold	312	exit code 1: {"output": "…", "exit_code": 1}
+wrap	bold	298	exit code 1: {"output": "…", "exit_code": 1}
+wrap	bold	90	exit code 1:\x1f{"output":\x1f"…",\x1f"exit_code":\x1f1}
+wrap	bold	40	exit\x1fcode\x1f1:\x1f{"out\x1fput":\x1f"…",\x1f"exit_\x1fcode"\x1f:\x1f1}
+fit	bold	312	exit code 1: {"output": "…", "exit_code": 1}
+fit	bold	84	exit code …
+fit	bold	30	ex…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	245.000000
+wrap	bold	312	https://example.com/path?q=1&x=2
+wrap	bold	298	https://example.com/path?q=1&x=2
+wrap	bold	90	https://exam\x1fple.com/path\x1f?q=1&x=2
+wrap	bold	40	https\x1f://exa\x1fmple.\x1fcom/\x1fpath?\x1fq=1&\x1fx=2
+fit	bold	312	https://example.com/path?q=1&x=2
+fit	bold	84	https://ex…
+fit	bold	30	ht…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	599.750000
+wrap	bold	312	https://example.com/very/long/path/that/wra\x1fps/around/and/continues?q=1&x=2#anchor
+wrap	bold	298	https://example.com/very/long/path/that/wr\x1faps/around/and/continues?q=1&x=2#ancho\x1fr
+wrap	bold	90	https://exam\x1fple.com/very\x1f/long/path/th\x1fat/wraps/aro\x1fund/and/cont\x1finues?q=1&x\x1f=2#anchor
+wrap	bold	40	https\x1f://exa\x1fmple.\x1fcom/\x1fvery/l\x1fong/p\x1fath/t\x1fhat/w\x1fraps/\x1faroun\x1fd/and\x1f/conti\x1fnues?\x1fq=1&\x1fx=2#\x1fanch\x1for
+fit	bold	312	https://example.com/very/long/path/that/wr…
+fit	bold	84	https://ex…
+fit	bold	30	ht…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	613.765625
+wrap	bold	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0I\x1fG5vdCBiZSBicm9rZW4gYXQgYW55IGNvc3Q=
+wrap	bold	298	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN\x1f0IG5vdCBiZSBicm9rZW4gYXQgYW55IGNvc3\x1fQ=
+wrap	bold	90	dGVzdCBiYX\x1fNlNjQgdG9rZ\x1fW4gdGhhdC\x1fBtdXN0IG5v\x1fdCBiZSBicm9\x1frZW4gYXQg\x1fYW55IGNvc3\x1fQ=
+wrap	bold	40	dGVz\x1fdCBiY\x1fXNlNj\x1fQgdG\x1f9rZW\x1f4gdG\x1fhhdC\x1fBtdX\x1fN0IG\x1f5vdC\x1fBiZSB\x1ficm9r\x1fZW4g\x1fYXQg\x1fYW55\x1fIGNvc\x1f3Q=
+fit	bold	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN…
+fit	bold	84	dGVzdCBi…
+fit	bold	30	d…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	7.734375
+wrap	bold	312	x
+wrap	bold	298	x
+wrap	bold	90	x
+wrap	bold	40	x
+fit	bold	312	x
+fit	bold	84	x
+fit	bold	30	x
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	15.468750
+wrap	bold	312	xx
+wrap	bold	298	xx
+wrap	bold	90	xx
+wrap	bold	40	xx
+fit	bold	312	xx
+fit	bold	84	xx
+fit	bold	30	xx
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	437.906250
+wrap	bold	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	bold	298	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	bold	90	xxxxx\x1fxxxxxxxxxx\x1fxxxxxxxxxxx\x1fxxxxx\x1fxxxxxxxxxxx\x1fxxxxxxxxxxx\x1fxx
+wrap	bold	40	xxxxx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fxxxx
+fit	bold	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx xxxxxx…
+fit	bold	84	xxxxx xxx…
+fit	bold	30	xx…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	25.031250
+wrap	bold	312	a  b
+wrap	bold	298	a  b
+wrap	bold	90	a  b
+wrap	bold	40	a  b
+fit	bold	312	a  b
+fit	bold	84	a  b
+fit	bold	30	a  b
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	141.328125
+wrap	bold	312	leading and trailing
+wrap	bold	298	leading and trailing
+wrap	bold	90	leading and\x1ftrailing
+wrap	bold	40	leadi\x1fng\x1fand\x1ftraili\x1fng
+fit	bold	312	  leading and trailing
+fit	bold	84	  leading a…
+fit	bold	30	  l…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	99.609375
+wrap	bold	312	trailing spaces
+wrap	bold	298	trailing spaces
+wrap	bold	90	trailing\x1fspaces
+wrap	bold	40	traili\x1fng\x1fspace\x1fs
+fit	bold	312	trailing spaces
+fit	bold	84	trailing sp…
+fit	bold	30	tr…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	192.812500
+wrap	bold	312	multiple    internal     spaces
+wrap	bold	298	multiple    internal     spaces
+wrap	bold	90	multiple   \x1finternal\x1fspaces
+wrap	bold	40	multi\x1fple\x1finter\x1fnal\x1fspace\x1fs
+fit	bold	312	multiple    internal     spaces
+fit	bold	84	multiple   …
+fit	bold	30	m…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	316.187500
+wrap	bold	312	mixed case WITH Caps AND digits\x1f0123456789
+wrap	bold	298	mixed case WITH Caps AND digits\x1f0123456789
+wrap	bold	90	mixed case\x1fWITH\x1fCaps AND\x1fdigits\x1f0123456789
+wrap	bold	40	mixe\x1fd\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f0123\x1f4567\x1f89
+fit	bold	312	mixed case WITH Caps AND digits 01234567…
+fit	bold	84	mixed cas…
+fit	bold	30	mi…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	266.218750
+wrap	bold	312	punct: “quotes”, — dashes — … ellipsis
+wrap	bold	298	punct: “quotes”, — dashes — … ellipsis
+wrap	bold	90	punct:\x1f“quotes”,\x1f— dashes —\x1f…\x1fellipsis
+wrap	bold	40	punct\x1f:\x1f“quot\x1fes”,\x1f—\x1fdash\x1fes\x1f— …\x1fellips\x1fis
+fit	bold	312	punct: “quotes”, — dashes — … ellipsis
+fit	bold	84	punct: “q…
+fit	bold	30	pu…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	28.812500
+wrap	bold	312	中文测试
+wrap	bold	298	中文测试
+wrap	bold	90	中文测试
+wrap	bold	40	中文测试
+fit	bold	312	中文测试
+fit	bold	84	中文测试
+fit	bold	30	中文测试
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	380.078125
+wrap	bold	312	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
+wrap	bold	298	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
+wrap	bold	90	中文 mixed\x1fwith\x1fLatin words\x1fin\x1fone flowing\x1fparagraph\x1fline
+wrap	bold	40	中文\x1fmixe\x1fd\x1fwith\x1fLatin\x1fword\x1fs\x1fin\x1fone\x1fflowi\x1fng\x1fparag\x1fraph\x1fline
+fit	bold	312	中文 mixed with Latin words in one flowing pa…
+fit	bold	84	中文 mixed …
+fit	bold	30	中文…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	349.421875
+wrap	bold	312	CJK without spaces\x1f中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	bold	298	CJK without spaces\x1f中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	bold	90	CJK without\x1fspaces\x1f中文中文中文中文中文中文\x1f中文中文中文中文中文中文\x1f中文中文中文
+wrap	bold	40	CJK\x1fwitho\x1fut\x1fspace\x1fs\x1f中文中文中\x1f文中文中文\x1f中文中文中\x1f文中文中文\x1f中文中文中\x1f文中文中文
+fit	bold	312	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中…
+fit	bold	84	CJK witho…
+fit	bold	30	CJ…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	187.281250
+wrap	bold	312	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	bold	298	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	bold	90	日本語のテキストは、語間\x1fではなく行幅で折り返しま\x1fす。
+wrap	bold	40	日本語のテ\x1fキストは、\x1f語間ではな\x1fく行幅で折\x1fり返します\x1f。
+fit	bold	312	日本語のテキストは、語間ではなく行幅で折り返します。
+fit	bold	84	日本語のテキストは…
+fit	bold	30	日本…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	127.765625
+wrap	bold	312	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	bold	298	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	bold	90	한국어 텍스트도 줄바꿈이\x1f필요합니다
+wrap	bold	40	한국어\x1f텍스트도\x1f줄바꿈이\x1f필요합니다
+fit	bold	312	한국어 텍스트도 줄바꿈이 필요합니다
+fit	bold	84	한국어 텍스트도 줄…
+fit	bold	30	한국…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	160.390625
+wrap	bold	312	Русский текст в строке
+wrap	bold	298	Русский текст в строке
+wrap	bold	90	Русский\x1fтекст\x1fв строке
+wrap	bold	40	Русск\x1fий\x1fтекст\x1fв\x1fстрок\x1fе
+fit	bold	312	Русский текст в строке
+fit	bold	84	Русский т…
+fit	bold	30	Ру…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	60.046875
+wrap	bold	312	ελληνικά
+wrap	bold	298	ελληνικά
+wrap	bold	90	ελληνικά
+wrap	bold	40	ελλην\x1fικά
+fit	bold	312	ελληνικά
+fit	bold	84	ελληνικά
+fit	bold	30	ελ…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	8.343750
+wrap	bold	312	
+wrap	bold	298	
+wrap	bold	90	
+wrap	bold	40	
+fit	bold	312	  
+fit	bold	84	  
+fit	bold	30	  
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	0.000000
+wrap	bold	312	​
+wrap	bold	298	​
+wrap	bold	90	​
+wrap	bold	40	​
+fit	bold	312	​
+fit	bold	84	​
+fit	bold	30	​
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	8.093750
+wrap	bold	312	a
+wrap	bold	298	a
+wrap	bold	90	a
+wrap	bold	40	a
+fit	bold	312	a
+fit	bold	84	a
+fit	bold	30	a
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	4.171875
+wrap	bold	312	
+wrap	bold	298	
+wrap	bold	90	
+wrap	bold	40	
+fit	bold	312	 
+fit	bold	84	 
+fit	bold	30	 
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	94.843750
+wrap	bold	312	one two three
+wrap	bold	298	one two three
+wrap	bold	90	one two\x1fthree
+wrap	bold	40	one\x1ftwo\x1fthree
+fit	bold	312	one two three
+fit	bold	84	one two t…
+fit	bold	30	on…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	54.015625
+wrap	bold	312	line one
+wrap	bold	298	line one
+wrap	bold	90	line one
+wrap	bold	40	line\x1fone
+fit	bold	312	line one
+fit	bold	84	line one
+fit	bold	30	lin…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	54.156250
+wrap	bold	312	line two
+wrap	bold	298	line two
+wrap	bold	90	line two
+wrap	bold	40	line\x1ftwo
+fit	bold	312	line two
+fit	bold	84	line two
+fit	bold	30	lin…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	127.703125
+wrap	bold	312	three with trailing 
+wrap	bold	298	three with trailing 
+wrap	bold	90	three with\x1ftrailing
+wrap	bold	40	three\x1fwith\x1ftraili\x1fng
+fit	bold	312	three with trailing 
+fit	bold	84	three with…
+fit	bold	30	th…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	150.750000
+wrap	bold	312	tab\tseparated\ttokens
+wrap	bold	298	tab\tseparated\ttokens
+wrap	bold	90	tab\tseparate\x1fd\ttokens
+wrap	bold	40	tab\ts\x1fepara\x1fted\tt\x1fokens
+fit	bold	312	tab\tseparated\ttokens
+fit	bold	84	tab\tsepar…
+fit	bold	30	ta…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	152.375000
+wrap	bold	312	emoji 👍 and ⚑ markers
+wrap	bold	298	emoji 👍 and ⚑ markers
+wrap	bold	90	emoji 👍 and\x1f⚑\x1fmarkers
+wrap	bold	40	emoji\x1f👍\x1fand\x1f⚑\x1fmark\x1fers
+fit	bold	312	emoji 👍 and ⚑ markers
+fit	bold	84	emoji 👍 an…
+fit	bold	30	e…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	313.468750
+wrap	bold	312	● done ✗ failed ◐ running ○ idle ◌\x1fgenerating
+wrap	bold	298	● done ✗ failed ◐ running ○ idle ◌\x1fgenerating
+wrap	bold	90	● done ✗\x1ffailed\x1f◐ running ○\x1fidle\x1f◌ generating
+wrap	bold	40	●\x1fdone\x1f✗\x1ffailed\x1f◐\x1frunni\x1fng\x1f○ idle\x1f◌\x1fgener\x1fating
+fit	bold	312	● done ✗ failed ◐ running ○ idle ◌ generati…
+fit	bold	84	● done ✗ f…
+fit	bold	30	● …
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	121.718750
+wrap	bold	312	› user prompt line
+wrap	bold	298	› user prompt line
+wrap	bold	90	› user\x1fprompt\x1fline
+wrap	bold	40	› user\x1fprom\x1fpt\x1fline
+fit	bold	312	› user prompt line
+fit	bold	84	› user pro…
+fit	bold	30	› u…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	251.375000
+wrap	bold	312	[1]once [2]session [3]always [4]deny
+wrap	bold	298	[1]once [2]session [3]always [4]deny
+wrap	bold	90	[1]once\x1f[2]session\x1f[3]always\x1f[4]deny
+wrap	bold	40	[1]on\x1fce\x1f[2]se\x1fssion\x1f[3]al\x1fways\x1f[4]de\x1fny
+fit	bold	312	[1]once [2]session [3]always [4]deny
+fit	bold	84	[1]once [2…
+fit	bold	30	[1…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	334.812500
+wrap	bold	312	"quoted json": {"error": "oom", "exit_code":\x1f137}
+wrap	bold	298	"quoted json": {"error": "oom", "exit_code":\x1f137}
+wrap	bold	90	"quoted\x1fjson":\x1f{"error":\x1f"oom",\x1f"exit_code":\x1f137}
+wrap	bold	40	"quot\x1fed\x1fjson":\x1f{"err\x1for":\x1f"oom\x1f",\x1f"exit_\x1fcode"\x1f:\x1f137}
+fit	bold	312	"quoted json": {"error": "oom", "exit_code":…
+fit	bold	84	"quoted js…
+fit	bold	30	"q…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	615.859375
+wrap	bold	312	aVeryLongUnbrokenCamelCaseIdentifierThat\x1fGoesOnAndOnAndMustBeHardBrokenByWidth
+wrap	bold	298	aVeryLongUnbrokenCamelCaseIdentifierTh\x1fatGoesOnAndOnAndMustBeHardBrokenBy\x1fWidth
+wrap	bold	90	aVeryLongUn\x1fbrokenCamel\x1fCaseIdentifie\x1frThatGoesOn\x1fAndOnAndM\x1fustBeHardBr\x1fokenByWidth
+wrap	bold	40	aVery\x1fLong\x1fUnbr\x1foken\x1fCame\x1flCase\x1fIdenti\x1ffierTh\x1fatGo\x1fesOn\x1fAndO\x1fnAnd\x1fMust\x1fBeHa\x1frdBro\x1fkenB\x1fyWidt\x1fh
+fit	bold	312	aVeryLongUnbrokenCamelCaseIdentifierTha…
+fit	bold	84	aVeryLong…
+fit	bold	30	aV…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	590.703125
+wrap	bold	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e\x1f8a8f0d4e6b2c8a6f0d4e6b2c8a6f0d4e6b2
+wrap	bold	298	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c\x1f0e8a8f0d4e6b2c8a6f0d4e6b2c8a6f0d4e6b2
+wrap	bold	90	M01d40685d\x1f12ac9f3e77ff\x1fee0f2d9b39f\x1f7b1c0e8a8f0\x1fd4e6b2c8a6f\x1f0d4e6b2c8a\x1f6f0d4e6b2
+wrap	bold	40	M01d\x1f4068\x1f5d12\x1fac9f3\x1fe77ff\x1fee0f2\x1fd9b3\x1f9f7b1\x1fc0e8\x1fa8f0d\x1f4e6b\x1f2c8a\x1f6f0d4\x1fe6b2\x1fc8a6f\x1f0d4e\x1f6b2
+fit	bold	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c…
+fit	bold	84	M01d4068…
+fit	bold	30	M…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	487.812500
+wrap	bold	312	Kernel panic - not syncing: Attempted to kill\x1finit!\x1fexitcode=0x0000000b
+wrap	bold	298	Kernel panic - not syncing: Attempted to\x1fkill\x1finit! exitcode=0x0000000b
+wrap	bold	90	Kernel panic\x1f-\x1fnot syncing:\x1fAttempted\x1fto kill init!\x1fexitcode=0x\x1f0000000b
+wrap	bold	40	Kerne\x1fl\x1fpanic\x1f-\x1fnot\x1fsynci\x1fng:\x1fAtte\x1fmpte\x1fd\x1fto kill\x1finit!\x1fexitc\x1fode=\x1f0x00\x1f0000\x1f0b
+fit	bold	312	Kernel panic - not syncing: Attempted to kil…
+fit	bold	84	Kernel pa…
+fit	bold	30	Ke…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	bold	-	328.515625
+wrap	bold	312	squeeze  the  kerning  pairs  AV To Wa Tt y?\x1fyes!
+wrap	bold	298	squeeze  the  kerning  pairs  AV To Wa Tt y?\x1fyes!
+wrap	bold	90	squeeze  the\x1fkerning \x1fpairs\x1fAV To Wa Tt\x1fy?\x1fyes!
+wrap	bold	40	sque\x1feze\x1fthe \x1fkerni\x1fng\x1fpairs \x1fAV\x1fTo Wa\x1fTt\x1fy?\x1fyes!
+fit	bold	312	squeeze  the  kerning  pairs  AV To Wa Tt y? …
+fit	bold	84	squeeze  t…
+fit	bold	30	sq…
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+wrap	bold	312	first para\x1fsecond para with more words that must wrap\x1fon\x1fits own
+wrap	bold	312	\x1f
+wrap	bold	312	a\x1f
+width	bold	-	0.000000
+wrap	bold	312	
+wrap	bold	298	
+wrap	bold	90	
+wrap	bold	40	
+fit	bold	312	
+fit	bold	84	
+fit	bold	30	
+fit	bold	8	
+fit	bold	6	
+fit	bold	0	
+width	mono	-	33.125000
+wrap	mono	312	Hello
+wrap	mono	298	Hello
+wrap	mono	90	Hello
+wrap	mono	40	Hello
+fit	mono	312	Hello
+fit	mono	84	Hello
+fit	mono	30	Hel…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	72.875000
+wrap	mono	312	Hello World
+wrap	mono	298	Hello World
+wrap	mono	90	Hello World
+wrap	mono	40	Hello\x1fWorld
+fit	mono	312	Hello World
+fit	mono	84	Hello World
+fit	mono	30	Hel…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	86.125000
+wrap	mono	312	a bb ccc dddd
+wrap	mono	298	a bb ccc dddd
+wrap	mono	90	a bb ccc dddd
+wrap	mono	40	a bb\x1fccc\x1fdddd
+fit	mono	312	a bb ccc dddd
+fit	mono	84	a bb ccc dd…
+fit	mono	30	a b…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	66.250000
+wrap	mono	312	reasonable
+wrap	mono	298	reasonable
+wrap	mono	90	reasonable
+wrap	mono	40	reason\x1fable
+fit	mono	312	reasonable
+fit	mono	84	reasonable
+fit	mono	30	rea…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	132.500000
+wrap	mono	312	unreasonable request
+wrap	mono	298	unreasonable request
+wrap	mono	90	unreasonable\x1frequest
+wrap	mono	40	unreas\x1fonable\x1freques\x1ft
+fit	mono	312	unreasonable request
+fit	mono	84	unreasonabl…
+fit	mono	30	unr…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	132.500000
+wrap	mono	312	AVATAR AVATAR AVATAR
+wrap	mono	298	AVATAR AVATAR AVATAR
+wrap	mono	90	AVATAR AVATAR\x1fAVATAR
+wrap	mono	40	AVATAR\x1fAVATAR\x1fAVATAR
+fit	mono	312	AVATAR AVATAR AVATAR
+fit	mono	84	AVATAR AVAT…
+fit	mono	30	AVA…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	178.875000
+wrap	mono	312	ToTa WaWi Totoro Volvo AWAY
+wrap	mono	298	ToTa WaWi Totoro Volvo AWAY
+wrap	mono	90	ToTa WaWi\x1fTotoro\x1fVolvo AWAY
+wrap	mono	40	ToTa\x1fWaWi\x1fTotoro\x1fVolvo\x1fAWAY
+fit	mono	312	ToTa WaWi Totoro Volvo AWAY
+fit	mono	84	ToTa WaWi T…
+fit	mono	30	ToT…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	284.875000
+wrap	mono	312	The quick brown fox jumps over the lazy dog
+wrap	mono	298	The quick brown fox jumps over the lazy dog
+wrap	mono	90	The quick\x1fbrown\x1ffox jumps\x1fover\x1fthe lazy dog
+wrap	mono	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover\x1fthe\x1flazy\x1fdog
+fit	mono	312	The quick brown fox jumps over the lazy dog
+fit	mono	84	The quick b…
+fit	mono	30	The…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	92.750000
+wrap	mono	312	hermes · ready
+wrap	mono	298	hermes · ready
+wrap	mono	90	hermes ·\x1fready
+wrap	mono	40	hermes\x1f·\x1fready
+fit	mono	312	hermes · ready
+fit	mono	84	hermes · re…
+fit	mono	30	her…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	53.000000
+wrap	mono	312	working…
+wrap	mono	298	working…
+wrap	mono	90	working…
+wrap	mono	40	workin\x1fg…
+fit	mono	312	working…
+fit	mono	84	working…
+fit	mono	30	wor…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	112.625000
+wrap	mono	312	…ay justify exact
+wrap	mono	298	…ay justify exact
+wrap	mono	90	…ay justify\x1fexact
+wrap	mono	40	…ay\x1fjustif\x1fy\x1fexact
+fit	mono	312	…ay justify exact
+fit	mono	84	…ay justify…
+fit	mono	30	…ay…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	119.250000
+wrap	mono	312	uname -m → aarch64
+wrap	mono	298	uname -m → aarch64
+wrap	mono	90	uname -m →\x1faarch64
+wrap	mono	40	uname\x1f-m\x1f→\x1faarch6\x1f4
+fit	mono	312	uname -m → aarch64
+fit	mono	84	uname -m → …
+fit	mono	30	una…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	291.500000
+wrap	mono	312	exit code 1: {"output": "…", "exit_code": 1}
+wrap	mono	298	exit code 1: {"output": "…", "exit_code": 1}
+wrap	mono	90	exit code 1:\x1f{"output":\x1f"…",\x1f"exit_code":\x1f1}
+wrap	mono	40	exit\x1fcode\x1f1:\x1f{"outp\x1fut":\x1f"…",\x1f"exit_\x1fcode":\x1f1}
+fit	mono	312	exit code 1: {"output": "…", "exit_code": 1}
+fit	mono	84	exit code 1…
+fit	mono	30	exi…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	212.000000
+wrap	mono	312	https://example.com/path?q=1&x=2
+wrap	mono	298	https://example.com/path?q=1&x=2
+wrap	mono	90	https://examp\x1fle.com/path?q\x1f=1&x=2
+wrap	mono	40	https:\x1f//exam\x1fple.co\x1fm/path\x1f?q=1&x\x1f=2
+fit	mono	312	https://example.com/path?q=1&x=2
+fit	mono	84	https://exa…
+fit	mono	30	htt…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	536.625000
+wrap	mono	312	https://example.com/very/long/path/that/wraps/a\x1fround/and/continues?q=1&x=2#anchor
+wrap	mono	298	https://example.com/very/long/path/that/wrap\x1fs/around/and/continues?q=1&x=2#anchor
+wrap	mono	90	https://examp\x1fle.com/very/l\x1fong/path/that\x1f/wraps/around\x1f/and/continue\x1fs?q=1&x=2#anc\x1fhor
+wrap	mono	40	https:\x1f//exam\x1fple.co\x1fm/very\x1f/long/\x1fpath/t\x1fhat/wr\x1faps/ar\x1found/a\x1fnd/con\x1ftinues\x1f?q=1&x\x1f=2#anc\x1fhor
+fit	mono	312	https://example.com/very/long/path/that/wraps/…
+fit	mono	84	https://exa…
+fit	mono	30	htt…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	477.000000
+wrap	mono	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZSB\x1ficm9rZW4gYXQgYW55IGNvc3Q=
+wrap	mono	298	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBi\x1fZSBicm9rZW4gYXQgYW55IGNvc3Q=
+wrap	mono	90	dGVzdCBiYXNlN\x1fjQgdG9rZW4gdG\x1fhhdCBtdXN0IG5\x1fvdCBiZSBicm9r\x1fZW4gYXQgYW55I\x1fGNvc3Q=
+wrap	mono	40	dGVzdC\x1fBiYXNl\x1fNjQgdG\x1f9rZW4g\x1fdGhhdC\x1fBtdXN0\x1fIG5vdC\x1fBiZSBi\x1fcm9rZW\x1f4gYXQg\x1fYW55IG\x1fNvc3Q=
+fit	mono	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZS…
+fit	mono	84	dGVzdCBiYXN…
+fit	mono	30	dGV…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	6.625000
+wrap	mono	312	x
+wrap	mono	298	x
+wrap	mono	90	x
+wrap	mono	40	x
+fit	mono	312	x
+fit	mono	84	x
+fit	mono	30	x
+fit	mono	8	x
+fit	mono	6	
+fit	mono	0	
+width	mono	-	13.250000
+wrap	mono	312	xx
+wrap	mono	298	xx
+wrap	mono	90	xx
+wrap	mono	40	xx
+fit	mono	312	xx
+fit	mono	84	xx
+fit	mono	30	xx
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	384.250000
+wrap	mono	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	mono	298	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	mono	90	xxxxx\x1fxxxxxxxxxx\x1fxxxxxxxxxxxxx\x1fxxx\x1fxxxxxxxxxxxxx\x1fxxxxxxxxxxx
+wrap	mono	40	xxxxx\x1fxxxxxx\x1fxxxx\x1fxxxxxx\x1fxxxxxx\x1fxxxx\x1fxxxxxx\x1fxxxxxx\x1fxxxxxx\x1fxxxxxx
+fit	mono	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx xxxxxxxxxxxx…
+fit	mono	84	xxxxx xxxxx…
+fit	mono	30	xxx…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	26.500000
+wrap	mono	312	a  b
+wrap	mono	298	a  b
+wrap	mono	90	a  b
+wrap	mono	40	a  b
+fit	mono	312	a  b
+fit	mono	84	a  b
+fit	mono	30	a  b
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	145.750000
+wrap	mono	312	leading and trailing
+wrap	mono	298	leading and trailing
+wrap	mono	90	leading and\x1ftrailing
+wrap	mono	40	leadin\x1fg\x1fand\x1ftraili\x1fng
+fit	mono	312	  leading and trailing
+fit	mono	84	  leading a…
+fit	mono	30	  l…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	99.375000
+wrap	mono	312	trailing spaces
+wrap	mono	298	trailing spaces
+wrap	mono	90	trailing\x1fspaces
+wrap	mono	40	traili\x1fng\x1fspaces
+fit	mono	312	trailing spaces
+fit	mono	84	trailing sp…
+fit	mono	30	tra…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	205.375000
+wrap	mono	312	multiple    internal     spaces
+wrap	mono	298	multiple    internal     spaces
+wrap	mono	90	multiple   \x1finternal\x1fspaces
+wrap	mono	40	multip\x1fle\x1fintern\x1fal\x1fspaces
+fit	mono	312	multiple    internal     spaces
+fit	mono	84	multiple   …
+fit	mono	30	mul…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	278.250000
+wrap	mono	312	mixed case WITH Caps AND digits 0123456789
+wrap	mono	298	mixed case WITH Caps AND digits 0123456789
+wrap	mono	90	mixed case\x1fWITH\x1fCaps AND\x1fdigits\x1f0123456789
+wrap	mono	40	mixed\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f012345\x1f6789
+fit	mono	312	mixed case WITH Caps AND digits 0123456789
+fit	mono	84	mixed case …
+fit	mono	30	mix…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	251.750000
+wrap	mono	312	punct: “quotes”, — dashes — … ellipsis
+wrap	mono	298	punct: “quotes”, — dashes — … ellipsis
+wrap	mono	90	punct:\x1f“quotes”,\x1f— dashes — …\x1fellipsis
+wrap	mono	40	punct:\x1f“quote\x1fs”,\x1f—\x1fdashes\x1f— …\x1fellips\x1fis
+fit	mono	312	punct: “quotes”, — dashes — … ellipsis
+fit	mono	84	punct: “quo…
+fit	mono	30	pun…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	26.500000
+wrap	mono	312	中文测试
+wrap	mono	298	中文测试
+wrap	mono	90	中文测试
+wrap	mono	40	中文测试
+fit	mono	312	中文测试
+fit	mono	84	中文测试
+fit	mono	30	中文测试
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	364.375000
+wrap	mono	312	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
+wrap	mono	298	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
+wrap	mono	90	中文 mixed with\x1fLatin\x1fwords in one\x1fflowing\x1fparagraph\x1fline
+wrap	mono	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin\x1fone\x1fflowin\x1fg\x1fparagr\x1faph\x1fline
+fit	mono	312	中文 mixed with Latin words in one flowing parag…
+fit	mono	84	中文 mixed wi…
+fit	mono	30	中文 …
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	324.625000
+wrap	mono	312	CJK without spaces\x1f中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	mono	298	CJK without spaces\x1f中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	mono	90	CJK without\x1fspaces\x1f中文中文中文中文中文中文中\x1f文中文中文中文中文中文中文\x1f中文中文
+wrap	mono	40	CJK\x1fwithou\x1ft\x1fspaces\x1f中文中文中文\x1f中文中文中文\x1f中文中文中文\x1f中文中文中文\x1f中文中文中文
+fit	mono	312	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中文中…
+fit	mono	84	CJK without…
+fit	mono	30	CJK…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	172.250000
+wrap	mono	312	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	mono	298	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	mono	90	日本語のテキストは、語間で\x1fはなく行幅で折り返します。
+wrap	mono	40	日本語のテキ\x1fストは、語間\x1fではなく行幅\x1fで折り返しま\x1fす。
+fit	mono	312	日本語のテキストは、語間ではなく行幅で折り返します。
+fit	mono	84	日本語のテキストは、語…
+fit	mono	30	日本語…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	125.875000
+wrap	mono	312	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	mono	298	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	mono	90	한국어 텍스트도 줄바꿈이\x1f필요합니다
+wrap	mono	40	한국어\x1f텍스트도\x1f줄바꿈이\x1f필요합니다
+fit	mono	312	한국어 텍스트도 줄바꿈이 필요합니다
+fit	mono	84	한국어 텍스트도 줄바…
+fit	mono	30	한국어…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	145.750000
+wrap	mono	312	Русский текст в строке
+wrap	mono	298	Русский текст в строке
+wrap	mono	90	Русский текст\x1fв\x1fстроке
+wrap	mono	40	Русски\x1fй\x1fтекст\x1fв\x1fстроке
+fit	mono	312	Русский текст в строке
+fit	mono	84	Русский тек…
+fit	mono	30	Рус…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	53.000000
+wrap	mono	312	ελληνικά
+wrap	mono	298	ελληνικά
+wrap	mono	90	ελληνικά
+wrap	mono	40	ελληνι\x1fκά
+fit	mono	312	ελληνικά
+fit	mono	84	ελληνικά
+fit	mono	30	ελλ…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	13.250000
+wrap	mono	312	
+wrap	mono	298	
+wrap	mono	90	
+wrap	mono	40	
+fit	mono	312	  
+fit	mono	84	  
+fit	mono	30	  
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	0.000000
+wrap	mono	312	​
+wrap	mono	298	​
+wrap	mono	90	​
+wrap	mono	40	​
+fit	mono	312	​
+fit	mono	84	​
+fit	mono	30	​
+fit	mono	8	​
+fit	mono	6	
+fit	mono	0	
+width	mono	-	6.625000
+wrap	mono	312	a
+wrap	mono	298	a
+wrap	mono	90	a
+wrap	mono	40	a
+fit	mono	312	a
+fit	mono	84	a
+fit	mono	30	a
+fit	mono	8	a
+fit	mono	6	
+fit	mono	0	
+width	mono	-	6.625000
+wrap	mono	312	
+wrap	mono	298	
+wrap	mono	90	
+wrap	mono	40	
+fit	mono	312	 
+fit	mono	84	 
+fit	mono	30	 
+fit	mono	8	 
+fit	mono	6	
+fit	mono	0	
+width	mono	-	86.125000
+wrap	mono	312	one two three
+wrap	mono	298	one two three
+wrap	mono	90	one two three
+wrap	mono	40	one\x1ftwo\x1fthree
+fit	mono	312	one two three
+fit	mono	84	one two thr…
+fit	mono	30	one…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	53.000000
+wrap	mono	312	line one
+wrap	mono	298	line one
+wrap	mono	90	line one
+wrap	mono	40	line\x1fone
+fit	mono	312	line one
+fit	mono	84	line one
+fit	mono	30	lin…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	53.000000
+wrap	mono	312	line two
+wrap	mono	298	line two
+wrap	mono	90	line two
+wrap	mono	40	line\x1ftwo
+fit	mono	312	line two
+fit	mono	84	line two
+fit	mono	30	lin…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	132.500000
+wrap	mono	312	three with trailing 
+wrap	mono	298	three with trailing 
+wrap	mono	90	three with\x1ftrailing
+wrap	mono	40	three\x1fwith\x1ftraili\x1fng
+fit	mono	312	three with trailing 
+fit	mono	84	three with …
+fit	mono	30	thr…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	132.500000
+wrap	mono	312	tab\tseparated\ttokens
+wrap	mono	298	tab\tseparated\ttokens
+wrap	mono	90	tab\tseparated\x1f\ttokens
+wrap	mono	40	tab\tse\x1fparate\x1fd\ttoke\x1fns
+fit	mono	312	tab\tseparated\ttokens
+fit	mono	84	tab\tseparat…
+fit	mono	30	tab…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	139.125000
+wrap	mono	312	emoji 👍 and ⚑ markers
+wrap	mono	298	emoji 👍 and ⚑ markers
+wrap	mono	90	emoji 👍 and ⚑\x1fmarkers
+wrap	mono	40	emoji\x1f👍\x1fand ⚑\x1fmarker\x1fs
+fit	mono	312	emoji 👍 and ⚑ markers
+fit	mono	84	emoji 👍 and…
+fit	mono	30	emo…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	298.125000
+wrap	mono	312	● done ✗ failed ◐ running ○ idle ◌ generating
+wrap	mono	298	● done ✗ failed ◐ running ○ idle ◌\x1fgenerating
+wrap	mono	90	● done ✗\x1ffailed\x1f◐ running ○\x1fidle\x1f◌ generating
+wrap	mono	40	● done\x1f✗\x1ffailed\x1f◐\x1frunnin\x1fg\x1f○ idle\x1f◌\x1fgenera\x1fting
+fit	mono	312	● done ✗ failed ◐ running ○ idle ◌ generating
+fit	mono	84	● done ✗ fa…
+fit	mono	30	● d…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	119.250000
+wrap	mono	312	› user prompt line
+wrap	mono	298	› user prompt line
+wrap	mono	90	› user prompt\x1fline
+wrap	mono	40	› user\x1fprompt\x1fline
+fit	mono	312	› user prompt line
+fit	mono	84	› user prom…
+fit	mono	30	› u…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	238.500000
+wrap	mono	312	[1]once [2]session [3]always [4]deny
+wrap	mono	298	[1]once [2]session [3]always [4]deny
+wrap	mono	90	[1]once\x1f[2]session\x1f[3]always\x1f[4]deny
+wrap	mono	40	[1]onc\x1fe\x1f[2]ses\x1fsion\x1f[3]alw\x1fays\x1f[4]den\x1fy
+fit	mono	312	[1]once [2]session [3]always [4]deny
+fit	mono	84	[1]once [2]…
+fit	mono	30	[1]…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	324.625000
+wrap	mono	312	"quoted json": {"error": "oom", "exit_code":\x1f137}
+wrap	mono	298	"quoted json": {"error": "oom", "exit_code":\x1f137}
+wrap	mono	90	"quoted\x1fjson":\x1f{"error":\x1f"oom",\x1f"exit_code":\x1f137}
+wrap	mono	40	"quote\x1fd\x1fjson":\x1f{"erro\x1fr":\x1f"oom",\x1f"exit_\x1fcode":\x1f137}
+fit	mono	312	"quoted json": {"error": "oom", "exit_code": 1…
+fit	mono	84	"quoted jso…
+fit	mono	30	"qu…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	510.125000
+wrap	mono	312	aVeryLongUnbrokenCamelCaseIdentifierThatGoesOnA\x1fndOnAndMustBeHardBrokenByWidth
+wrap	mono	298	aVeryLongUnbrokenCamelCaseIdentifierThatGoes\x1fOnAndOnAndMustBeHardBrokenByWidth
+wrap	mono	90	aVeryLongUnbr\x1fokenCamelCase\x1fIdentifierTha\x1ftGoesOnAndOnA\x1fndMustBeHardB\x1frokenByWidth
+wrap	mono	40	aVeryL\x1fongUnb\x1frokenC\x1famelCa\x1fseIden\x1ftifier\x1fThatGo\x1fesOnAn\x1fdOnAnd\x1fMustBe\x1fHardBr\x1fokenBy\x1fWidth
+fit	mono	312	aVeryLongUnbrokenCamelCaseIdentifierThatGoesOn…
+fit	mono	84	aVeryLongUn…
+fit	mono	30	aVe…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	490.250000
+wrap	mono	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4e\x1f6b2c8a6f0d4e6b2c8a6f0d4e6b2
+wrap	mono	298	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0\x1fd4e6b2c8a6f0d4e6b2c8a6f0d4e6b2
+wrap	mono	90	M01d40685d12a\x1fc9f3e77ffee0f\x1f2d9b39f7b1c0e\x1f8a8f0d4e6b2c8\x1fa6f0d4e6b2c8a\x1f6f0d4e6b2
+wrap	mono	40	M01d40\x1f685d12\x1fac9f3e\x1f77ffee\x1f0f2d9b\x1f39f7b1\x1fc0e8a8\x1ff0d4e6\x1fb2c8a6\x1ff0d4e6\x1fb2c8a6\x1ff0d4e6\x1fb2
+fit	mono	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4…
+fit	mono	84	M01d40685d1…
+fit	mono	30	M01…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	470.375000
+wrap	mono	312	Kernel panic - not syncing: Attempted to kill\x1finit!\x1fexitcode=0x0000000b
+wrap	mono	298	Kernel panic - not syncing: Attempted to\x1fkill\x1finit! exitcode=0x0000000b
+wrap	mono	90	Kernel panic\x1f-\x1fnot syncing:\x1fAttempted\x1fto kill init!\x1fexitcode=0x00\x1f00000b
+wrap	mono	40	Kernel\x1fpanic\x1f- not\x1fsyncin\x1fg:\x1fAttemp\x1fted\x1fto\x1fkill\x1finit!\x1fexitco\x1fde=0x0\x1f000000\x1fb
+fit	mono	312	Kernel panic - not syncing: Attempted to kill …
+fit	mono	84	Kernel pani…
+fit	mono	30	Ker…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+width	mono	-	324.625000
+wrap	mono	312	squeeze  the  kerning  pairs  AV To Wa Tt y?\x1fyes!
+wrap	mono	298	squeeze  the  kerning  pairs  AV To Wa Tt y?\x1fyes!
+wrap	mono	90	squeeze  the \x1fkerning\x1fpairs  AV To\x1fWa\x1fTt y? yes!
+wrap	mono	40	squeez\x1fe\x1fthe \x1fkernin\x1fg\x1fpairs \x1fAV\x1fTo Wa\x1fTt\x1fy?\x1fyes!
+fit	mono	312	squeeze  the  kerning  pairs  AV To Wa Tt y? y…
+fit	mono	84	squeeze  th…
+fit	mono	30	squ…
+fit	mono	8	…
+fit	mono	6	
+fit	mono	0	
+wrap	mono	312	first para\x1fsecond para with more words that must wrap on\x1fits\x1fown
+wrap	mono	312	\x1f
+wrap	mono	312	a\x1f
+width	mono	-	0.000000
+wrap	mono	312	
+wrap	mono	298	
+wrap	mono	90	
+wrap	mono	40	
+fit	mono	312	
+fit	mono	84	
+fit	mono	30	
+fit	mono	8	
+fit	mono	6	
+fit	mono	0	
+width	prose	-	30.421875
+wrap	prose	312	Hello
+wrap	prose	298	Hello
+wrap	prose	90	Hello
+wrap	prose	40	Hello
+fit	prose	312	Hello
+fit	prose	84	Hello
+fit	prose	30	He…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	68.625000
+wrap	prose	312	Hello World
+wrap	prose	298	Hello World
+wrap	prose	90	Hello World
+wrap	prose	40	Hello\x1fWorld
+fit	prose	312	Hello World
+fit	prose	84	Hello World
+fit	prose	30	He…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	84.328125
+wrap	prose	312	a bb ccc dddd
+wrap	prose	298	a bb ccc dddd
+wrap	prose	90	a bb ccc dddd
+wrap	prose	40	a bb\x1fccc\x1fdddd
+fit	prose	312	a bb ccc dddd
+fit	prose	84	a bb ccc dd…
+fit	prose	30	a …
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	66.328125
+wrap	prose	312	reasonable
+wrap	prose	298	reasonable
+wrap	prose	90	reasonable
+wrap	prose	40	reaso\x1fnable
+fit	prose	312	reasonable
+fit	prose	84	reasonable
+fit	prose	30	re…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	131.000000
+wrap	prose	312	unreasonable request
+wrap	prose	298	unreasonable request
+wrap	prose	90	unreasonable\x1frequest
+wrap	prose	40	unrea\x1fsonabl\x1fe\x1freque\x1fst
+fit	prose	312	unreasonable request
+fit	prose	84	unreasonab…
+fit	prose	30	un…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	142.859375
+wrap	prose	312	AVATAR AVATAR AVATAR
+wrap	prose	298	AVATAR AVATAR AVATAR
+wrap	prose	90	AVATAR\x1fAVATAR\x1fAVATAR
+wrap	prose	40	AVATA\x1fR\x1fAVATA\x1fR\x1fAVATA\x1fR
+fit	prose	312	AVATAR AVATAR AVATAR
+fit	prose	84	AVATAR AVA…
+fit	prose	30	AV…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	176.406250
+wrap	prose	312	ToTa WaWi Totoro Volvo AWAY
+wrap	prose	298	ToTa WaWi Totoro Volvo AWAY
+wrap	prose	90	ToTa WaWi\x1fTotoro\x1fVolvo AWAY
+wrap	prose	40	ToTa\x1fWaWi\x1fTotoro\x1fVolvo\x1fAWAY
+fit	prose	312	ToTa WaWi Totoro Volvo AWAY
+fit	prose	84	ToTa WaWi …
+fit	prose	30	To…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	269.968750
+wrap	prose	312	The quick brown fox jumps over the lazy dog
+wrap	prose	298	The quick brown fox jumps over the lazy dog
+wrap	prose	90	The quick\x1fbrown\x1ffox jumps over\x1fthe\x1flazy dog
+wrap	prose	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover\x1fthe\x1flazy\x1fdog
+fit	prose	312	The quick brown fox jumps over the lazy dog
+fit	prose	84	The quick b…
+fit	prose	30	Th…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	90.656250
+wrap	prose	312	hermes · ready
+wrap	prose	298	hermes · ready
+wrap	prose	90	hermes ·\x1fready
+wrap	prose	40	herme\x1fs\x1f·\x1fready
+fit	prose	312	hermes · ready
+fit	prose	84	hermes · re…
+fit	prose	30	he…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	59.609375
+wrap	prose	312	working…
+wrap	prose	298	working…
+wrap	prose	90	working…
+wrap	prose	40	workin\x1fg…
+fit	prose	312	working…
+fit	prose	84	working…
+fit	prose	30	wo…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	103.390625
+wrap	prose	312	…ay justify exact
+wrap	prose	298	…ay justify exact
+wrap	prose	90	…ay justify\x1fexact
+wrap	prose	40	…ay\x1fjustify\x1fexact
+fit	prose	312	…ay justify exact
+fit	prose	84	…ay justify …
+fit	prose	30	……
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	128.046875
+wrap	prose	312	uname -m → aarch64
+wrap	prose	298	uname -m → aarch64
+wrap	prose	90	uname -m →\x1faarch64
+wrap	prose	40	unam\x1fe\x1f-m →\x1faarch\x1f64
+fit	prose	312	uname -m → aarch64
+fit	prose	84	uname -m …
+fit	prose	30	un…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	262.640625
+wrap	prose	312	exit code 1: {"output": "…", "exit_code": 1}
+wrap	prose	298	exit code 1: {"output": "…", "exit_code": 1}
+wrap	prose	90	exit code 1:\x1f{"output":\x1f"…",\x1f"exit_code":\x1f1}
+wrap	prose	40	exit\x1fcode\x1f1:\x1f{"out\x1fput":\x1f"…",\x1f"exit_\x1fcode":\x1f1}
+fit	prose	312	exit code 1: {"output": "…", "exit_code": 1}
+fit	prose	84	exit code 1:…
+fit	prose	30	exi…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	221.375000
+wrap	prose	312	https://example.com/path?q=1&x=2
+wrap	prose	298	https://example.com/path?q=1&x=2
+wrap	prose	90	https://exampl\x1fe.com/path?q\x1f=1&x=2
+wrap	prose	40	https:/\x1f/exam\x1fple.co\x1fm/pat\x1fh?q=1\x1f&x=2
+fit	prose	312	https://example.com/path?q=1&x=2
+fit	prose	84	https://exa…
+fit	prose	30	htt…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	537.281250
+wrap	prose	312	https://example.com/very/long/path/that/wraps/aro\x1fund/and/continues?q=1&x=2#anchor
+wrap	prose	298	https://example.com/very/long/path/that/wraps/a\x1fround/and/continues?q=1&x=2#anchor
+wrap	prose	90	https://exampl\x1fe.com/very/lon\x1fg/path/that/wr\x1faps/around/an\x1fd/continues?q\x1f=1&x=2#anc\x1fhor
+wrap	prose	40	https:/\x1f/exam\x1fple.co\x1fm/ver\x1fy/long\x1f/path/\x1fthat/w\x1fraps/a\x1fround/\x1fand/c\x1fontinu\x1fes?q=\x1f1&x=\x1f2#anc\x1fhor
+fit	prose	312	https://example.com/very/long/path/that/wraps/a…
+fit	prose	84	https://exa…
+fit	prose	30	htt…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	553.171875
+wrap	prose	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vd\x1fCBiZSBicm9rZW4gYXQgYW55IGNvc3Q=
+wrap	prose	298	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5\x1fvdCBiZSBicm9rZW4gYXQgYW55IGNvc3Q=
+wrap	prose	90	dGVzdCBiYXNl\x1fNjQgdG9rZW4\x1fgdGhhdCBtdX\x1fN0IG5vdCBiZS\x1fBicm9rZW4gY\x1fXQgYW55IGNv\x1fc3Q=
+wrap	prose	40	dGVzd\x1fCBiYX\x1fNlNjQ\x1fgdG9r\x1fZW4g\x1fdGhhd\x1fCBtdX\x1fN0IG5\x1fvdCBi\x1fZSBic\x1fm9rZ\x1fW4gY\x1fXQgY\x1fW55IG\x1fNvc3Q\x1f=
+fit	prose	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5…
+fit	prose	84	dGVzdCBiY…
+fit	prose	30	dG…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	7.109375
+wrap	prose	312	x
+wrap	prose	298	x
+wrap	prose	90	x
+wrap	prose	40	x
+fit	prose	312	x
+fit	prose	84	x
+fit	prose	30	x
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	14.218750
+wrap	prose	312	xx
+wrap	prose	298	xx
+wrap	prose	90	xx
+wrap	prose	40	xx
+fit	prose	312	xx
+fit	prose	84	xx
+fit	prose	30	xx
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	402.453125
+wrap	prose	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	prose	298	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	prose	90	xxxxx\x1fxxxxxxxxxx\x1fxxxxxxxxxxxx\x1fxxxx\x1fxxxxxxxxxxxx\x1fxxxxxxxxxxxx
+wrap	prose	40	xxxxx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fxxxxx\x1fxxxx
+fit	prose	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx xxxxxxxxx…
+fit	prose	84	xxxxx xxxx…
+fit	prose	30	xx…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	22.609375
+wrap	prose	312	a  b
+wrap	prose	298	a  b
+wrap	prose	90	a  b
+wrap	prose	40	a  b
+fit	prose	312	a  b
+fit	prose	84	a  b
+fit	prose	30	a  b
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	124.328125
+wrap	prose	312	leading and trailing
+wrap	prose	298	leading and trailing
+wrap	prose	90	leading and\x1ftrailing
+wrap	prose	40	leadin\x1fg\x1fand\x1ftrailin\x1fg
+fit	prose	312	  leading and trailing
+fit	prose	84	  leading an…
+fit	prose	30	  l…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	87.500000
+wrap	prose	312	trailing spaces
+wrap	prose	298	trailing spaces
+wrap	prose	90	trailing spaces
+wrap	prose	40	trailin\x1fg\x1fspace\x1fs
+fit	prose	312	trailing spaces
+fit	prose	84	trailing spa…
+fit	prose	30	tra…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	170.843750
+wrap	prose	312	multiple    internal     spaces
+wrap	prose	298	multiple    internal     spaces
+wrap	prose	90	multiple   \x1finternal\x1fspaces
+wrap	prose	40	multip\x1fle\x1fintern\x1fal\x1fspace\x1fs
+fit	prose	312	multiple    internal     spaces
+fit	prose	84	multiple    i…
+fit	prose	30	m…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	284.296875
+wrap	prose	312	mixed case WITH Caps AND digits 0123456789
+wrap	prose	298	mixed case WITH Caps AND digits 0123456789
+wrap	prose	90	mixed case\x1fWITH\x1fCaps AND\x1fdigits\x1f0123456789
+wrap	prose	40	mixed\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f01234\x1f56789
+fit	prose	312	mixed case WITH Caps AND digits 0123456789
+fit	prose	84	mixed case …
+fit	prose	30	mi…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	237.546875
+wrap	prose	312	punct: “quotes”, — dashes — … ellipsis
+wrap	prose	298	punct: “quotes”, — dashes — … ellipsis
+wrap	prose	90	punct:\x1f“quotes”,\x1f— dashes — …\x1fellipsis
+wrap	prose	40	punct:\x1f“quot\x1fes”,\x1f—\x1fdashe\x1fs\x1f— …\x1fellipsi\x1fs
+fit	prose	312	punct: “quotes”, — dashes — … ellipsis
+fit	prose	84	punct: “quo…
+fit	prose	30	pu…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	28.812500
+wrap	prose	312	中文测试
+wrap	prose	298	中文测试
+wrap	prose	90	中文测试
+wrap	prose	40	中文测试
+fit	prose	312	中文测试
+fit	prose	84	中文测试
+fit	prose	30	中文测试
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	337.046875
+wrap	prose	312	中文 mixed with Latin words in one flowing paragraph\x1fline
+wrap	prose	298	中文 mixed with Latin words in one flowing\x1fparagraph\x1fline
+wrap	prose	90	中文 mixed with\x1fLatin\x1fwords in one\x1fflowing\x1fparagraph line
+wrap	prose	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin\x1fone\x1fflowin\x1fg\x1fparagr\x1faph\x1fline
+fit	prose	312	中文 mixed with Latin words in one flowing paragra…
+fit	prose	84	中文 mixed wi…
+fit	prose	30	中文…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	333.906250
+wrap	prose	312	CJK without spaces\x1f中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	prose	298	CJK without spaces\x1f中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	prose	90	CJK without\x1fspaces\x1f中文中文中文中文中文中文\x1f中文中文中文中文中文中文\x1f中文中文中文
+wrap	prose	40	CJK\x1fwitho\x1fut\x1fspace\x1fs\x1f中文中文中\x1f文中文中文\x1f中文中文中\x1f文中文中文\x1f中文中文中\x1f文中文中文
+fit	prose	312	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中…
+fit	prose	84	CJK without…
+fit	prose	30	CJ…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	187.281250
+wrap	prose	312	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	prose	298	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	prose	90	日本語のテキストは、語間\x1fではなく行幅で折り返しま\x1fす。
+wrap	prose	40	日本語のテ\x1fキストは、\x1f語間ではな\x1fく行幅で折\x1fり返します\x1f。
+fit	prose	312	日本語のテキストは、語間ではなく行幅で折り返します。
+fit	prose	84	日本語のテキストは…
+fit	prose	30	日本…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	126.687500
+wrap	prose	312	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	prose	298	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	prose	90	한국어 텍스트도 줄바꿈이\x1f필요합니다
+wrap	prose	40	한국어\x1f텍스트도\x1f줄바꿈이\x1f필요합니다
+fit	prose	312	한국어 텍스트도 줄바꿈이 필요합니다
+fit	prose	84	한국어 텍스트도 줄…
+fit	prose	30	한국…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	147.281250
+wrap	prose	312	Русский текст в строке
+wrap	prose	298	Русский текст в строке
+wrap	prose	90	Русский текст\x1fв\x1fстроке
+wrap	prose	40	Русск\x1fий\x1fтекст\x1fв\x1fстрок\x1fе
+fit	prose	312	Русский текст в строке
+fit	prose	84	Русский те…
+fit	prose	30	Ру…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	54.062500
+wrap	prose	312	ελληνικά
+wrap	prose	298	ελληνικά
+wrap	prose	90	ελληνικά
+wrap	prose	40	ελληνι\x1fκά
+fit	prose	312	ελληνικά
+fit	prose	84	ελληνικά
+fit	prose	30	ελ…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	7.625000
+wrap	prose	312	
+wrap	prose	298	
+wrap	prose	90	
+wrap	prose	40	
+fit	prose	312	  
+fit	prose	84	  
+fit	prose	30	  
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	0.000000
+wrap	prose	312	​
+wrap	prose	298	​
+wrap	prose	90	​
+wrap	prose	40	​
+fit	prose	312	​
+fit	prose	84	​
+fit	prose	30	​
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	7.359375
+wrap	prose	312	a
+wrap	prose	298	a
+wrap	prose	90	a
+wrap	prose	40	a
+fit	prose	312	a
+fit	prose	84	a
+fit	prose	30	a
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	3.812500
+wrap	prose	312	
+wrap	prose	298	
+wrap	prose	90	
+wrap	prose	40	
+fit	prose	312	 
+fit	prose	84	 
+fit	prose	30	 
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	83.593750
+wrap	prose	312	one two three
+wrap	prose	298	one two three
+wrap	prose	90	one two three
+wrap	prose	40	one\x1ftwo\x1fthree
+fit	prose	312	one two three
+fit	prose	84	one two three
+fit	prose	30	on…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	47.812500
+wrap	prose	312	line one
+wrap	prose	298	line one
+wrap	prose	90	line one
+wrap	prose	40	line\x1fone
+fit	prose	312	line one
+fit	prose	84	line one
+fit	prose	30	lin…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	47.328125
+wrap	prose	312	line two
+wrap	prose	298	line two
+wrap	prose	90	line two
+wrap	prose	40	line\x1ftwo
+fit	prose	312	line two
+fit	prose	84	line two
+fit	prose	30	lin…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	110.875000
+wrap	prose	312	three with trailing 
+wrap	prose	298	three with trailing 
+wrap	prose	90	three with\x1ftrailing
+wrap	prose	40	three\x1fwith\x1ftrailin\x1fg
+fit	prose	312	three with trailing 
+fit	prose	84	three with t…
+fit	prose	30	thr…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	134.562500
+wrap	prose	312	tab\tseparated\ttokens
+wrap	prose	298	tab\tseparated\ttokens
+wrap	prose	90	tab\tseparated\x1f\ttokens
+wrap	prose	40	tab\ts\x1feparat\x1fed\tto\x1fkens
+fit	prose	312	tab\tseparated\ttokens
+fit	prose	84	tab\tsepara…
+fit	prose	30	ta…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	137.984375
+wrap	prose	312	emoji 👍 and ⚑ markers
+wrap	prose	298	emoji 👍 and ⚑ markers
+wrap	prose	90	emoji 👍 and ⚑\x1fmarkers
+wrap	prose	40	emoji\x1f👍\x1fand ⚑\x1fmarke\x1frs
+fit	prose	312	emoji 👍 and ⚑ markers
+fit	prose	84	emoji 👍 and…
+fit	prose	30	e…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	283.046875
+wrap	prose	312	● done ✗ failed ◐ running ○ idle ◌ generating
+wrap	prose	298	● done ✗ failed ◐ running ○ idle ◌ generating
+wrap	prose	90	● done ✗\x1ffailed\x1f◐ running ○\x1fidle\x1f◌ generating
+wrap	prose	40	●\x1fdone\x1f✗\x1ffailed\x1f◐\x1frunnin\x1fg\x1f○ idle\x1f◌\x1fgener\x1fating
+fit	prose	312	● done ✗ failed ◐ running ○ idle ◌ generating
+fit	prose	84	● done ✗ f…
+fit	prose	30	● …
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	107.734375
+wrap	prose	312	› user prompt line
+wrap	prose	298	› user prompt line
+wrap	prose	90	› user prompt\x1fline
+wrap	prose	40	› user\x1fpromp\x1ft\x1fline
+fit	prose	312	› user prompt line
+fit	prose	84	› user prom…
+fit	prose	30	› u…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	223.812500
+wrap	prose	312	[1]once [2]session [3]always [4]deny
+wrap	prose	298	[1]once [2]session [3]always [4]deny
+wrap	prose	90	[1]once\x1f[2]session\x1f[3]always\x1f[4]deny
+wrap	prose	40	[1]onc\x1fe\x1f[2]ses\x1fsion\x1f[3]alw\x1fays\x1f[4]den\x1fy
+fit	prose	312	[1]once [2]session [3]always [4]deny
+fit	prose	84	[1]once [2]…
+fit	prose	30	[1]…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	296.906250
+wrap	prose	312	"quoted json": {"error": "oom", "exit_code": 137}
+wrap	prose	298	"quoted json": {"error": "oom", "exit_code": 137}
+wrap	prose	90	"quoted json":\x1f{"error":\x1f"oom",\x1f"exit_code":\x1f137}
+wrap	prose	40	"quot\x1fed\x1fjson":\x1f{"erro\x1fr":\x1f"oom"\x1f,\x1f"exit_\x1fcode":\x1f137}
+fit	prose	312	"quoted json": {"error": "oom", "exit_code": 137}
+fit	prose	84	"quoted jso…
+fit	prose	30	"q…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	545.859375
+wrap	prose	312	aVeryLongUnbrokenCamelCaseIdentifierThatGoesO\x1fnAndOnAndMustBeHardBrokenByWidth
+wrap	prose	298	aVeryLongUnbrokenCamelCaseIdentifierThatGoe\x1fsOnAndOnAndMustBeHardBrokenByWidth
+wrap	prose	90	aVeryLongUnb\x1frokenCamelCa\x1fseIdentifierTh\x1fatGoesOnAnd\x1fOnAndMustBe\x1fHardBrokenBy\x1fWidth
+wrap	prose	40	aVery\x1fLongU\x1fnbrok\x1fenCa\x1fmelCa\x1fseIden\x1ftifierT\x1fhatGo\x1fesOnA\x1fndOn\x1fAndM\x1fustBe\x1fHardB\x1froken\x1fByWid\x1fth
+fit	prose	312	aVeryLongUnbrokenCamelCaseIdentifierThatGoes…
+fit	prose	84	aVeryLongU…
+fit	prose	30	aV…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	533.343750
+wrap	prose	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f\x1f0d4e6b2c8a6f0d4e6b2c8a6f0d4e6b2
+wrap	prose	298	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a\x1f8f0d4e6b2c8a6f0d4e6b2c8a6f0d4e6b2
+wrap	prose	90	M01d40685d1\x1f2ac9f3e77ffee\x1f0f2d9b39f7b1\x1fc0e8a8f0d4e6\x1fb2c8a6f0d4e6\x1fb2c8a6f0d4e6\x1fb2
+wrap	prose	40	M01d\x1f40685\x1fd12ac\x1f9f3e7\x1f7ffee0\x1ff2d9b\x1f39f7b\x1f1c0e8\x1fa8f0d\x1f4e6b2\x1fc8a6f\x1f0d4e6\x1fb2c8a\x1f6f0d4\x1fe6b2
+fit	prose	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a…
+fit	prose	84	M01d40685…
+fit	prose	30	M0…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	432.515625
+wrap	prose	312	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
+wrap	prose	298	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
+wrap	prose	90	Kernel panic -\x1fnot\x1fsyncing:\x1fAttempted\x1fto kill init!\x1fexitcode=0x0\x1f000000b
+wrap	prose	40	Kernel\x1fpanic\x1f- not\x1fsyncin\x1fg:\x1fAttem\x1fpted\x1fto kill\x1finit!\x1fexitco\x1fde=0x\x1f00000\x1f00b
+fit	prose	312	Kernel panic - not syncing: Attempted to kill init! …
+fit	prose	84	Kernel pani…
+fit	prose	30	Ke…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	prose	-	291.359375
+wrap	prose	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+wrap	prose	298	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+wrap	prose	90	squeeze  the \x1fkerning\x1fpairs  AV To\x1fWa\x1fTt y? yes!
+wrap	prose	40	squee\x1fze\x1fthe \x1fkernin\x1fg\x1fpairs \x1fAV\x1fTo Wa\x1fTt\x1fy?\x1fyes!
+fit	prose	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+fit	prose	84	squeeze  th…
+fit	prose	30	sq…
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+wrap	prose	312	first para\x1fsecond para with more words that must wrap on its\x1fown
+wrap	prose	312	\x1f
+wrap	prose	312	a\x1f
+width	prose	-	0.000000
+wrap	prose	312	
+wrap	prose	298	
+wrap	prose	90	
+wrap	prose	40	
+fit	prose	312	
+fit	prose	84	
+fit	prose	30	
+fit	prose	8	
+fit	prose	6	
+fit	prose	0	
+width	small	-	25.359375
+wrap	small	312	Hello
+wrap	small	298	Hello
+wrap	small	90	Hello
+wrap	small	40	Hello
+fit	small	312	Hello
+fit	small	84	Hello
+fit	small	30	Hello
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	57.203125
+wrap	small	312	Hello World
+wrap	small	298	Hello World
+wrap	small	90	Hello World
+wrap	small	40	Hello\x1fWorld
+fit	small	312	Hello World
+fit	small	84	Hello World
+fit	small	30	Hell…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	70.203125
+wrap	small	312	a bb ccc dddd
+wrap	small	298	a bb ccc dddd
+wrap	small	90	a bb ccc dddd
+wrap	small	40	a bb\x1fccc\x1fdddd
+fit	small	312	a bb ccc dddd
+fit	small	84	a bb ccc dddd
+fit	small	30	a b…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	55.250000
+wrap	small	312	reasonable
+wrap	small	298	reasonable
+wrap	small	90	reasonable
+wrap	small	40	reasona\x1fble
+fit	small	312	reasonable
+fit	small	84	reasonable
+fit	small	30	rea…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	109.125000
+wrap	small	312	unreasonable request
+wrap	small	298	unreasonable request
+wrap	small	90	unreasonable\x1frequest
+wrap	small	40	unreas\x1fonable\x1frequest
+fit	small	312	unreasonable request
+fit	small	84	unreasonable …
+fit	small	30	unr…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	119.125000
+wrap	small	312	AVATAR AVATAR AVATAR
+wrap	small	298	AVATAR AVATAR AVATAR
+wrap	small	90	AVATAR AVATAR\x1fAVATAR
+wrap	small	40	AVATAR\x1fAVATAR\x1fAVATAR
+fit	small	312	AVATAR AVATAR AVATAR
+fit	small	84	AVATAR AVATA…
+fit	small	30	AVA…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	147.046875
+wrap	small	312	ToTa WaWi Totoro Volvo AWAY
+wrap	small	298	ToTa WaWi Totoro Volvo AWAY
+wrap	small	90	ToTa WaWi Totoro\x1fVolvo\x1fAWAY
+wrap	small	40	ToTa\x1fWaWi\x1fTotoro\x1fVolvo\x1fAWAY
+fit	small	312	ToTa WaWi Totoro Volvo AWAY
+fit	small	84	ToTa WaWi Tot…
+fit	small	30	ToT…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	224.906250
+wrap	small	312	The quick brown fox jumps over the lazy dog
+wrap	small	298	The quick brown fox jumps over the lazy dog
+wrap	small	90	The quick brown\x1ffox\x1fjumps over the\x1flazy\x1fdog
+wrap	small	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover\x1fthe lazy\x1fdog
+fit	small	312	The quick brown fox jumps over the lazy dog
+fit	small	84	The quick bro…
+fit	small	30	The…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	75.484375
+wrap	small	312	hermes · ready
+wrap	small	298	hermes · ready
+wrap	small	90	hermes · ready
+wrap	small	40	hermes\x1f·\x1fready
+fit	small	312	hermes · ready
+fit	small	84	hermes · ready
+fit	small	30	her…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	49.671875
+wrap	small	312	working…
+wrap	small	298	working…
+wrap	small	90	working…
+wrap	small	40	working\x1f…
+fit	small	312	working…
+fit	small	84	working…
+fit	small	30	wor…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	86.140625
+wrap	small	312	…ay justify exact
+wrap	small	298	…ay justify exact
+wrap	small	90	…ay justify exact
+wrap	small	40	…ay\x1fjustify\x1fexact
+fit	small	312	…ay justify exact
+fit	small	84	…ay justify ex…
+fit	small	30	…a…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	106.640625
+wrap	small	312	uname -m → aarch64
+wrap	small	298	uname -m → aarch64
+wrap	small	90	uname -m →\x1faarch64
+wrap	small	40	uname\x1f-m\x1f→\x1faarch6\x1f4
+fit	small	312	uname -m → aarch64
+fit	small	84	uname -m → a…
+fit	small	30	una…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	218.796875
+wrap	small	312	exit code 1: {"output": "…", "exit_code": 1}
+wrap	small	298	exit code 1: {"output": "…", "exit_code": 1}
+wrap	small	90	exit code 1:\x1f{"output":\x1f"…", "exit_code":\x1f1}
+wrap	small	40	exit\x1fcode\x1f1:\x1f{"outp\x1fut":\x1f"…",\x1f"exit_co\x1fde":\x1f1}
+fit	small	312	exit code 1: {"output": "…", "exit_code": 1}
+fit	small	84	exit code 1: {"…
+fit	small	30	exit…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	184.390625
+wrap	small	312	https://example.com/path?q=1&x=2
+wrap	small	298	https://example.com/path?q=1&x=2
+wrap	small	90	https://example.c\x1fom/path?q=1&x\x1f=2
+wrap	small	40	https://\x1fexampl\x1fe.com/\x1fpath?q\x1f=1&x=\x1f2
+fit	small	312	https://example.com/path?q=1&x=2
+fit	small	84	https://exampl…
+fit	small	30	htt…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	447.609375
+wrap	small	312	https://example.com/very/long/path/that/wraps/around/and/c\x1fontinues?q=1&x=2#anchor
+wrap	small	298	https://example.com/very/long/path/that/wraps/around/and\x1f/continues?q=1&x=2#anchor
+wrap	small	90	https://example.c\x1fom/very/long/pat\x1fh/that/wraps/arou\x1fnd/and/continues\x1f?q=1&x=2#anch\x1for
+wrap	small	40	https://\x1fexampl\x1fe.com/v\x1fery/lon\x1fg/path/t\x1fhat/wra\x1fps/arou\x1fnd/and/\x1fcontinu\x1fes?q=1\x1f&x=2#\x1fanchor
+fit	small	312	https://example.com/very/long/path/that/wraps/around/and/…
+fit	small	84	https://exampl…
+fit	small	30	htt…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	460.812500
+wrap	small	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZSBic\x1fm9rZW4gYXQgYW55IGNvc3Q=
+wrap	small	298	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZSBi\x1fcm9rZW4gYXQgYW55IGNvc3Q=
+wrap	small	90	dGVzdCBiYXNlNj\x1fQgdG9rZW4gdGh\x1fhdCBtdXN0IG5vd\x1fCBiZSBicm9rZW4\x1fgYXQgYW55IGNv\x1fc3Q=
+wrap	small	40	dGVzdC\x1fBiYXNl\x1fNjQgdG\x1f9rZW4g\x1fdGhhd\x1fCBtdXN\x1f0IG5vd\x1fCBiZSBi\x1fcm9rZ\x1fW4gYX\x1fQgYW5\x1f5IGNvc\x1f3Q=
+fit	small	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZSBi…
+fit	small	84	dGVzdCBiYXNl…
+fit	small	30	dG…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	5.921875
+wrap	small	312	x
+wrap	small	298	x
+wrap	small	90	x
+wrap	small	40	x
+fit	small	312	x
+fit	small	84	x
+fit	small	30	x
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	11.843750
+wrap	small	312	xx
+wrap	small	298	xx
+wrap	small	90	xx
+wrap	small	40	xx
+fit	small	312	xx
+fit	small	84	xx
+fit	small	30	xx
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	335.218750
+wrap	small	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	small	298	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	small	90	xxxxx\x1fxxxxxxxxxx\x1fxxxxxxxxxxxxxxx\x1fx\x1fxxxxxxxxxxxxxxx\x1fxxxxxxxxx
+wrap	small	40	xxxxx\x1fxxxxxx\x1fxxxx\x1fxxxxxx\x1fxxxxxx\x1fxxxx\x1fxxxxxx\x1fxxxxxx\x1fxxxxxx\x1fxxxxxx
+fit	small	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxx…
+fit	small	84	xxxxx xxxxxx…
+fit	small	30	xxx…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	18.812500
+wrap	small	312	a  b
+wrap	small	298	a  b
+wrap	small	90	a  b
+wrap	small	40	a  b
+fit	small	312	a  b
+fit	small	84	a  b
+fit	small	30	a  b
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	103.562500
+wrap	small	312	leading and trailing
+wrap	small	298	leading and trailing
+wrap	small	90	leading and\x1ftrailing
+wrap	small	40	leading\x1fand\x1ftrailing
+fit	small	312	  leading and trailing
+fit	small	84	  leading and t…
+fit	small	30	  le…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	72.890625
+wrap	small	312	trailing spaces
+wrap	small	298	trailing spaces
+wrap	small	90	trailing spaces
+wrap	small	40	trailing\x1fspaces
+fit	small	312	trailing spaces
+fit	small	84	trailing spaces
+fit	small	30	trail…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	142.312500
+wrap	small	312	multiple    internal     spaces
+wrap	small	298	multiple    internal     spaces
+wrap	small	90	multiple   \x1finternal\x1fspaces
+wrap	small	40	multipl\x1fe\x1finternal\x1fspaces
+fit	small	312	multiple    internal     spaces
+fit	small	84	multiple    inte…
+fit	small	30	mul…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	236.765625
+wrap	small	312	mixed case WITH Caps AND digits 0123456789
+wrap	small	298	mixed case WITH Caps AND digits 0123456789
+wrap	small	90	mixed case WITH\x1fCaps\x1fAND digits\x1f0123456789
+wrap	small	40	mixed\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f012345\x1f6789
+fit	small	312	mixed case WITH Caps AND digits 0123456789
+fit	small	84	mixed case WI…
+fit	small	30	mix…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	197.906250
+wrap	small	312	punct: “quotes”, — dashes — … ellipsis
+wrap	small	298	punct: “quotes”, — dashes — … ellipsis
+wrap	small	90	punct: “quotes”,\x1f—\x1fdashes — …\x1fellipsis
+wrap	small	40	punct:\x1f“quotes\x1f”,\x1f—\x1fdashes\x1f— …\x1fellipsis
+fit	small	312	punct: “quotes”, — dashes — … ellipsis
+fit	small	84	punct: “quote…
+fit	small	30	pun…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	24.000000
+wrap	small	312	中文测试
+wrap	small	298	中文测试
+wrap	small	90	中文测试
+wrap	small	40	中文测试
+fit	small	312	中文测试
+fit	small	84	中文测试
+fit	small	30	中文测试
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	280.765625
+wrap	small	312	中文 mixed with Latin words in one flowing paragraph line
+wrap	small	298	中文 mixed with Latin words in one flowing paragraph line
+wrap	small	90	中文 mixed with\x1fLatin\x1fwords in one\x1fflowing\x1fparagraph line
+wrap	small	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords\x1fin\x1fone\x1fflowing\x1fparagra\x1fph\x1fline
+fit	small	312	中文 mixed with Latin words in one flowing paragraph line
+fit	small	84	中文 mixed with …
+fit	small	30	中文 …
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	278.156250
+wrap	small	312	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	small	298	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	small	90	CJK without\x1fspaces\x1f中文中文中文中文中文中文中文中\x1f文中文中文中文中文中文中文中文
+wrap	small	40	CJK\x1fwithout\x1fspaces\x1f中文中文中文\x1f中文中文中文\x1f中文中文中文\x1f中文中文中文\x1f中文中文中文
+fit	small	312	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+fit	small	84	CJK without sp…
+fit	small	30	CJK …
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	156.000000
+wrap	small	312	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	small	298	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	small	90	日本語のテキストは、語間ではな\x1fく行幅で折り返します。
+wrap	small	40	日本語のテキ\x1fストは、語間\x1fではなく行幅\x1fで折り返しま\x1fす。
+fit	small	312	日本語のテキストは、語間ではなく行幅で折り返します。
+fit	small	84	日本語のテキストは、語間…
+fit	small	30	日本語…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	105.515625
+wrap	small	312	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	small	298	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	small	90	한국어 텍스트도 줄바꿈이\x1f필요합니다
+wrap	small	40	한국어\x1f텍스트도\x1f줄바꿈이\x1f필요합니다
+fit	small	312	한국어 텍스트도 줄바꿈이 필요합니다
+fit	small	84	한국어 텍스트도 줄바꿈이…
+fit	small	30	한국어…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	122.765625
+wrap	small	312	Русский текст в строке
+wrap	small	298	Русский текст в строке
+wrap	small	90	Русский текст в\x1fстроке
+wrap	small	40	Русски\x1fй\x1fтекст в\x1fстроке
+fit	small	312	Русский текст в строке
+fit	small	84	Русский текс…
+fit	small	30	Рус…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	45.062500
+wrap	small	312	ελληνικά
+wrap	small	298	ελληνικά
+wrap	small	90	ελληνικά
+wrap	small	40	ελληνικ\x1fά
+fit	small	312	ελληνικά
+fit	small	84	ελληνικά
+fit	small	30	ελλ…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	6.343750
+wrap	small	312	
+wrap	small	298	
+wrap	small	90	
+wrap	small	40	
+fit	small	312	  
+fit	small	84	  
+fit	small	30	  
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	0.000000
+wrap	small	312	​
+wrap	small	298	​
+wrap	small	90	​
+wrap	small	40	​
+fit	small	312	​
+fit	small	84	​
+fit	small	30	​
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	6.125000
+wrap	small	312	a
+wrap	small	298	a
+wrap	small	90	a
+wrap	small	40	a
+fit	small	312	a
+fit	small	84	a
+fit	small	30	a
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	3.171875
+wrap	small	312	
+wrap	small	298	
+wrap	small	90	
+wrap	small	40	
+fit	small	312	 
+fit	small	84	 
+fit	small	30	 
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	69.656250
+wrap	small	312	one two three
+wrap	small	298	one two three
+wrap	small	90	one two three
+wrap	small	40	one\x1ftwo\x1fthree
+fit	small	312	one two three
+fit	small	84	one two three
+fit	small	30	one…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	39.859375
+wrap	small	312	line one
+wrap	small	298	line one
+wrap	small	90	line one
+wrap	small	40	line one
+fit	small	312	line one
+fit	small	84	line one
+fit	small	30	line…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	39.453125
+wrap	small	312	line two
+wrap	small	298	line two
+wrap	small	90	line two
+wrap	small	40	line two
+fit	small	312	line two
+fit	small	84	line two
+fit	small	30	line…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	92.390625
+wrap	small	312	three with trailing 
+wrap	small	298	three with trailing 
+wrap	small	90	three with trailing
+wrap	small	40	three\x1fwith\x1ftrailing 
+fit	small	312	three with trailing 
+fit	small	84	three with trail…
+fit	small	30	thr…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	112.062500
+wrap	small	312	tab\tseparated\ttokens
+wrap	small	298	tab\tseparated\ttokens
+wrap	small	90	tab\tseparated\tto\x1fkens
+wrap	small	40	tab\tse\x1fparated\x1f\ttokens
+fit	small	312	tab\tseparated\ttokens
+fit	small	84	tab\tseparated…
+fit	small	30	tab…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	114.921875
+wrap	small	312	emoji 👍 and ⚑ markers
+wrap	small	298	emoji 👍 and ⚑ markers
+wrap	small	90	emoji 👍 and ⚑\x1fmarkers
+wrap	small	40	emoji 👍\x1fand\x1f⚑\x1fmarker\x1fs
+fit	small	312	emoji 👍 and ⚑ markers
+fit	small	84	emoji 👍 and ⚑…
+fit	small	30	em…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	235.765625
+wrap	small	312	● done ✗ failed ◐ running ○ idle ◌ generating
+wrap	small	298	● done ✗ failed ◐ running ○ idle ◌ generating
+wrap	small	90	● done ✗ failed\x1f◐\x1frunning ○ idle ◌\x1fgenerating
+wrap	small	40	● done\x1f✗\x1ffailed ◐\x1frunning\x1f○ idle\x1f◌\x1fgenerat\x1fing
+fit	small	312	● done ✗ failed ◐ running ○ idle ◌ generating
+fit	small	84	● done ✗ faile…
+fit	small	30	● d…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	89.750000
+wrap	small	312	› user prompt line
+wrap	small	298	› user prompt line
+wrap	small	90	› user prompt line
+wrap	small	40	› user\x1fprompt\x1fline
+fit	small	312	› user prompt line
+fit	small	84	› user prompt …
+fit	small	30	› us…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	186.437500
+wrap	small	312	[1]once [2]session [3]always [4]deny
+wrap	small	298	[1]once [2]session [3]always [4]deny
+wrap	small	90	[1]once\x1f[2]session\x1f[3]always\x1f[4]deny
+wrap	small	40	[1]once\x1f[2]sessi\x1fon\x1f[3]alwa\x1fys\x1f[4]deny
+fit	small	312	[1]once [2]session [3]always [4]deny
+fit	small	84	[1]once [2]ses…
+fit	small	30	[1]…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	247.328125
+wrap	small	312	"quoted json": {"error": "oom", "exit_code": 137}
+wrap	small	298	"quoted json": {"error": "oom", "exit_code": 137}
+wrap	small	90	"quoted json":\x1f{"error":\x1f"oom",\x1f"exit_code":\x1f137}
+wrap	small	40	"quoted\x1fjson":\x1f{"error"\x1f:\x1f"oom",\x1f"exit_co\x1fde":\x1f137}
+fit	small	312	"quoted json": {"error": "oom", "exit_code": 137}
+fit	small	84	"quoted json":…
+fit	small	30	"qu…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	454.781250
+wrap	small	312	aVeryLongUnbrokenCamelCaseIdentifierThatGoesOnAndOnAn\x1fdMustBeHardBrokenByWidth
+wrap	small	298	aVeryLongUnbrokenCamelCaseIdentifierThatGoesOnAndOn\x1fAndMustBeHardBrokenByWidth
+wrap	small	90	aVeryLongUnbrok\x1fenCamelCaseIde\x1fntifierThatGoesO\x1fnAndOnAndMust\x1fBeHardBrokenBy\x1fWidth
+wrap	small	40	aVeryLo\x1fngUnbr\x1fokenCa\x1fmelCas\x1feIdentif\x1fierThat\x1fGoesOn\x1fAndOn\x1fAndMus\x1ftBeHar\x1fdBroke\x1fnByWid\x1fth
+fit	small	312	aVeryLongUnbrokenCamelCaseIdentifierThatGoesOnAndOn…
+fit	small	84	aVeryLongUnb…
+fit	small	30	aVe…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	444.000000
+wrap	small	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4e6b2c8\x1fa6f0d4e6b2c8a6f0d4e6b2
+wrap	small	298	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4e6b\x1f2c8a6f0d4e6b2c8a6f0d4e6b2
+wrap	small	90	M01d40685d12a\x1fc9f3e77ffee0f2d9\x1fb39f7b1c0e8a8f0\x1fd4e6b2c8a6f0d4\x1fe6b2c8a6f0d4e6\x1fb2
+wrap	small	40	M01d4\x1f0685d1\x1f2ac9f3\x1fe77ffee\x1f0f2d9b\x1f39f7b1\x1fc0e8a8\x1ff0d4e6\x1fb2c8a6\x1ff0d4e6\x1fb2c8a6\x1ff0d4e6\x1fb2
+fit	small	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4e6b2…
+fit	small	84	M01d40685d1…
+fit	small	30	M0…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	360.343750
+wrap	small	312	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
+wrap	small	298	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
+wrap	small	90	Kernel panic - not\x1fsyncing:\x1fAttempted to kill\x1finit!\x1fexitcode=0x0000\x1f000b
+wrap	small	40	Kernel\x1fpanic\x1f- not\x1fsyncing\x1f:\x1fAttemp\x1fted\x1fto kill\x1finit!\x1fexitcod\x1fe=0x00\x1f00000b
+fit	small	312	Kernel panic - not syncing: Attempted to kill init! exitcode=…
+fit	small	84	Kernel panic - …
+fit	small	30	Ker…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	small	-	242.687500
+wrap	small	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+wrap	small	298	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+wrap	small	90	squeeze  the \x1fkerning\x1fpairs  AV To Wa Tt\x1fy?\x1fyes!
+wrap	small	40	squeez\x1fe\x1fthe \x1fkerning\x1fpairs \x1fAV\x1fTo Wa\x1fTt\x1fy? yes!
+fit	small	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+fit	small	84	squeeze  the  …
+fit	small	30	squ…
+fit	small	8	
+fit	small	6	
+fit	small	0	
+wrap	small	312	first para\x1fsecond para with more words that must wrap on its own
+wrap	small	312	\x1f
+wrap	small	312	a\x1f
+width	small	-	0.000000
+wrap	small	312	
+wrap	small	298	
+wrap	small	90	
+wrap	small	40	
+fit	small	312	
+fit	small	84	
+fit	small	30	
+fit	small	8	
+fit	small	6	
+fit	small	0	
+width	tiny	-	22.796875
+wrap	tiny	312	Hello
+wrap	tiny	298	Hello
+wrap	tiny	90	Hello
+wrap	tiny	40	Hello
+fit	tiny	312	Hello
+fit	tiny	84	Hello
+fit	tiny	30	Hello
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	51.453125
+wrap	tiny	312	Hello World
+wrap	tiny	298	Hello World
+wrap	tiny	90	Hello World
+wrap	tiny	40	Hello\x1fWorld
+fit	tiny	312	Hello World
+fit	tiny	84	Hello World
+fit	tiny	30	Hell…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	63.265625
+wrap	tiny	312	a bb ccc dddd
+wrap	tiny	298	a bb ccc dddd
+wrap	tiny	90	a bb ccc dddd
+wrap	tiny	40	a bb ccc\x1fdddd
+fit	tiny	312	a bb ccc dddd
+fit	tiny	84	a bb ccc dddd
+fit	tiny	30	a bb…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	49.703125
+wrap	tiny	312	reasonable
+wrap	tiny	298	reasonable
+wrap	tiny	90	reasonable
+wrap	tiny	40	reasona\x1fble
+fit	tiny	312	reasonable
+fit	tiny	84	reasonable
+fit	tiny	30	reas…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	98.171875
+wrap	tiny	312	unreasonable request
+wrap	tiny	298	unreasonable request
+wrap	tiny	90	unreasonable\x1frequest
+wrap	tiny	40	unreaso\x1fnable\x1frequest
+fit	tiny	312	unreasonable request
+fit	tiny	84	unreasonable re…
+fit	tiny	30	unre…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	107.156250
+wrap	tiny	312	AVATAR AVATAR AVATAR
+wrap	tiny	298	AVATAR AVATAR AVATAR
+wrap	tiny	90	AVATAR AVATAR\x1fAVATAR
+wrap	tiny	40	AVATAR\x1fAVATAR\x1fAVATAR
+fit	tiny	312	AVATAR AVATAR AVATAR
+fit	tiny	84	AVATAR AVATAR …
+fit	tiny	30	AVA…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	132.312500
+wrap	tiny	312	ToTa WaWi Totoro Volvo AWAY
+wrap	tiny	298	ToTa WaWi Totoro Volvo AWAY
+wrap	tiny	90	ToTa WaWi Totoro\x1fVolvo\x1fAWAY
+wrap	tiny	40	ToTa\x1fWaWi\x1fTotoro\x1fVolvo\x1fAWAY
+fit	tiny	312	ToTa WaWi Totoro Volvo AWAY
+fit	tiny	84	ToTa WaWi Totor…
+fit	tiny	30	ToTa…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	202.406250
+wrap	tiny	312	The quick brown fox jumps over the lazy dog
+wrap	tiny	298	The quick brown fox jumps over the lazy dog
+wrap	tiny	90	The quick brown\x1ffox\x1fjumps over the lazy\x1fdog
+wrap	tiny	40	The\x1fquick\x1fbrown\x1ffox\x1fjumps\x1fover\x1fthe lazy\x1fdog
+fit	tiny	312	The quick brown fox jumps over the lazy dog
+fit	tiny	84	The quick brown…
+fit	tiny	30	The …
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	67.937500
+wrap	tiny	312	hermes · ready
+wrap	tiny	298	hermes · ready
+wrap	tiny	90	hermes · ready
+wrap	tiny	40	hermes ·\x1fready
+fit	tiny	312	hermes · ready
+fit	tiny	84	hermes · ready
+fit	tiny	30	her…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	44.703125
+wrap	tiny	312	working…
+wrap	tiny	298	working…
+wrap	tiny	90	working…
+wrap	tiny	40	working\x1f…
+fit	tiny	312	working…
+fit	tiny	84	working…
+fit	tiny	30	wor…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	77.531250
+wrap	tiny	312	…ay justify exact
+wrap	tiny	298	…ay justify exact
+wrap	tiny	90	…ay justify exact
+wrap	tiny	40	…ay\x1fjustify\x1fexact
+fit	tiny	312	…ay justify exact
+fit	tiny	84	…ay justify exact
+fit	tiny	30	…ay…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	95.984375
+wrap	tiny	312	uname -m → aarch64
+wrap	tiny	298	uname -m → aarch64
+wrap	tiny	90	uname -m →\x1faarch64
+wrap	tiny	40	uname\x1f-m\x1f→\x1faarch64
+fit	tiny	312	uname -m → aarch64
+fit	tiny	84	uname -m → aar…
+fit	tiny	30	una…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	196.890625
+wrap	tiny	312	exit code 1: {"output": "…", "exit_code": 1}
+wrap	tiny	298	exit code 1: {"output": "…", "exit_code": 1}
+wrap	tiny	90	exit code 1:\x1f{"output":\x1f"…", "exit_code":\x1f1}
+wrap	tiny	40	exit\x1fcode\x1f1:\x1f{"output\x1f":\x1f"…",\x1f"exit_co\x1fde":\x1f1}
+fit	tiny	312	exit code 1: {"output": "…", "exit_code": 1}
+fit	tiny	84	exit code 1: {"o…
+fit	tiny	30	exit …
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	165.953125
+wrap	tiny	312	https://example.com/path?q=1&x=2
+wrap	tiny	298	https://example.com/path?q=1&x=2
+wrap	tiny	90	https://example.co\x1fm/path?q=1&x=2
+wrap	tiny	40	https://e\x1fxample.\x1fcom/pat\x1fh?q=1&\x1fx=2
+fit	tiny	312	https://example.com/path?q=1&x=2
+fit	tiny	84	https://example.…
+fit	tiny	30	http…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	402.765625
+wrap	tiny	312	https://example.com/very/long/path/that/wraps/around/and/continue\x1fs?q=1&x=2#anchor
+wrap	tiny	298	https://example.com/very/long/path/that/wraps/around/and/conti\x1fnues?q=1&x=2#anchor
+wrap	tiny	90	https://example.co\x1fm/very/long/path/th\x1fat/wraps/around/an\x1fd/continues?q=1&x\x1f=2#anchor
+wrap	tiny	40	https://e\x1fxample.\x1fcom/ver\x1fy/long/p\x1fath/that/\x1fwraps/ar\x1found/an\x1fd/contin\x1fues?q=1\x1f&x=2#a\x1fnchor
+fit	tiny	312	https://example.com/very/long/path/that/wraps/around/and/contin…
+fit	tiny	84	https://example.…
+fit	tiny	30	http…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	414.796875
+wrap	tiny	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZSBicm9rZW4\x1fgYXQgYW55IGNvc3Q=
+wrap	tiny	298	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZSBicm9rZ\x1fW4gYXQgYW55IGNvc3Q=
+wrap	tiny	90	dGVzdCBiYXNlNjQg\x1fdG9rZW4gdGhhdC\x1fBtdXN0IG5vdCBiZS\x1fBicm9rZW4gYXQgY\x1fW55IGNvc3Q=
+wrap	tiny	40	dGVzdC\x1fBiYXNlNj\x1fQgdG9r\x1fZW4gdG\x1fhhdCBtd\x1fXN0IG5v\x1fdCBiZSB\x1ficm9rZ\x1fW4gYXQ\x1fgYW55I\x1fGNvc3Q\x1f=
+fit	tiny	312	dGVzdCBiYXNlNjQgdG9rZW4gdGhhdCBtdXN0IG5vdCBiZSBicm9rZ…
+fit	tiny	84	dGVzdCBiYXNlNj…
+fit	tiny	30	dGV…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	5.328125
+wrap	tiny	312	x
+wrap	tiny	298	x
+wrap	tiny	90	x
+wrap	tiny	40	x
+fit	tiny	312	x
+fit	tiny	84	x
+fit	tiny	30	x
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	10.656250
+wrap	tiny	312	xx
+wrap	tiny	298	xx
+wrap	tiny	90	xx
+wrap	tiny	40	xx
+fit	tiny	312	xx
+fit	tiny	84	xx
+fit	tiny	30	xx
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	301.625000
+wrap	tiny	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxx
+wrap	tiny	298	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxxxxxxxxxx
+wrap	tiny	90	xxxxx xxxxxxxxxx\x1fxxxxxxxxxxxxxxxx\x1fxxxxxxxxxxxxxxxx\x1fxxxxxxxx
+wrap	tiny	40	xxxxx\x1fxxxxxxx\x1fxxx\x1fxxxxxxx\x1fxxxxxxx\x1fxx\x1fxxxxxxx\x1fxxxxxxx\x1fxxxxxxx\x1fxxx
+fit	tiny	312	xxxxx xxxxxxxxxx xxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxx
+fit	tiny	84	xxxxx xxxxxxxx…
+fit	tiny	30	xxx…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	16.953125
+wrap	tiny	312	a  b
+wrap	tiny	298	a  b
+wrap	tiny	90	a  b
+wrap	tiny	40	a  b
+fit	tiny	312	a  b
+fit	tiny	84	a  b
+fit	tiny	30	a  b
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	93.234375
+wrap	tiny	312	leading and trailing
+wrap	tiny	298	leading and trailing
+wrap	tiny	90	leading and trailing
+wrap	tiny	40	leading\x1fand\x1ftrailing
+fit	tiny	312	  leading and trailing
+fit	tiny	84	  leading and tra…
+fit	tiny	30	  lea…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	65.625000
+wrap	tiny	312	trailing spaces
+wrap	tiny	298	trailing spaces
+wrap	tiny	90	trailing spaces
+wrap	tiny	40	trailing\x1fspaces
+fit	tiny	312	trailing spaces
+fit	tiny	84	trailing spaces
+fit	tiny	30	traili…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	128.109375
+wrap	tiny	312	multiple    internal     spaces
+wrap	tiny	298	multiple    internal     spaces
+wrap	tiny	90	multiple    internal  \x1fspaces
+wrap	tiny	40	multiple \x1finternal \x1fspaces
+fit	tiny	312	multiple    internal     spaces
+fit	tiny	84	multiple    intern…
+fit	tiny	30	mult…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	213.109375
+wrap	tiny	312	mixed case WITH Caps AND digits 0123456789
+wrap	tiny	298	mixed case WITH Caps AND digits 0123456789
+wrap	tiny	90	mixed case WITH\x1fCaps\x1fAND digits\x1f0123456789
+wrap	tiny	40	mixed\x1fcase\x1fWITH\x1fCaps\x1fAND\x1fdigits\x1f012345\x1f6789
+fit	tiny	312	mixed case WITH Caps AND digits 0123456789
+fit	tiny	84	mixed case WIT…
+fit	tiny	30	mix…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	178.109375
+wrap	tiny	312	punct: “quotes”, — dashes — … ellipsis
+wrap	tiny	298	punct: “quotes”, — dashes — … ellipsis
+wrap	tiny	90	punct: “quotes”, —\x1fdashes\x1f— … ellipsis
+wrap	tiny	40	punct:\x1f“quotes”\x1f,\x1f—\x1fdashes\x1f— …\x1fellipsis
+fit	tiny	312	punct: “quotes”, — dashes — … ellipsis
+fit	tiny	84	punct: “quotes”,…
+fit	tiny	30	pun…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	21.625000
+wrap	tiny	312	中文测试
+wrap	tiny	298	中文测试
+wrap	tiny	90	中文测试
+wrap	tiny	40	中文测试
+fit	tiny	312	中文测试
+fit	tiny	84	中文测试
+fit	tiny	30	中文测试
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	252.718750
+wrap	tiny	312	中文 mixed with Latin words in one flowing paragraph line
+wrap	tiny	298	中文 mixed with Latin words in one flowing paragraph line
+wrap	tiny	90	中文 mixed with Latin\x1fwords\x1fin one flowing\x1fparagraph\x1fline
+wrap	tiny	40	中文\x1fmixed\x1fwith\x1fLatin\x1fwords in\x1fone\x1fflowing\x1fparagra\x1fph\x1fline
+fit	tiny	312	中文 mixed with Latin words in one flowing paragraph line
+fit	tiny	84	中文 mixed with L…
+fit	tiny	30	中文 …
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	250.531250
+wrap	tiny	312	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	tiny	298	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+wrap	tiny	90	CJK without spaces\x1f中文中文中文中文中文中文中文中文\x1f中文中文中文中文中文中文中文
+wrap	tiny	40	CJK\x1fwithout\x1fspaces\x1f中文中文中文中\x1f文中文中文中文\x1f中文中文中文中\x1f文中文中文中文\x1f中文
+fit	tiny	312	CJK without spaces 中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文
+fit	tiny	84	CJK without spa…
+fit	tiny	30	CJK …
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	140.562500
+wrap	tiny	312	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	tiny	298	日本語のテキストは、語間ではなく行幅で折り返します。
+wrap	tiny	90	日本語のテキストは、語間ではなく\x1f行幅で折り返します。
+wrap	tiny	40	日本語のテキス\x1fトは、語間では\x1fなく行幅で折り\x1f返します。
+fit	tiny	312	日本語のテキストは、語間ではなく行幅で折り返します。
+fit	tiny	84	日本語のテキストは、語間で…
+fit	tiny	30	日本語…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	95.078125
+wrap	tiny	312	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	tiny	298	한국어 텍스트도 줄바꿈이 필요합니다
+wrap	tiny	90	한국어 텍스트도 줄바꿈이\x1f필요합니다
+wrap	tiny	40	한국어\x1f텍스트도\x1f줄바꿈이\x1f필요합니다
+fit	tiny	312	한국어 텍스트도 줄바꿈이 필요합니다
+fit	tiny	84	한국어 텍스트도 줄바꿈이 필…
+fit	tiny	30	한국어 …
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	110.468750
+wrap	tiny	312	Русский текст в строке
+wrap	tiny	298	Русский текст в строке
+wrap	tiny	90	Русский текст в\x1fстроке
+wrap	tiny	40	Русский\x1fтекст\x1fв\x1fстроке
+fit	tiny	312	Русский текст в строке
+fit	tiny	84	Русский текст …
+fit	tiny	30	Русс…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	40.531250
+wrap	tiny	312	ελληνικά
+wrap	tiny	298	ελληνικά
+wrap	tiny	90	ελληνικά
+wrap	tiny	40	ελληνικ\x1fά
+fit	tiny	312	ελληνικά
+fit	tiny	84	ελληνικά
+fit	tiny	30	ελλ…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	5.718750
+wrap	tiny	312	
+wrap	tiny	298	
+wrap	tiny	90	
+wrap	tiny	40	
+fit	tiny	312	  
+fit	tiny	84	  
+fit	tiny	30	  
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	0.000000
+wrap	tiny	312	​
+wrap	tiny	298	​
+wrap	tiny	90	​
+wrap	tiny	40	​
+fit	tiny	312	​
+fit	tiny	84	​
+fit	tiny	30	​
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	5.515625
+wrap	tiny	312	a
+wrap	tiny	298	a
+wrap	tiny	90	a
+wrap	tiny	40	a
+fit	tiny	312	a
+fit	tiny	84	a
+fit	tiny	30	a
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	2.859375
+wrap	tiny	312	
+wrap	tiny	298	
+wrap	tiny	90	
+wrap	tiny	40	
+fit	tiny	312	 
+fit	tiny	84	 
+fit	tiny	30	 
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	62.640625
+wrap	tiny	312	one two three
+wrap	tiny	298	one two three
+wrap	tiny	90	one two three
+wrap	tiny	40	one two\x1fthree
+fit	tiny	312	one two three
+fit	tiny	84	one two three
+fit	tiny	30	one …
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	35.828125
+wrap	tiny	312	line one
+wrap	tiny	298	line one
+wrap	tiny	90	line one
+wrap	tiny	40	line one
+fit	tiny	312	line one
+fit	tiny	84	line one
+fit	tiny	30	line …
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	35.484375
+wrap	tiny	312	line two
+wrap	tiny	298	line two
+wrap	tiny	90	line two
+wrap	tiny	40	line two
+fit	tiny	312	line two
+fit	tiny	84	line two
+fit	tiny	30	line …
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	83.140625
+wrap	tiny	312	three with trailing 
+wrap	tiny	298	three with trailing 
+wrap	tiny	90	three with trailing 
+wrap	tiny	40	three\x1fwith\x1ftrailing 
+fit	tiny	312	three with trailing 
+fit	tiny	84	three with trailing 
+fit	tiny	30	thre…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	100.875000
+wrap	tiny	312	tab\tseparated\ttokens
+wrap	tiny	298	tab\tseparated\ttokens
+wrap	tiny	90	tab\tseparated\ttok\x1fens
+wrap	tiny	40	tab\tsep\x1farated\tt\x1fokens
+fit	tiny	312	tab\tseparated\ttokens
+fit	tiny	84	tab\tseparated\tt…
+fit	tiny	30	tab\t…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	103.437500
+wrap	tiny	312	emoji 👍 and ⚑ markers
+wrap	tiny	298	emoji 👍 and ⚑ markers
+wrap	tiny	90	emoji 👍 and ⚑\x1fmarkers
+wrap	tiny	40	emoji 👍\x1fand\x1f⚑\x1fmarkers
+fit	tiny	312	emoji 👍 and ⚑ markers
+fit	tiny	84	emoji 👍 and ⚑ …
+fit	tiny	30	emo…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	212.250000
+wrap	tiny	312	● done ✗ failed ◐ running ○ idle ◌ generating
+wrap	tiny	298	● done ✗ failed ◐ running ○ idle ◌ generating
+wrap	tiny	90	● done ✗ failed ◐\x1frunning\x1f○ idle ◌ generating
+wrap	tiny	40	● done\x1f✗\x1ffailed ◐\x1frunning\x1f○ idle ◌\x1fgenerati\x1fng
+fit	tiny	312	● done ✗ failed ◐ running ○ idle ◌ generating
+fit	tiny	84	● done ✗ failed …
+fit	tiny	30	● d…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	80.765625
+wrap	tiny	312	› user prompt line
+wrap	tiny	298	› user prompt line
+wrap	tiny	90	› user prompt line
+wrap	tiny	40	› user\x1fprompt\x1fline
+fit	tiny	312	› user prompt line
+fit	tiny	84	› user prompt line
+fit	tiny	30	› us…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	167.750000
+wrap	tiny	312	[1]once [2]session [3]always [4]deny
+wrap	tiny	298	[1]once [2]session [3]always [4]deny
+wrap	tiny	90	[1]once [2]session\x1f[3]always\x1f[4]deny
+wrap	tiny	40	[1]once\x1f[2]sessi\x1fon\x1f[3]alway\x1fs\x1f[4]deny
+fit	tiny	312	[1]once [2]session [3]always [4]deny
+fit	tiny	84	[1]once [2]sessi…
+fit	tiny	30	[1]o…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	222.546875
+wrap	tiny	312	"quoted json": {"error": "oom", "exit_code": 137}
+wrap	tiny	298	"quoted json": {"error": "oom", "exit_code": 137}
+wrap	tiny	90	"quoted json":\x1f{"error":\x1f"oom", "exit_code":\x1f137}
+wrap	tiny	40	"quoted\x1fjson":\x1f{"error":\x1f"oom",\x1f"exit_co\x1fde":\x1f137}
+fit	tiny	312	"quoted json": {"error": "oom", "exit_code": 137}
+fit	tiny	84	"quoted json": {…
+fit	tiny	30	"qu…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	409.156250
+wrap	tiny	312	aVeryLongUnbrokenCamelCaseIdentifierThatGoesOnAndOnAndMust\x1fBeHardBrokenByWidth
+wrap	tiny	298	aVeryLongUnbrokenCamelCaseIdentifierThatGoesOnAndOnAndM\x1fustBeHardBrokenByWidth
+wrap	tiny	90	aVeryLongUnbroke\x1fnCamelCaseIdentifi\x1ferThatGoesOnAndO\x1fnAndMustBeHardBr\x1fokenByWidth
+wrap	tiny	40	aVeryLo\x1fngUnbro\x1fkenCam\x1felCaseId\x1fentifierT\x1fhatGoes\x1fOnAndO\x1fnAndMu\x1fstBeHar\x1fdBroken\x1fByWidth
+fit	tiny	312	aVeryLongUnbrokenCamelCaseIdentifierThatGoesOnAndOnAndMu…
+fit	tiny	84	aVeryLongUnbro…
+fit	tiny	30	aVer…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	399.531250
+wrap	tiny	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4e6b2c8a6f0d4\x1fe6b2c8a6f0d4e6b2
+wrap	tiny	298	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4e6b2c8a6f\x1f0d4e6b2c8a6f0d4e6b2
+wrap	tiny	90	M01d40685d12ac9\x1ff3e77ffee0f2d9b39f\x1f7b1c0e8a8f0d4e6b\x1f2c8a6f0d4e6b2c8a\x1f6f0d4e6b2
+wrap	tiny	40	M01d40\x1f685d12a\x1fc9f3e77f\x1ffee0f2d\x1f9b39f7b\x1f1c0e8a8\x1ff0d4e6b\x1f2c8a6f0\x1fd4e6b2c\x1f8a6f0d4\x1fe6b2
+fit	tiny	312	M01d40685d12ac9f3e77ffee0f2d9b39f7b1c0e8a8f0d4e6b2c8a6f0…
+fit	tiny	84	M01d40685d12…
+fit	tiny	30	M01…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	324.234375
+wrap	tiny	312	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
+wrap	tiny	298	Kernel panic - not syncing: Attempted to kill init!\x1fexitcode=0x0000000b
+wrap	tiny	90	Kernel panic - not\x1fsyncing:\x1fAttempted to kill\x1finit!\x1fexitcode=0x00000\x1f00b
+wrap	tiny	40	Kernel\x1fpanic\x1f- not\x1fsyncing:\x1fAttempt\x1fed\x1fto kill\x1finit!\x1fexitcode\x1f=0x000\x1f0000b
+fit	tiny	312	Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000…
+fit	tiny	84	Kernel panic - n…
+fit	tiny	30	Kern…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+width	tiny	-	218.421875
+wrap	tiny	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+wrap	tiny	298	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+wrap	tiny	90	squeeze  the \x1fkerning\x1fpairs  AV To Wa Tt\x1fy?\x1fyes!
+wrap	tiny	40	squeeze\x1fthe \x1fkerning\x1fpairs  AV\x1fTo\x1fWa Tt y?\x1fyes!
+fit	tiny	312	squeeze  the  kerning  pairs  AV To Wa Tt y? yes!
+fit	tiny	84	squeeze  the  ke…
+fit	tiny	30	squ…
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+wrap	tiny	312	first para\x1fsecond para with more words that must wrap on its own
+wrap	tiny	312	\x1f
+wrap	tiny	312	a\x1f
+width	tiny	-	0.000000
+wrap	tiny	312	
+wrap	tiny	298	
+wrap	tiny	90	
+wrap	tiny	40	
+fit	tiny	312	
+fit	tiny	84	
+fit	tiny	30	
+fit	tiny	8	
+fit	tiny	6	
+fit	tiny	0	
+short	-	0	0
+short	-	5	5
+short	-	999	999
+short	-	1000	1k
+short	-	1001	1k
+short	-	1499	1k
+short	-	1500	2k
+short	-	1501	2k
+short	-	2499	2k
+short	-	2500	2k
+short	-	9999	10k
+short	-	12345	12k
+short	-	999499	999k
+short	-	999500	1.0M
+short	-	1049999	1.0M
+short	-	1050000	1.1M
+short	-	12345678	12.3M
+short	-	-5	-5
+as_text	-	c0	
+as_text	-	c1	
+as_text	-	c2	plain text
+as_text	-	c3	  padded  
+as_text	-	c4	5
+as_text	-	c5	-7
+as_text	-	c6	2.5
+as_text	-	c7	2.0
+as_text	-	c8	1e-05
+as_text	-	c9	1e+16
+as_text	-	c10	True
+as_text	-	c11	[1, "a", null]
+as_text	-	c12	{"k": 1, "j": [true, 2.0]}
+as_text	-	c13	{"error": "oops", "exit_code": 1}
+as_text	-	c14	{"output": "line1\\nline2", "exit_code": 137}
+as_text	-	c15	{"nested": {"x": [1.5, "中文"]}}
+pack	-	13,17,23	2178
+pack	-	235,241,247	61342
+pack	-	110,119,131	27568
+pack	-	99,108,120	25455
+pack	-	45,212,191	11959
+pack	-	251,191,36	64996
+pack	-	248,113,113	64398
+pack	-	74,222,128	20208
+pack	-	22,27,34	4292
+pack	-	38,45,55	8550
+pack	-	0,0,0	0
+pack	-	255,255,255	65535
+pack	-	1,2,3	0
+pack	-	128,128,128	33808
+pack	-	255,0,0	63488
+pack	-	0,255,0	2016
+pack	-	0,0,255	31
+pack	-	0,255,0	2016
+pack	-	10,245,17	4002
+pack	-	20,235,34	5956
+pack	-	30,225,51	7942
+pack	-	40,215,68	11944
+pack	-	50,205,85	13930
+pack	-	60,195,102	15884
+pack	-	70,185,119	17870
+pack	-	80,175,136	21873
+pack	-	90,165,153	23859
+pack	-	100,155,170	25813
+pack	-	110,145,187	27799
+pack	-	120,135,204	31801
+pack	-	130,125,221	33787
+pack	-	140,115,238	35741
+pack	-	150,105,255	37727
+pack	-	160,95,16	41698
+pack	-	170,85,33	43684
+pack	-	180,75,50	45638
+pack	-	190,65,67	47624
+pack	-	200,55,84	51626
+pack	-	210,45,101	53612
+pack	-	220,35,118	55566
+pack	-	230,25,135	57552
+pack	-	240,15,152	61555
