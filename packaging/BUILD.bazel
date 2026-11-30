@@ -1,12 +1,16 @@
 # The TinyHermes .deb and the store asset set.
 #
-# The deb is what P0 proves on the Zero: /usr/bin/tinyhermes (the spike
-# binary), /usr/share/APPLaunch/applications/tinyhermes.desktop — plain, no
-# X-Gh0st-* keys — and the tile icon at the store-precedent image path.
+# The deb is the shipped install: /usr/bin/tinyhermes, exactly one desktop
+# entry at /usr/share/APPLaunch/applications/tinyhermes.desktop (the store
+# requires that path; it carries the X-Gh0st-* grid keys itself, since the
+# shell scans both that folder and /usr/share/gh0st/applications and a
+# second entry would show a duplicate tile), and the tile icon at the
+# store-precedent image path.
 #
 # `assets` is the store file set, not part of the deb: the 256x256 icon and
-# the 320x170 device captures for the submission (P5 adds screenshots and
-# sizes the icon; the deb carries the current 100x100 placeholder).
+# the 320x170 device captures for the submission. The metadata itself is the
+# root `app-builder.json`; `czdev publish --deb` reads its store section and
+# the referenced files from the checkout root.
 
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_filegroup", "pkg_files")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
@@ -32,8 +36,8 @@ pkg_files(
 )
 
 # The tile icon, at the store-precedent path (clawputer et al.); the desktop
-# entry points at it. P5 replaces the 100x100 placeholder PNG with the
-# required 256x256 one; the path stays.
+# entry points at it. 256x256 since P5, the store-recommended size; the
+# launcher downscales. The path stays.
 pkg_files(
     name = "usr_share_applaunch_share_images",
     srcs = ["tinyhermes.png"],
@@ -61,6 +65,13 @@ pkg_deb(
     version = "0.1.0-1",
     architecture = "arm64",
     maintainer = "pondycrane <pondycrane@gmail.com>",
+    # The accepted-package precedent (clawputer, card-pi): the launcher's own
+    # section, no Depends at all — the payload is one static binary plus the
+    # desktop file and the icon. rules_pkg's data tar is built root-owned,
+    # which is what `dpkg-deb --root-owner-group` produces.
+    section = "APPLaunch",
+    priority = "optional",
+    homepage = "https://github.com/pondycrane/hermes-cardputer-zero",
     description = """Chat with your Hermes agent from the Cardputer Zero.""",
     data = ":payload_tar",
 )
@@ -69,5 +80,5 @@ filegroup(
     name = "assets",
     srcs = [
         "tinyhermes.png",
-    ],
+    ] + glob(["screenshots/*.png"]),
 )
