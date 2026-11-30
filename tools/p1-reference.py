@@ -80,7 +80,9 @@ def main():
     d.line([0, H - INPUT_H - 1, W, H - INPUT_H - 1], fill=RULE)
     d.rectangle([0, H - INPUT_H, W, H], fill=PANEL)
     d.text((PAD_X, H - INPUT_H + 1), "›", font=F_BOLD, fill=TEAL)
-    d.text((PAD_X + 12, H - INPUT_H + 1), "ask hermes…", font=F_PROSE, fill=DIM)
+    # zeroagent draws the hint at x0 + 5, right of where the caret sits
+    # with no input (cx = x0 + getlength(shown) = x0)
+    d.text((PAD_X + 17, H - INPUT_H + 1), "ask hermes…", font=F_PROSE, fill=DIM)
     # final demo frame: caret off
     img.save(out)
     print(out)

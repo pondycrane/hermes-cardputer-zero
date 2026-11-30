@@ -18,6 +18,7 @@ use tinyhermes_panel::layout::{fit, wrap};
 use tinyhermes_panel::metrics::Metrics;
 use tinyhermes_panel::screen::Screen;
 use tinyhermes_panel::theme::*;
+use tinyhermes_panel::{PANEL_H, PANEL_W};
 
 /// One laid-out row: text, colour, face, px size.
 type Row = (String, u16, usize);
@@ -84,24 +85,31 @@ fn render_frame(
     let mono = fonts.mono.px(MONO_PX);
     let small = fonts.small.px(SMALL_PX);
     let tiny = fonts.tiny.px(TINY_PX);
+    // zeroagent's render() works in W = 320, H = 170 with endpoint-inclusive
+    // rectangles; the canvas API is exclusive on x1/y1, so every coordinate
+    // here comes from PANEL_W/PANEL_H, never from a literal 319/169.
+    let (w, h) = (PANEL_W, PANEL_H);
 
     // page + status bar, as zeroagent's render()
-    canvas.fill_rect(0, 0, 319, 169, BG);
-    canvas.fill_rect(0, 0, 319, TOP_H - 1, PANEL);
-    canvas.fill_rect(3, 5, 8, 10, AMBER); // working dot (filled)
+    canvas.fill_rect(0, 0, w - 1, h - 1, BG);
+    canvas.fill_rect(0, 0, w - 1, TOP_H - 1, PANEL);
+    canvas.fill_ellipse(3, 5, 8, 10, AMBER); // working dot (filled), `d.ellipse`
     canvas.draw_text(11, 1, "hermes", &bold, TEAL);
     let marker_w = tiny.width("14k · working");
     let mx = 11.0 + bold.width("hermes") + 6.0;
     canvas.draw_text(mx as i32, 2, "· demo", &tiny, TEAL);
-    canvas.draw_text((319.0 - marker_w - 3.0) as i32, 2, "14k · working", &tiny, AMBER);
-    canvas.hline(0, 319, TOP_H, RULE);
+    canvas.draw_text(
+        (w as f32 - marker_w - 3.0) as i32,
+        2,
+        "14k · working",
+        &tiny,
+        AMBER,
+    );
+    canvas.hline(0, w - 1, TOP_H, RULE);
 
     // transcript body: MAX_LINES rows at 14px pitch
     let mut y = BODY_Y;
-    for (text, color, face) in rows
-        .iter()
-        .take(MAX_LINES as usize)
-    {
+    for (text, color, face) in rows.iter().take(MAX_LINES as usize) {
         let face = match face {
             0 => &prose,
             1 => &mono,
@@ -113,16 +121,22 @@ fn render_frame(
         y += LINE_H;
     }
 
-    // input strip
-    canvas.hline(0, 319, 169 - INPUT_H - 1, RULE);
-    canvas.fill_rect(0, 169 - INPUT_H, 319, 169, PANEL);
-    canvas.draw_text(PAD_X, 169 - INPUT_H + 1, "›", &bold, TEAL);
-    let shown = "ask hermes…";
-    canvas.draw_text(PAD_X + 12, 169 - INPUT_H + 1, shown, &prose, DIM);
+    // input strip, as zeroagent's render(): rule at `H - INPUT_H - 1`,
+    // strip fill from `H - INPUT_H`, input text at `x0`, the caret right
+    // after it (`cx = x0 + getlength(shown)`, bottom `H - 4`) and the hint
+    // at `x0 + 5` — with no input the caret sits left of the hint.
+    canvas.hline(0, w - 1, h - INPUT_H - 1, RULE);
+    canvas.fill_rect(0, h - INPUT_H, w - 1, h - 1, PANEL);
+    let strip_y = h - INPUT_H + 1;
+    let x0 = PAD_X + 12;
+    canvas.draw_text(PAD_X, strip_y, "›", &bold, TEAL);
+    // the demo never has input, so `shown` is empty and `cx = x0`
+    let shown = "";
+    let cx = x0 as f32 + prose.width(shown);
     if caret_on {
-        let cx = PAD_X + 12 + 12;
-        canvas.fill_rect(cx + 1, 169 - INPUT_H + 2, cx + 3, 169 - 4, TEAL);
+        canvas.fill_rect(cx as i32 + 1, strip_y + 1, cx as i32 + 3, h - 4, TEAL);
     }
+    canvas.draw_text(x0 + 5, strip_y, "ask hermes…", &prose, DIM);
     if !tool_done {
         canvas.draw_text(PAD_X, BODY_Y + 4 * LINE_H, "…", &small, AMBER);
     }

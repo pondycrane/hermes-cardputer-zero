@@ -33,12 +33,22 @@ impl LigSubst {
         let Some(goff) = table_offset(data, b"GSUB") else {
             return ligs;
         };
+        // Every read is bounds-checked and reads 0 past the end: a
+        // truncated or corrupt file degrades to "no ligatures" here and
+        // `Face::from_bytes`'s caller falls back to the embedded face —
+        // this runs before ab_glyph validates anything, so the data can
+        // be arbitrary bytes.
         let u16_at = |o: usize| -> usize {
-            if o + 1 < data.len() {
-                (data[o] as usize) << 8 | data[o + 1] as usize
-            } else {
-                0 // truncated table: degrade to empty, never panic
-            }
+            u16::from_be_bytes([*data.get(o).unwrap_or(&0), *data.get(o + 1).unwrap_or(&0)])
+                as usize
+        };
+        let u32_at = |o: usize| -> usize {
+            u32::from_be_bytes([
+                *data.get(o).unwrap_or(&0),
+                *data.get(o + 1).unwrap_or(&0),
+                *data.get(o + 2).unwrap_or(&0),
+                *data.get(o + 3).unwrap_or(&0),
+            ]) as usize
         };
         if u16_at(goff) != 1 {
             return ligs; // only version 1.0 is in the wild for these faces
@@ -54,8 +64,9 @@ impl LigSubst {
         let n_feat = u16_at(feature_off);
         for fi in 0..n_feat {
             let fo = feature_off + 2 + 6 * fi;
-            if data[fo..fo + 4] != *b"liga" {
-                continue;
+            match data.get(fo..fo + 4) {
+                Some(tag) if tag == b"liga" => {}
+                _ => continue, // past the end of the file, or not `liga`
             }
             let f = feature_off + u16_at(fo + 4);
             let n = u16_at(f + 2);
@@ -76,19 +87,17 @@ impl LigSubst {
             for si in 0..n_sub {
                 let mut so = lo + u16_at(lo + 6 + 2 * si);
                 if ltype == 9 {
-                    // Extension substitution: (format, lookup type, offset).
+                    // Extension substitution: (format, lookup type, offset)
+                    // — the offset is measured from the start of this
+                    // ExtensionSubstFormat1 subtable itself (OpenType spec,
+                    // Lookup Type 9), not from the Lookup header.
                     let ext_type = u16_at(so + 2);
-                    let ext_off = u32::from_be_bytes([
-                        data[so + 4],
-                        data[so + 5],
-                        data[so + 6],
-                        data[so + 7],
-                    ]) as usize;
+                    let ext_off = u32_at(so + 4);
                     if ext_type != 4 {
                         continue;
                     }
                     ltype = 4;
-                    so = lo + ext_off;
+                    so += ext_off;
                 }
                 if ltype != 4 {
                     continue;
@@ -139,20 +148,27 @@ impl LigSubst {
     }
 }
 
-/// Offset of a table in a (single-font) sfnt file.
+/// Offset of a table in a (single-font) sfnt file. `None` when the tag is
+/// absent; all reads are bounds-checked — a truncated file yields 0s and
+/// no match, never a panic.
 fn table_offset(data: &[u8], tag: &[u8; 4]) -> Option<usize> {
-    let u16_at = |o: usize| -> usize { (data[o] as usize) << 8 | data[o + 1] as usize };
+    let u16_at = |o: usize| -> usize {
+        u16::from_be_bytes([*data.get(o).unwrap_or(&0), *data.get(o + 1).unwrap_or(&0)]) as usize
+    };
     let u32_at = |o: usize| -> usize {
-        ((data[o] as usize) << 24)
-            | ((data[o + 1] as usize) << 16)
-            | ((data[o + 2] as usize) << 8)
-            | data[o + 3] as usize
+        u32::from_be_bytes([
+            *data.get(o).unwrap_or(&0),
+            *data.get(o + 1).unwrap_or(&0),
+            *data.get(o + 2).unwrap_or(&0),
+            *data.get(o + 3).unwrap_or(&0),
+        ]) as usize
     };
     let n = u16_at(4);
     for i in 0..n {
         let off = 12 + 16 * i;
-        if data[off..off + 4] == *tag {
-            return Some(u32_at(off + 8));
+        match data.get(off..off + 4) {
+            Some(t) if t == tag => return Some(u32_at(off + 8)),
+            _ => continue,
         }
     }
     None
@@ -231,5 +247,25 @@ mod tests {
         // No match: f + x, and i + f (wrong first glyph).
         assert!(ligs.at(&[f, x], 0).is_none());
         assert!(ligs.at(&[i, f], 0).is_none());
+    }
+
+    #[test]
+    fn truncated_and_corrupt_files_degrade_without_panicking() {
+        // LigSubst::parse runs before ab_glyph validates the file, so it
+        // must tolerate arbitrary bytes: short, huge bogus table counts,
+        // random data — empty substitutions, never a panic.
+        let full = include_bytes!("../assets/DejaVuSans.ttf").to_vec();
+        assert!(LigSubst::parse(&[]).is_empty());
+        assert!(LigSubst::parse(&full[..4]).is_empty());
+        assert!(LigSubst::parse(&full[..200]).is_empty());
+        let mut corrupt = full.clone();
+        corrupt[4] = 0xff; // bogus table count in the sfnt header
+        corrupt[5] = 0xff;
+        assert!(LigSubst::parse(&corrupt).is_empty());
+        let mut noise = full.clone();
+        for b in noise.iter_mut() {
+            *b = 0x5a;
+        }
+        assert!(LigSubst::parse(&noise).is_empty());
     }
 }

@@ -45,6 +45,11 @@ From a checkout, on a host with PIL and the DejaVu faces:
 
     python3 tools/p1-dump-metrics.py --out crates/tinyhermes-panel/testdata/results.tsv
 
+The replay expects the system faces the build host carries (op4's
+`/usr/share/fonts/truetype/dejavu`); on a host without them `FontStore`
+silently degrades every face to the embedded DejaVuSans.ttf and the
+mono/bold rows fail against the goldens.
+
 PIL's raqm path raises on strings containing a raw newline
 (`raqm_layout() failed`), so multi-line corpus strings only go through
 `wrap` — which is also all zeroagent ever measures them with (it splits

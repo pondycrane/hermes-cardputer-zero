@@ -6,9 +6,11 @@ license = "MIT"
 description = "RGB565 canvas, glyph raster, layout and dirty-row flush for the Cardputer Zero panel"
 repository = "https://github.com/pondycrane/hermes-cardputer-zero"
 
-# The layout from issue #10 §4: libc for the framebuffer ioctls, ab_glyph for
-# the glyph raster. Both are used from P1 on; P0 keeps them declared so the
-# crate graph the lockfile covers matches the plan.
+# The layout from issue #10 §4: ab_glyph for the glyph raster (used from P1
+# on). The panel's P1 code is std-only (the framebuffer goes through
+# std::fs), so Bazel does not link libc here; it stays declared below so the
+# crate graph the lockfile covers matches the plan — the input/frame phases
+# pick it up.
 [dependencies]
 libc.workspace = true
 ab_glyph = "0.2"

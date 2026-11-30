@@ -83,6 +83,93 @@ impl Canvas {
         self.fill_rect(x0, y, x1, y, c);
     }
 
+    /// Filled ellipse, PIL's `d.ellipse([x0, y0, x1, y1], fill=c)` —
+    /// inclusive corners and the same integer rasterisation Pillow's
+    /// `Draw.c` does (the `quarter_*`/`ellipse_*` midpoint walk), so a
+    /// filled dot comes out pixel-for-pixel what the Python client draws.
+    pub fn fill_ellipse(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, c: u16) {
+        let (a, b) = (x1 - x0, y1 - y0);
+        if a < 0 || b < 0 {
+            return;
+        }
+        // `Draw.c`'s ellipseNew: fill width = a + b, which empties the
+        // inner walk (a quarter of negative semi-axes is finished), so
+        // every span runs from `leftmost` to the outer curve.
+        let width = a + b;
+        if width < 1 {
+            return;
+        }
+        let mut outer = Quarter::new(a as i64, b as i64);
+        let mut inner = Quarter::new((a - 2 * (width - 1)) as i64, (b - 2 * (width - 1)) as i64);
+        let leftmost = (a % 2) as i64;
+        let Some((mut pr, mut py)) = outer.next() else {
+            return;
+        };
+        let mut pl = leftmost;
+        let mut spans: Vec<(i64, i64, i64)> = Vec::new();
+        loop {
+            let (y, mut l, r) = (py, leftmost, pr);
+            // Advance the outer walk past `y`; the first point beyond it
+            // becomes the next span's right edge.
+            let mut finished = false;
+            let mut next = outer.next();
+            while let Some((cx, cy)) = next {
+                if cy > y {
+                    break;
+                }
+                next = outer.next();
+            }
+            match next {
+                Some((cx, cy)) => {
+                    pr = cx;
+                    py = cy;
+                }
+                None => finished = true,
+            }
+            // The inner walk is finished on the fill path; `l` stays
+            // `leftmost`. Written for the general case anyway.
+            let mut next_i = inner.next();
+            while let Some((cx, cy)) = next_i {
+                if cy > y {
+                    break;
+                }
+                l = cx;
+                next_i = inner.next();
+            }
+            pl = match next_i {
+                Some((cx, _)) => cx,
+                None => leftmost,
+            };
+            // Buffer this step's spans, then emit them in reverse —
+            // `Draw.c` returns the last buffered span first. Span
+            // coordinates live on the 2×-scaled integer grid and are
+            // mapped back with `(X + a) / 2`, C's truncating division.
+            let edge = if l == 0 { 2 } else { l };
+            let wide = l > 0 || l < r;
+            if wide && y > 0 {
+                spans.push((edge, y, r));
+            }
+            if y > 0 {
+                spans.push((-r, y, -l));
+            }
+            if wide {
+                spans.push((edge, -y, r));
+            }
+            spans.push((-r, -y, -l));
+            while let Some((sx0, sy, sx1)) = spans.pop() {
+                let xa = x0 + ((sx0 + a as i64) / 2) as i32;
+                let ya = y0 + ((sy + b as i64) / 2) as i32;
+                let xb = x0 + ((sx1 + a as i64) / 2) as i32;
+                for x in xa..=xb {
+                    self.set(x, ya, c);
+                }
+            }
+            if finished {
+                break;
+            }
+        }
+    }
+
     /// `src` over `self` with 0-255 alpha, per channel in 5-bit precision.
     pub fn blend_px(&mut self, x: i32, y: i32, src: u16, alpha: u8) {
         if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
@@ -181,6 +268,93 @@ pub fn blend(dst: u16, src: u16, alpha: u8) -> u16 {
     (mix(dr, sr, 11, 31) | mix(dg, sg, 5, 63) | mix(db, sb, 0, 31)) as u16
 }
 
+/// Pillow `Draw.c`'s `quarter_state`: a Bresenham walk over one quarter of
+/// an ellipse, on the 2×-scaled integer grid, emitting the curve points the
+/// span joiner turns into horizontal runs. Ported so [`Canvas::fill_ellipse`]
+/// rasterises exactly as PIL does.
+struct Quarter {
+    a: i64,
+    b: i64,
+    cx: i64,
+    cy: i64,
+    ex: i64,
+    ey: i64,
+    a2: i64,
+    b2: i64,
+    a2b2: i64,
+    finished: bool,
+}
+
+impl Quarter {
+    fn new(a: i64, b: i64) -> Quarter {
+        if a < 0 || b < 0 {
+            return Quarter {
+                a: 0,
+                b: 0,
+                cx: 0,
+                cy: 0,
+                ex: 0,
+                ey: 0,
+                a2: 0,
+                b2: 0,
+                a2b2: 0,
+                finished: true,
+            };
+        }
+        Quarter {
+            a,
+            b,
+            cx: a,
+            cy: b % 2,
+            ex: a % 2,
+            ey: b,
+            a2: a * a,
+            b2: b * b,
+            a2b2: a * a * b * b,
+            finished: false,
+        }
+    }
+
+    /// Deviation of `(x, y)` from the ellipse curve, the substitution into
+    /// the ellipse equation `Draw.c`'s `quarter_delta` makes.
+    fn delta(&self, x: i64, y: i64) -> i64 {
+        (self.a2 * y * y + self.b2 * x * x - self.a2b2).abs()
+    }
+
+    /// The current point, then the next one on the curve (Bresenham, as
+    /// `quarter_next` picks among the three candidates). `None` once the
+    /// walk reaches its end point.
+    fn next(&mut self) -> Option<(i64, i64)> {
+        if self.finished {
+            return None;
+        }
+        let point = (self.cx, self.cy);
+        if self.cx == self.ex && self.cy == self.ey {
+            self.finished = true;
+        } else {
+            let mut nx = self.cx;
+            let mut ny = self.cy + 2;
+            let mut nd = self.delta(nx, ny);
+            if nx > 1 {
+                let mut cand = self.delta(self.cx - 2, self.cy + 2);
+                if nd > cand {
+                    nx = self.cx - 2;
+                    ny = self.cy + 2;
+                    nd = cand;
+                }
+                cand = self.delta(self.cx - 2, self.cy);
+                if nd > cand {
+                    nx = self.cx - 2;
+                    ny = self.cy;
+                }
+            }
+            self.cx = nx;
+            self.cy = ny;
+        }
+        Some(point)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +375,41 @@ mod tests {
     fn blend_endpoints() {
         assert_eq!(blend(0x1234, 0xabcd, 0), 0x1234);
         assert_eq!(blend(0x1234, 0xabcd, 255), 0xabcd);
+    }
+
+    #[test]
+    fn fill_ellipse_matches_pils_raster() {
+        // zeroagent's working dot, `d.ellipse([3, 5, 8, 10], fill=...)`,
+        // as PIL 13 rasterises it (checked against Pillow's Draw.c output
+        // on this host): rows 5-10, widest row the full 6 px.
+        let mut c = Canvas::new(12, 16);
+        c.fill_ellipse(3, 5, 8, 10, 0xffff);
+        let rows: Vec<(i32, Vec<i32>)> = (0..16)
+            .map(|y| {
+                (
+                    y,
+                    (0..12).filter(|&x| c.get(x, y) == 0xffff).collect(),
+                )
+            })
+            .filter(|(_, xs)| !xs.is_empty())
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (5, vec![5, 6]),
+                (6, vec![4, 5, 6, 7]),
+                (7, vec![3, 4, 5, 6, 7, 8]),
+                (8, vec![3, 4, 5, 6, 7, 8]),
+                (9, vec![4, 5, 6, 7]),
+                (10, vec![5, 6]),
+            ]
+        );
+        // Degenerate: a zero-area box draws nothing, out-of-canvas clips.
+        let mut d = Canvas::filled(6, 6, 0);
+        d.fill_ellipse(2, 2, 2, 2, 0xffff);
+        assert!(d.pixels().iter().all(|&p| p == 0));
+        d.fill_ellipse(-2, -2, 8, 8, 0xffff);
+        assert_eq!(d.get(0, 0), 0xffff);
     }
 
     #[test]
