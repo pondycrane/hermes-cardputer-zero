@@ -105,6 +105,45 @@ fn a_missing_or_tableless_file_falls_back_to_the_defaults() {
 }
 
 #[test]
+fn the_legacy_file_never_supplies_the_socket() {
+    // A device that has only the zeroagent deployment file must not inherit
+    // the Python client's control socket: the two apps never share one.
+    let section = vec![
+        ("fb".to_owned(), "/tmp/legacy-fb".to_owned()),
+        ("keypad".to_owned(), "/dev/legacy-ev".to_owned()),
+        ("ctl_sock".to_owned(), "/tmp/zeroagent.sock".to_owned()),
+    ];
+    let mut cfg = DeviceConfig::default();
+    apply_table(&mut cfg, &section, true);
+    assert_eq!(cfg.fb, "/tmp/legacy-fb");
+    assert_eq!(cfg.keypad, "/dev/legacy-ev");
+    assert_eq!(cfg.ctl_sock, DeviceConfig::default().ctl_sock);
+    // a tinyhermes-scoped file (or ZERO_CONFIG) sets everything
+    let mut cfg = DeviceConfig::default();
+    apply_table(&mut cfg, &section, false);
+    assert_eq!(cfg.ctl_sock, "/tmp/zeroagent.sock");
+}
+
+#[test]
+fn candidate_order_and_legacy_tags() {
+    let cands = device_candidates(None, Some("/home/u".as_ref()), Some("/tmp/cfg.toml"));
+    assert_eq!(
+        cands,
+        vec![
+            (PathBuf::from("/tmp/cfg.toml"), false),
+            (PathBuf::from("/home/u/.config/tinyhermes/config.toml"), false),
+            (PathBuf::from("/home/u/.config/zeroagent/config.toml"), true),
+            (PathBuf::from("/etc/zeroagent/config.toml"), true),
+        ],
+        "ZERO_CONFIG takes the explicit slot; the legacy files are tagged"
+    );
+    // no ZERO_CONFIG: the explicit path first, then the files
+    let cands = device_candidates(Some("/tmp/x.toml"), None, None);
+    assert_eq!(cands[0], (PathBuf::from("/tmp/x.toml"), false));
+    assert!(cands.len() == 2, "/etc/zeroagent is still a candidate: {cands:?}");
+}
+
+#[test]
 fn paths_follow_the_socket_name() {
     assert_eq!(last_session_path(), home().join(".config/tinyhermes/last_session"));
     assert_eq!(legacy_last_session_path(), home().join(".config/zeroagent/last_session"));

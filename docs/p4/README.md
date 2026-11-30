@@ -53,7 +53,10 @@ the same scenario names.
 - **`core::config` / `core::control`** — the `[device]` paths with
   zeroconf precedence (`ZERO_CONFIG` > the deployment files > defaults,
   then `ZERO_FB`/`ZERO_KEYPAD`/`ZERO_CTL_SOCK`), defaults pointing at
-  TinyHermes' own paths; the control socket at `/tmp/tinyhermes.sock`
+  TinyHermes' own paths. The Python deployment's config file may
+  contribute the panel and keypad paths, never the control socket — the
+  two clients are distinct apps that must never hold each other's
+  sockets; the control socket at `/tmp/tinyhermes.sock`
   bound 0600 under a 0177 umask (no bind→chmod window), one JSON object
   per line (`text` `key` `submit` `answer` `scroll` `thought` `quit`),
   the single-instance `flock` at `tinyhermes.sock.lock`, the pidfile at
@@ -101,8 +104,9 @@ harness: 49 checks, 0 failed
 ```
 
 `bazel test --config=remote --config=zero` (all six targets, uncached):
-core 34, session-flow 1, transport 25, input 18, panel 12, tinyhermes 11
-— **all passing**, twice in a row uncached (the suite was flaky under the
+core 34, session-flow 1 (the 52-check suite, now run by a real `#[test]`),
+transport 25, input 18, panel 12, tinyhermes 11 — **all passing**, twice
+in a row uncached (the suite was flaky under the
 test sandbox until the control socket's bind stopped touching the
 process-global umask; see the commit history). The suite drives the real `App` with a fake `Link`
 (the transport's send half; the real transport is covered by its own

@@ -19,3 +19,23 @@ fn main() {
     let _ = out.flush();
     std::process::exit(if failed == 0 { 0 } else { 1 });
 }
+
+// The suite as a real CI test: the binary's `main` is ignored by the test
+// harness (which is why the target reported `running 0 tests` before), so
+// the run itself lives in a #[test] and `bazel test` executes the 52 checks
+// the same way `bazel run` does.
+#[cfg(test)]
+mod ci {
+    #[test]
+    fn the_ported_suite_passes() {
+        let mut sink = Vec::new();
+        let (checks, failed) = tinyhermes_core::app::flow::run(&mut sink);
+        assert_eq!(
+            failed,
+            0,
+            "{checks} checks; output:\n{}",
+            String::from_utf8_lossy(&sink)
+        );
+        assert!(checks >= 49, "the suite should carry at least the ported checks");
+    }
+}

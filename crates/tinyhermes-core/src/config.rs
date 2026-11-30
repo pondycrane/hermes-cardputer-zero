@@ -41,34 +41,14 @@ impl DeviceConfig {
 
     /// As [`DeviceConfig::load`], with an explicit path in the candidates.
     pub fn load_from(explicit: Option<&str>) -> DeviceConfig {
+        let zero_config = env::var("ZERO_CONFIG").ok().filter(|p| !p.is_empty());
+        let home = env::var_os("HOME");
+        let candidates = device_candidates(explicit, home.as_deref(), zero_config.as_deref());
         let mut cfg = DeviceConfig::default();
-        let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Some(p) = explicit {
-            if !p.is_empty() {
-                candidates.push(PathBuf::from(p));
-            }
-        }
-        if let Ok(p) = env::var("ZERO_CONFIG") {
-            if !p.is_empty() {
-                candidates.push(PathBuf::from(p));
-            }
-        }
-        if let Some(home) = env::var_os("HOME") {
-            candidates.push(Path::new(&home).join(".config/tinyhermes/config.toml"));
-        }
-        // The Python deployment's config is a source of device paths too —
-        // a device that has it should not need a second file. TinyHermes'
-        // own defaults win when the table does not say otherwise (the
-        // deployed file points the socket at zeroagent's).
-        if let Some(home) = env::var_os("HOME") {
-            candidates.push(Path::new(&home).join(".config/zeroagent/config.toml"));
-        }
-        candidates.push(PathBuf::from("/etc/zeroagent/config.toml"));
-
-        for cand in candidates {
-            if let Ok(text) = std::fs::read_to_string(&cand) {
+        for (path, legacy_device) in candidates {
+            if let Ok(text) = std::fs::read_to_string(&path) {
                 if let Some(section) = parse_device_table(&text) {
-                    apply_table(&mut cfg, &section);
+                    apply_table(&mut cfg, &section, legacy_device);
                     break; // first readable candidate wins, like zeroconf
                 }
             }
@@ -76,6 +56,36 @@ impl DeviceConfig {
         apply_env(&mut cfg);
         cfg
     }
+}
+
+/// The config candidate files and what each may set (`legacy_device`):
+///
+/// - a TinyHermes-scoped file (`false`) sets everything;
+/// - the Python deployment's file (`true`) may contribute the **panel and
+///   keypad paths** — a device that has it should not need a second file —
+///   but never the **control socket**: the two clients are distinct apps
+///   that must never hold each other's sockets, and zeroagent's deployed
+///   config points its socket at `/tmp/zeroagent.sock`.
+///
+/// Order is zeroconf's: `ZERO_CONFIG`/explicit path, the TinyHermes file,
+/// the legacy deployment file, `/etc`.
+fn device_candidates(
+    explicit: Option<&str>,
+    home: Option<&std::ffi::OsStr>,
+    zero_config: Option<&str>,
+) -> Vec<(PathBuf, bool)> {
+    let mut candidates: Vec<(PathBuf, bool)> = Vec::new();
+    if let Some(p) = explicit.or(zero_config) {
+        if !p.is_empty() {
+            candidates.push((PathBuf::from(p), false));
+        }
+    }
+    if let Some(home) = home {
+        candidates.push((Path::new(home).join(".config/tinyhermes/config.toml"), false));
+        candidates.push((Path::new(home).join(".config/zeroagent/config.toml"), true));
+    }
+    candidates.push((PathBuf::from("/etc/zeroagent/config.toml"), true));
+    candidates
 }
 
 /// `~/.config/tinyhermes/last_session` — the store key this client resumes.
@@ -132,12 +142,13 @@ fn apply_env(cfg: &mut DeviceConfig) {
     }
 }
 
-fn apply_table(cfg: &mut DeviceConfig, section: &[(String, String)]) {
+fn apply_table(cfg: &mut DeviceConfig, section: &[(String, String)], legacy_device: bool) {
     for (k, v) in section {
-        match k.as_str() {
-            "fb" => cfg.fb = v.clone(),
-            "keypad" => cfg.keypad = v.clone(),
-            "ctl_sock" => cfg.ctl_sock = v.clone(),
+        match (k.as_str(), legacy_device) {
+            ("fb", _) => cfg.fb = v.clone(),
+            ("keypad", _) => cfg.keypad = v.clone(),
+            // The Python deployment's socket stays the Python client's.
+            ("ctl_sock", false) => cfg.ctl_sock = v.clone(),
             _ => {}
         }
     }
