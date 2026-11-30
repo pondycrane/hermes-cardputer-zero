@@ -95,7 +95,7 @@ fn render_frame(
     canvas.fill_rect(0, 0, w - 1, TOP_H - 1, PANEL);
     canvas.fill_ellipse(3, 5, 8, 10, AMBER); // working dot (filled), `d.ellipse`
     canvas.draw_text(11, 1, "hermes", &bold, TEAL);
-    let marker_w = tiny.width("14k · working");
+    let marker_w = tiny.width("14k · working") as f32;
     let mx = 11.0 + bold.width("hermes") + 6.0;
     canvas.draw_text(mx as i32, 2, "· demo", &tiny, TEAL);
     canvas.draw_text(
@@ -132,7 +132,7 @@ fn render_frame(
     canvas.draw_text(PAD_X, strip_y, "›", &bold, TEAL);
     // the demo never has input, so `shown` is empty and `cx = x0`
     let shown = "";
-    let cx = x0 as f32 + prose.width(shown);
+    let cx = x0 as f32 + prose.width(shown) as f32;
     if caret_on {
         canvas.fill_rect(cx as i32 + 1, strip_y + 1, cx as i32 + 3, h - 4, TEAL);
     }
