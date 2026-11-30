@@ -106,7 +106,7 @@ harness: 52 checks, 0 failed
 
 `bazel test --config=remote --config=zero` (all six targets, uncached):
 core 36, session-flow 1 (the 52-check suite, now run by a real `#[test]`),
-transport 24, input 18, panel 24, tinyhermes 11 — **all passing**, twice
+transport 25 (24 host-side + the ignored `real_ssh` one, device-verified in P3), input 18, panel 24, tinyhermes 11 — **all passing**, twice
 in a row uncached (the suite was flaky under the
 test sandbox until the control socket's bind stopped touching the
 process-global umask; see the commit history). The suite drives the real `App` with a fake `Link`
