@@ -174,7 +174,10 @@ impl Reader {
                         let err = io::Error::last_os_error();
                         match err.kind() {
                             io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted => break,
-                            _ => continue, // skip this device this round
+                            // Anything else: stop reading this device this
+                            // round (a persistent error must not spin the
+                            // read loop).
+                            _ => break,
                         }
                     }
                     if got == 0 {
