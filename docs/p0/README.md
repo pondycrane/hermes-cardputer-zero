@@ -38,7 +38,9 @@ taken with the whole release profile, panic=abort included, on every
 crate.
 
 The binary is `ELF 64-bit LSB executable, ARM aarch64, statically linked,
-stripped` (1,369,408 bytes for `hello`).
+stripped` (1,369,408 bytes for `hello` at the P0 head; the same command
+run at this head gives 1,369,696, because panic-location line numbers move
+with the sources — treat the size as the P0 record, not a current figure).
 
 On the Zero (`192.168.50.132`, panel stopped first with
 `systemctl --user stop APPLaunch.service`, restored after):
