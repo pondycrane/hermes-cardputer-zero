@@ -46,7 +46,7 @@ impl Default for GatewayConfig {
             hermes: "/home/pondycrane/.local/bin/hermes".to_string(),
             local_port: 48630,
             remote_port: 48629,
-            ssh_ctl: "/tmp/zeroagent-ssh.sock".to_string(),
+            ssh_ctl: "/tmp/tinyhermes-ssh.sock".to_string(),
         }
     }
 }
@@ -57,8 +57,8 @@ impl GatewayConfig {
         format!("{}:127.0.0.1:{}", self.local_port, self.remote_port)
     }
 
-    /// stderr sink for the ssh master: next to the control socket, like
-    /// zeroagent's `/tmp/zeroagent-ssh.err` next to its `/tmp/zeroagent-ssh.sock`.
+    /// stderr sink for the ssh master: next to the control socket
+    /// (`/tmp/tinyhermes-ssh.err` next to `/tmp/tinyhermes-ssh.sock`).
     pub fn ssh_err_path(&self) -> PathBuf {
         let ctl = Path::new(&self.ssh_ctl);
         let name = ctl
@@ -93,9 +93,16 @@ impl GatewayConfig {
         }
         if let Some(home) = env::var_os("HOME") {
             candidates.push(
+                Path::new(&home).join(".config/tinyhermes/config.toml"),
+            );
+            // The Python client's deployment file stays readable as a
+            // fallback: a device that has it should not need a second file,
+            // and P6 retires the client without breaking its config.
+            candidates.push(
                 Path::new(&home).join(".config/zeroagent/config.toml"),
             );
         }
+        candidates.push(PathBuf::from("/etc/tinyhermes/config.toml"));
         candidates.push(PathBuf::from("/etc/zeroagent/config.toml"));
 
         for cand in candidates {

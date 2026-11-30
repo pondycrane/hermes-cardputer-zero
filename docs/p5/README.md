@@ -42,10 +42,10 @@ the demo video are owner-approved steps).
   `/usr/share/APPLaunch/applications` (`stock`), keying apps by file name
   (`apps::App::file` is "unique across both folders"); a second copy in the
   other folder under the same name is deduped, but a second entry under a
-  *different* name (`zeroagent.desktop`, the Python client) shows a second
-  tile. Both classes get the shell link: `run.rs` calls `Link::pair()` and
-  passes the app's end to `child::spawn_with` for every launch, which the
-  child exports as `GH0ST_SHELL_FD`. The store requires the
+  *different* name (`zeroagent.desktop`, the Python client, retired in P6)
+  showed a second tile. Both classes get the shell link: `run.rs` calls
+  `Link::pair()` and passes the app's end to `child::spawn_with` for every
+  launch, which the child exports as `GH0ST_SHELL_FD`. The store requires the
   `usr/share/APPLaunch/applications/<name>.desktop` path
   (`install_path_policy.py:110`), and `usr/share/gh0st/**` is not an
   allowed root, so the entry lives here and carries the grid keys itself.
@@ -80,8 +80,9 @@ from CardputerZero/packages) — ran against a staged
 - No root invocation in the shipped code: `grep -rn 'sudo|pkexec|doas|setuid'`
   over `crates/`, `spike/`, `packaging/` matches only a comment in
   `crates/tinyhermes/src/bin/input_demo.rs` stating there is *no* sudo here.
-  `tools/install-launcher.sh` uses `sudo`, but it is a dev helper for the
-  human's launcher install, not part of the deb and never run by the app.
+  `tools/install-launcher.sh` used `sudo` (the helper was retired in P6), but
+  it was a dev helper for the human's launcher install, not part of the deb
+  and never run by the app.
 - Config under `$HOME/.config/tinyhermes/` with the `~/.config/zeroagent/`
   migration: implemented in P4 (`crates/tinyhermes-core/src/config.rs`,
   `session.rs`), unchanged here.

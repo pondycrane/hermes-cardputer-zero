@@ -4,8 +4,8 @@ Phase P4 of issue #10: the binary becomes the client. The app model lands
 in `crates/tinyhermes-core` (blocks, the event reducer, session flows,
 slash commands, the picker, `last_session`, the control socket), the
 `tinyhermes` binary renders it on the panel and drives it from the keypad
-and the control socket, and `tools/test-session-flow.py` is ported with
-the same scenario names.
+and the control socket, and `tools/test-session-flow.py` was ported with
+the same scenario names (the Python original was retired in P6).
 
 ## What exists
 

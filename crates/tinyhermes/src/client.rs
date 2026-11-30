@@ -232,6 +232,7 @@ fn parse_args() -> Args {
 /// `zeroagent`'s `main` + `run`: everything above the model. Returns the
 /// process exit code.
 pub fn run() -> i32 {
+    let mut metrics = Metrics::from_env();
     let args = parse_args();
     let dev = DeviceConfig::load();
     let gw_cfg = GatewayConfig::load();
@@ -325,7 +326,10 @@ pub fn run() -> i32 {
 
     // First paint, then bring the gateway up in the background (Python
     // renders before tunnel.up, so the panel never sits dark).
-    render_frame(&mut canvas, &mut model, &fonts, &mut screen, true);
+    let (render, flush) = render_frame(&mut canvas, &mut model, &fonts, &mut screen, true);
+    let first = metrics.start.elapsed();
+    metrics.note_first(first);
+    metrics.note_frame(first, render, flush);
     glue.reconnect();
 
     // ── the keypad thread ──────────────────────────────────────────────
@@ -454,12 +458,16 @@ pub fn run() -> i32 {
             }
         }
         if dirty && !paused && last_render.elapsed() >= FRAME_PERIOD {
-            render_frame(&mut canvas, &mut model, &fonts, &mut screen, full);
+            let (render, flush) =
+                render_frame(&mut canvas, &mut model, &fonts, &mut screen, full);
+            metrics.note_frame(render + flush, render, flush);
             last_render = Instant::now();
             dirty = false;
             full = false;
         }
     }
+
+    metrics.finish();
 
     // ── teardown (zeroagent's `finally`) ───────────────────────────────
     log_line(&log, &exit_note);
@@ -563,14 +571,16 @@ fn apply_action(model: &mut Model, a: Action, glue: &mut Glue) {
 }
 
 /// Compose and flush one frame. `first` uses the full-frame `pwrite`
-/// (`Screen::show_all`), later frames write only dirty rows.
+/// (`Screen::show_all`), later frames write only dirty rows. Returns the
+/// render and flush halves so the opt-in [`Metrics`] can report them
+/// separately.
 fn render_frame(
     canvas: &mut Canvas,
     model: &mut Model,
     fonts: &FontStore,
     screen: &mut Screen,
     first: bool,
-) {
+) -> (Duration, Duration) {
     let text_w = theme::TEXT_W;
     let ls = if model.picker.is_some() {
         picker_lines(model, fonts, text_w)
@@ -583,9 +593,80 @@ fn render_frame(
     // `int((time.time() - self.t0) * 2) % 2`)
     let pulse = matches!(model.state, State::Working | State::Ask | State::Pick)
         && (model.t0.elapsed().as_millis() as u64 / 500) % 2 == 0;
+    let t = Instant::now();
     draw(canvas, model, fonts, &ls, blink, pulse);
+    let render = t.elapsed();
+    let t = Instant::now();
     let _ = if first { screen.show_all(canvas) } else { screen.show(canvas) };
+    (render, t.elapsed())
 }
+
+/// Opt-in on-device timing (`TINYHERMES_METRICS=/path/to/file`).
+///
+/// The file is written once at exit so the act of measuring does not perturb
+/// the frames it reports. `first_paint_us` is `run()` entry → the first
+/// full-frame `pwrite`; `frame_us` is render + flush for each frame after
+/// that; `rss_kb` is the kernel's `VmHWM` high-water mark. These are
+/// in-process spans, not exec-to-exit: docs/p6 labels each measurement.
+struct Metrics {
+    path: Option<std::path::PathBuf>,
+    start: Instant,
+    first_paint: Option<Duration>,
+    frames: Vec<(Duration, Duration, Duration)>,
+}
+
+impl Metrics {
+    fn from_env() -> Metrics {
+        Metrics {
+            path: std::env::var_os("TINYHERMES_METRICS").map(std::path::PathBuf::from),
+            start: Instant::now(),
+            first_paint: None,
+            frames: Vec::new(),
+        }
+    }
+
+    fn note_first(&mut self, d: Duration) {
+        self.first_paint = Some(d);
+    }
+
+    fn note_frame(&mut self, total: Duration, render: Duration, flush: Duration) {
+        if self.path.is_some() {
+            self.frames.push((total, render, flush));
+        }
+    }
+
+    fn finish(&self) {
+        let Some(path) = &self.path else { return };
+        let mut out = String::new();
+        out.push_str(&format!(
+            "first_paint_us={}\n",
+            self.first_paint.map(|d| d.as_micros()).unwrap_or(0)
+        ));
+        for (i, (total, render, flush)) in self.frames.iter().enumerate() {
+            out.push_str(&format!(
+                "frame{i}_us={} render_us={} flush_us={}\n",
+                total.as_micros(),
+                render.as_micros(),
+                flush.as_micros()
+            ));
+        }
+        out.push_str(&format!("rss_kb={}\n", vm_hwm_kb().unwrap_or(0)));
+        out.push_str(&format!("run_us={}\n", self.start.elapsed().as_micros()));
+        let _ = std::fs::write(path, out);
+    }
+}
+
+/// `VmHWM` from `/proc/self/status` (peak resident set, kB).
+fn vm_hwm_kb() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmHWM:") {
+            return rest.split_whitespace().next()?.parse().ok();
+        }
+    }
+    None
+}
+
 
 /// The shell link read loop: say `hello` so the shell hands the panel over,
 /// then forward its verbs to the loop thread. Exits when the shell hangs up

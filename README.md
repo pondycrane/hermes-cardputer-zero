@@ -1,9 +1,11 @@
 # hermes-cardputer-zero
 
-A native agent UI for the M5Stack Cardputer Zero's 320×170 framebuffer. It is
-not a terminal emulator — it renders Hermes Agent's structured event stream
-directly onto `/dev/fb0`, so reasoning, tool calls and the reply each get their
-own treatment instead of being interleaved into one scrolling text column.
+A native Rust agent UI for the M5Stack Cardputer Zero's 320×170 framebuffer.
+It is not a terminal emulator — it renders Hermes Agent's structured event
+stream directly onto `/dev/fb0`, so reasoning, tool calls and the reply each
+get their own treatment instead of being interleaved into one scrolling text
+column. The client is `tinyhermes`; the Python `zeroagent` client was retired
+in P6. The parity evidence and measurements are in `docs/p6/`.
 
 ```
 +--------------------------------------------------+
@@ -44,167 +46,135 @@ Ares Android client uses.
 ## Transport
 
 The gateway binds loopback only, so the Zero reaches it through an SSH
-port-forward to the host running Hermes:
+port-forward to the host running Hermes. A `ControlMaster` connection carries
+both the tunnel and every ticket mint:
 
 ```
-Zero  ssh -N -L 48630:127.0.0.1:48629  ──▶  Pi (Hermes gateway :48629)
+Zero  ssh -N -L <local>:127.0.0.1:<served>  ──▶  Pi (Hermes gateway)
 ```
 
-A `ControlMaster` connection carries both the tunnel and every ticket mint.
-Tickets come from `hermes gateway attach`, which returns
-`{url, ticket, protocols}` where the ticket is passed as a **WebSocket
-subprotocol**. A ticket is a single-use credential — it is held in memory and
-never written to disk, and it is scrubbed from any error text that reaches the
-screen or the log.
+`hermes gateway attach` returns `{url, ticket, protocols}` and a dynamic
+`endpoint.api_origin` port. The Rust client reads the served port and forwards
+to it; the retired Python client used a fixed `remote_port`, which is why it
+needed a deployment edit when the gateway moved. Tickets are passed as a
+**WebSocket subprotocol**; a ticket is single-use, held in memory and never
+written to disk, and it is scrubbed from any error text that reaches the screen
+or the log.
 
-A dropped WebSocket does not end the session: the app re-establishes the
+A dropped WebSocket does not end the session: the client re-establishes the
 tunnel, mints a fresh ticket (single-use means the old one is spent), and
-reconnects with exponential backoff. The status bar goes `starting` while it
-retries and back to `ready` when the turn can be sent again.
+reconnects with exponential backoff. A 10 s watchdog fails a turn that stops
+making progress. The status bar goes `starting` while it retries and back to
+`ready` when the turn can be sent again.
 
 ## Install
 
-On the host running Hermes:
+Build on op4, never on the Zero. The tree is rsynced to
+`pondycrane@192.168.50.202`, Bazel runs there against the remote cache, and the
+artifact comes back:
 
 ```sh
-hermes gateway attach     # sanity check: prints JSON with a url
+./tools/build-on-op4.sh
+# bazelisk build //packaging:tinyhermes_deb \
+#   --config=remote --config=zero --config=release
+# -> dist/tinyhermes_0.1.0-1_arm64.deb
 ```
 
-On the Zero (needs `python3`, `python3-pil`, `python3-evdev`,
-`python3-websockets`, and DejaVu fonts; `numpy` is no longer needed):
+The `.deb` is a static musl aarch64 binary with no `Depends:` on Python. It
+ships:
 
-```sh
-install -m 644 zeroagent        ~/bin/zeroagent.py
-install -m 755 packaging/zeroagent-launcher ~/bin/zeroagent
-install -m 644 zeroconf.py      ~/bin/zeroconf.py   # both scripts import it
-install -m 755 zremote          ~/bin/zremote
-python3 -m py_compile ~/bin/zeroagent.py   # ship the .pyc: no recompile per launch
+- `/usr/bin/tinyhermes` — 1 664 584 B, 0755.
+- `/usr/share/APPLaunch/applications/tinyhermes.desktop` — the only desktop
+  entry; `Exec=/usr/bin/tinyhermes`, `X-Gh0st-Bars=both`,
+  `X-Gh0st-Background=true`, `X-Gh0st-Sandbox=false`.
+- `/usr/share/APPLaunch/share/images/tinyhermes.png` — the 256×256 icon.
+
+`tools/deploy.sh` copies the `.deb` to the Zero's home and checks it with
+`dpkg-deb`; it does not install. There is no root on the Zero in this
+deployment, so the owner runs `dpkg -i` or installs from the CardputerZero
+store. For a bench run without root, `dpkg-deb -x` the artifact into a home
+directory and run its `usr/bin/tinyhermes`; that is the method P5 used.
+
+The store metadata, icon and six real 320×170 screenshots are in
+`app-builder.json` and `packaging/`; `docs/p5/README.md` records the
+`czdev` preflight replay (the command itself was not run) and the owner steps
+still open.
+
+### First-run isolation step
+
+The `.deb` entry lives under `/usr/share/APPLaunch/applications`, which the
+shell treats as a stock entry (`ours: false`). `apps::exempt()` honours
+`X-Gh0st-Sandbox=false` only for `app.ours`, so the entry is **sandboxed** and
+the SSH tunnel fails with `reconnect failed: ... No such file or directory`
+because the sandbox tmpfs's `~/.ssh`. The switch that works is the Settings >
+Apps isolation key, read at launch:
+
+```json
+"gh0st.app.tinyhermes_desktop.isolate": false
 ```
 
-The tiny launcher is the desktop `Exec`; it imports `zeroagent.py`, so CPython
-loads the precompiled `.pyc` instead of compiling the 64 KB source on every
-tile tap.  `zeroagent` also avoids importing `numpy` (the RGB565 pack is done
-with stdlib byte operations) and imports `evdev`/`websockets` only after the
-first frame is on the panel, removing the startup cost that left the panel
-black for ~1.5 s.
+in `~/.config/gh0st/config.json`. Relaunch the tile after setting it. This is
+documented as a required first-run step for the current store/`.deb` install;
+a client that does not need `~/.ssh` (a non-SSH route to the gateway) remains
+the open store question, so the store build must not be described as working
+out of the box.
 
-`py_compile` writes `~/bin/__pycache__/zeroagent.cpython-*.pyc`; `~/bin` (and
-that cache directory) must be writable by the device user, or the cache is not
-refreshed after an upgrade.  `tools/install-launcher.sh` recompiles it when it
-runs, and refuses if `~/bin/zeroagent.py` is missing rather than install a
-desktop entry whose launcher would crash on tap.
+## Launch (gh0st)
 
-Nothing is edited in the source to deploy: hosts, ports, paths and the SSH key
-come from configuration (see **Configuration** below). The defaults in
-`zeroconf.py` already match the usual LAN layout, so a fresh device runs with
-no config file at all.
+Install the `.deb` (or the store package), restart the shell
+(`systemctl --user restart APPLaunch.service`) or cold-boot, and launch
+**TinyHermes** from the grid. The shell link is up: the app reads the keypad
+**passively**, never takes `EVIOCGRAB`, and the shell keeps the gesture. Hold
+**Esc** for 3 s; the shell sends `SIGTERM`, the app closes the keypad, tunnel,
+ssh master and sockets, exits 0, and the shell repaints home. `pgrep -x
+tinyhermes` is the meaningful check; a grid launch and a shell launch are the
+same binary.
 
-Launch it from a shell on the device:
+Standalone:
 
 ```sh
 systemctl --user stop APPLaunch.service   # frees /dev/fb0
-~/bin/zeroagent
+/usr/bin/tinyhermes
 ```
 
-That is the standalone path. The normal path is the gh0st grid (below): install
-the desktop entry, launch from the grid, and **hold Esc** to close. Do not run
-the standalone app while the shell owns the panel.
-
-## Launcher (gh0st)
-
-gh0st 0.5.0 scans `/usr/share/APPLaunch/applications` (stock) and
-`/usr/share/gh0st/applications` (ours). Install TinyHermes into the second:
-
-```sh
-tools/install-launcher.sh        # sudo only for the two system files
-```
-
-Run it as the device user (it uses `sudo` for `/usr/share`), or run it with
-`sudo`; it detects `SUDO_USER` and writes the user's config as that user. It
-renders `packaging/zeroagent.desktop.in` with the real `Exec` path and the
-absolute icon path, installs the icon at
-`${GH0ST_ICON_ROOT:-/usr/share/APPLaunch}/share/images/zeroagent.png` (the
-shell's default icon root), and sets the enablement key in
-`~/.config/cardputerzero/config.json`. The tile icon is generated by
-`tools/make-icon.py` (Pillow): run `python3 tools/make-icon.py` to regenerate
-`packaging/zeroagent.png` and the 1x/6x evidence under `docs/launcher/`.
-
-**The enablement key is needed.** gh0st hides a desktop entry unless its
-`app_desktop_<filename with . replaced by _>_<fnv1a32(filename)>` key is set —
-the same mechanism that enables `zclaw.desktop` as
-`app_desktop_zclaw_desktop_c270049c`. The installer sets
-`app_desktop_zeroagent_desktop_7c80121a=1`; without it the entry may stay
-hidden. Restart the shell (`systemctl --user restart APPLaunch.service`) or
-reboot to pick it up; a cold boot is the acceptance path.
-
-The entry lives under `/usr/share/gh0st/applications` because
-`X-Gh0st-Sandbox=false` is honoured only there. The client needs `/dev/fb0`,
-the i2c keypad and `~/.ssh` for the tunnel; a stock entry cannot opt out of the
-sandbox.
-
-**Keypad ownership.** When gh0st spawns zeroagent, the app detects the shell
-(`GH0ST_SHELL_FD`) and reads the keypad **passively**
-instead of taking `EVIOCGRAB`, so the shell keeps seeing the gesture. Hold-Esc
-is delegated to the shell: its threshold is **3000 ms**, the same as every
-other app, and zeroagent does not invent a different one. The shell sends
-`SIGTERM`; zeroagent wakes immediately, closes the keypad (it never grabbed
-it), closes the tunnel including any ssh master, unlinks its sockets and exits
-0, and the shell repaints home. The fd is the only launcher mode: a start from
-an SSH session or a gh0st terminal has no fd but sees a running shell, and the
-app refuses rather than become a second `/dev/fb0` writer and grab the keypad.
-With APPLaunch stopped it takes the grab. It also names its process
-`zeroagent`, so `pgrep -x zeroagent` is a meaningful check. It does not speak
-the shell link, so gh0st treats it as a stock app: the shell will not pause it
-or lock over it (Tab over the app says it cannot be paused). Hold Esc remains
-the exit.
-
-**Panel ownership.** The shell owns `/dev/fb0` and gives it to its child. Do not
-add a unit that also writes the panel. `zeroagent` holds an flock on
-`/tmp/zeroagent.sock.lock`; a second instance refuses to start. `zremote start`
-refuses while any instance is running, including a grid launch, and
-`zremote stop` sends `SIGTERM` to the grid-launched process and waits for it
-(no `SIGKILL`).
-
-**On-device check.** Cold boot, open the grid, and launch **TinyHermes**: the
-real Hermes panel must appear. Hold **Esc** on the physical keypad for 3 s;
-the shell must return home, `pgrep -x zeroagent` must be empty and a fresh
-`/dev/fb0` capture must show home. Physical keypad presses are the only valid
-hold-Esc evidence; injected uinput keys are not.
+Do not run the standalone app while the shell owns the panel. The client holds
+an flock on `/tmp/tinyhermes.sock.lock`; a second instance refuses to start.
+`zremote start` refuses while any instance is running, including a grid
+launch, and `zremote stop` sends `SIGTERM` and waits (no `SIGKILL`).
 
 ## Configuration
 
-Deployment values live outside the repo. Precedence is environment > config
+The Rust client has its own config layer. Precedence is environment > config
 file > defaults:
 
 | where | |
 |---|---|
 | `$ZERO_CONFIG` | explicit path, if set |
-| `~/bin/zeroagent.toml` | next to the script |
-| `~/.config/zeroagent/config.toml` | per-user, the usual choice |
-| `/etc/zeroagent/config.toml` | system-wide |
+| `~/.config/tinyhermes/config.toml` | per-user, the usual choice |
+| `~/.config/zeroagent/config.toml` | legacy fallback: panel/keypad only |
+| `/etc/tinyhermes/config.toml` | system-wide |
+| `/etc/zeroagent/config.toml` | legacy system fallback |
 
-`config.example.toml` documents every key; copy it and edit. Environment
-overrides exist for one-off runs: `ZERO_HOST`, `ZERO_USER`, `ZERO_KEY`,
-`ZERO_FB`, `ZERO_KEYPAD`, `ZERO_CTL_SOCK`, `ZERO_GATEWAY_HOSTS` (comma
-separated), `ZERO_GATEWAY_USER`, `ZERO_GATEWAY_KEY`, `ZERO_HERMES`,
-`ZERO_LOCAL_PORT`, `ZERO_REMOTE_PORT`.
+`config.example.toml` documents every key; copy it to
+`~/.config/tinyhermes/config.toml` and edit. Environment overrides exist for
+one-off runs: `ZERO_CONFIG`, `ZERO_FB`, `ZERO_KEYPAD`, `ZERO_CTL_SOCK`,
+`ZERO_GATEWAY_HOSTS` (comma separated), `ZERO_GATEWAY_USER`,
+`ZERO_GATEWAY_KEY`, `ZERO_HERMES`, `ZERO_LOCAL_PORT`, `ZERO_REMOTE_PORT`.
 
-```sh
-python3 zeroconf.py     # print the effective configuration
-```
+`last_session` lives at `~/.config/tinyhermes/last_session`; on first run the
+client migrates `~/.config/zeroagent/last_session` if the new file is absent.
+`zeroconf.py` is retained for `zremote` (which still reads deployment values
+over SSH), not for the client.
 
-The app shows `config: <path>` (or `config: defaults`) as its first line, so
-which file is in force is visible on the device itself.
-
-**Secrets are never source values.** A config that holds one (any key ending in
-`token`, `password` or `secret`) must be mode 0600 and owned by the running
-user, or loading refuses to start — the same rule the commit hook enforces from
-the other side. Prefer indirection so the secret is not in the config text at
-all:
+**Secrets are never source values.** A config that holds one (any key ending
+in `token`, `password` or `secret`) must be mode 0600 and owned by the running
+user, or loading refuses to start — the same rule the commit hook enforces
+from the other side. Prefer indirection so the secret is not in the config text
+at all:
 
 ```toml
 [gateway]
-token_file = "~/.config/zeroagent/gateway.token"   # must be 0600
+token_file = "~/.config/tinyhermes/gateway.token"   # must be 0600
 # or
 token_env  = "ZERO_GATEWAY_TOKEN"
 ```
@@ -236,7 +206,8 @@ never sees the prompt and the turn stalls until the approval times out.
 ## Remote driving
 
 `zremote` drives the app over SSH from another machine — useful for capturing
-the screen and iterating on layout without touching the device.
+the screen and iterating on layout without touching the device. It was kept
+and retargeted to the Rust client in P6:
 
 ```sh
 zremote status | start | stop | restart
@@ -252,28 +223,49 @@ zremote wait 5
 zremote shell "cmd"     # run a shell command on the device
 ```
 
-It talks to `/tmp/zeroagent.sock` (0600, one JSON object per line). Prompts are
-sent as JSON on **stdin**, never on the command line, so they do not appear in
-`ps` on either host. Process identity is tracked by pidfile rather than
-`pkill -f`, which would match its own SSH shell.
-
-`start` refuses if zeroagent is already running — a grid launch included — or
-if the gh0st shell still owns the panel (`systemctl --user stop
-APPLaunch.service` first). `stop` sends `SIGTERM` and waits for the process to
-leave, so the shell can repaint home; it never uses `SIGKILL`.
+It talks to `/tmp/tinyhermes.sock` (0600, one JSON object per line). Prompts
+are sent as JSON on **stdin**, never on the command line, so they do not appear
+in `ps` on either host. The default `ZERO_APP` is `/usr/bin/tinyhermes`, and
+the process match uses the kernel's 15-char `comm` (`ps -eo pid=,comm=`), not
+the full argv, so `stop` cannot kill its own SSH shell. There is no `quit`
+subcommand; send `{"cmd":"quit"}` through the control socket directly. Those
+targeting changes, plus the message and path renames, are the only `zremote`
+changes; `zeroconf.py` gained the TinyHermes config candidates and legacy
+fallbacks for the same reason.
 
 ## Notes on the display
 
-`/dev/fb0` is 320×170, 16 bpp RGB565, stride 640 bytes. Frames are written
-whole with `os.pwrite` at offset 0. Prose uses DejaVu Sans 12 px (proportional,
-~60 chars/line); tool commands use DejaVu Sans Mono 11 px so they stay
-column-aligned. A 10 px mono terminal would give only 53 columns — that is the
-legibility problem this app exists to solve.
+`/dev/fb0` is 320×170, 16 bpp RGB565, stride 640 bytes. The Rust client writes
+dirty rows rather than a full frame on every event. Prose uses DejaVu Sans
+12 px (proportional, ~60 chars/line); tool commands use DejaVu Sans Mono 11 px
+so they stay column-aligned. A 10 px mono terminal would give only 53 columns —
+that is the legibility problem this app exists to solve.
 
 Tool results are reduced to one line: Hermes' terminal tool returns
 `{"output": ..., "exit_code": ..., "error": ...}` as a JSON *string*, and
 dumping that verbatim consumes the entire body. Reasoning is capped at two
-lines for the same reason — it is context, not content.
+lines for the same reason — it is context, not content. CJK is not drawn with a
+CJK face: the client probes for the Noto collection (for the diagnostic note)
+but renders CJK with DejaVu's `.notdef`, matching `zeroagent`; holding the
+19.5 MB collection resident would break the RSS target.
+
+## Parity and measurements
+
+`docs/p6/README.md` holds the side-by-side parity table and paired captures.
+Headline numbers on the device (192.168.50.132), measured with
+`TINYHERMES_METRICS` and `strace`:
+
+| | Rust | Python baseline | target |
+|---|---|---|---|
+| peak RSS | 4.6 MB (`VmHWM`) | 50.4 MB | < 10 MB |
+| first paint | 23.7 ms in-process; 89.1 ms exec→first fb write under strace | 1.04 s | < 150 ms |
+| render | p95 1.1 ms | 41.9 ms/frame | < 5 ms |
+| render+flush | p50 5.5 ms; one-row toggle 3.3 ms | 41.9 ms/frame | < 5 ms |
+
+The first two targets pass. Render-only frames pass; full render+flush frames
+during a streaming turn have a 5.5 ms median and exceed the 5 ms target, while
+a one-row changed frame is 3.3 ms. That distinction is stated in `docs/p6`;
+the streaming figure is not claimed as a pass.
 
 ## Credentials
 
@@ -326,29 +318,9 @@ Device passwords, build tokens and SSH keys belong in
 
 ## Branch protection
 
-`main` is protected by an active ruleset: no deletion, no force-push, and no
-direct pushes — **changes must arrive through a pull request**. A direct
-`git push origin main` is rejected by the server regardless of local hooks:
-
-```
-remote: - Changes must be made through a pull request.
- ! [remote rejected] main -> main (push declined due to repository rule violations)
-```
-
-So the working loop is:
-
-```sh
-git switch -c fix/some-thing      # or feat/, chore/
-git commit -am "..."
-git push -u origin fix/some-thing
-gh pr create --fill               # then merge once CI is green
-gh pr merge --squash --delete-branch
-git switch main && git pull --ff-only
-```
-
-Zero required approvals, so a solo maintainer can self-merge; the review
-requirement exists to force the PR (and its CI run) rather than to gate on a
-second person.
+`main` is protected: work on a branch, open a PR, and let CI and the owner
+merge it. A solo maintainer can merge after CI; the review requirement exists
+to force the PR (and its CI run) rather than to gate on a second person.
 
 Two consequences worth knowing:
 
@@ -356,6 +328,5 @@ Two consequences worth knowing:
   resolves the base from the fork point or `origin/main` rather than falling
   back to scanning all history.
 - **A squash merge rewrites the commits**, so the local `main` must be reset to
-  the remote after merging. Use `git pull --ff-only` as above; never force-push
-  `main` — the ruleset refuses it, which is the point.
-
+  the remote after merging. Use `git pull --ff-only`; never force-push `main` —
+  the ruleset refuses it, which is the point.

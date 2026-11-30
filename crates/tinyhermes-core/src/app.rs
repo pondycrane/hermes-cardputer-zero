@@ -653,7 +653,13 @@ impl App {
                 }
             }
             "message.delta" => {
-                let Some(t) = pl.get("text") else { return }; // segment boundary
+                let Some(t) = pl.get("text") else { return };
+                // A null text is the segment boundary zeroagent drops; without
+                // this it creates an empty agent row and leaves a tool.generating
+                // placeholder stranded above the real tool row.
+                if t.is_null() {
+                    return;
+                }
                 let seg = pl.get("segment").and_then(Value::as_str).map(String::from);
                 let off = pl.get("offset").and_then(Value::as_i64);
                 let tid = pl

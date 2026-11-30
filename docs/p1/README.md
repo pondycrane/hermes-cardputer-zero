@@ -50,9 +50,9 @@ Mixed Latin/CJK transcript text lays out identically to the Python client:
   client's budgets, plus `short`, `as_text`, `pack_rgb565` vectors —
   generated from `zeroagent` + PIL by `tools/p1-dump-metrics.py`, asserted
   equal to the Rust output line by line.
-- **Live both-sides run** (`tools/test-p1-parity.py`): fresh PIL output vs
-  the Rust `panel_parity` binary — `ok: 2896 rows identical
-  (wrap/fit/short/as_text/pack)`.
+- **Live both-sides run** (`tools/test-p1-parity.py`, retired in P6): fresh
+  PIL output vs the Rust `panel_parity` binary — `ok: 2896 rows identical
+  (wrap/fit/short/as_text/pack)`. The frozen goldens are the reference now.
 - The corpus is `crates/tinyhermes-panel/testdata/corpus.txt` (kerning
   pairs, CJK, unbreakable tokens, blank lines, embedded newlines); format
   and provenance in `testdata/README.md`.
@@ -68,9 +68,9 @@ panel captured with `dd`, service restored after.
 
 - `docs/p1/panel-demo-device.png` — the capture.
 - `docs/p1/panel-demo-python-reference.png` — the same scenario through
-  zeroagent's own stack (`tools/p1-reference.py`): same wrap points, same
-  truncation, same palette. CJK renders as the `.notdef` box in both —
-  that is what DejaVu (the only face zeroagent measures and draws with)
+  zeroagent's own stack (`tools/p1-reference.py`, retired in P6): same wrap
+  points, same truncation, same palette. CJK renders as the `.notdef` box in
+  both — that is what DejaVu (the only face zeroagent measured and drew with)
   does with CJK, and parity with it is this phase's contract; the Noto
   face is loaded and ready for the frame phase to make the CJK decision
   deliberately.

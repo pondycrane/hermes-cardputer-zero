@@ -5,7 +5,7 @@ fn sample_config() -> &'static str {
     r#"[device]
 fb      = "/dev/fb0"
 keypad  = "/dev/input/by-path/platform-3f804000.i2c-event"
-ctl_sock = "/tmp/zeroagent.sock"
+ctl_sock = "/tmp/tinyhermes.sock"
 
 [gateway]
 # The Pi's tailnet name first, LAN address as fallback.
@@ -15,7 +15,7 @@ ssh_key     = "~/.ssh/id_ed25519"
 hermes      = "/home/pondycrane/.local/bin/hermes"
 local_port  = 48630
 remote_port = 48629
-ssh_ctl     = "/tmp/zeroagent-ssh.sock"
+ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
 
 [remote]
 host    = "192.168.50.132"
@@ -52,7 +52,7 @@ fn parses_the_gateway_table_of_the_example_config() {
     assert_eq!(applied.hermes, "/home/pondycrane/.local/bin/hermes");
     assert_eq!(applied.local_port, 48630);
     assert_eq!(applied.remote_port, 48629);
-    assert_eq!(applied.ssh_ctl, "/tmp/zeroagent-ssh.sock");
+    assert_eq!(applied.ssh_ctl, "/tmp/tinyhermes-ssh.sock");
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn defaults_match_zeroconf() {
     let cfg = GatewayConfig::default();
     assert_eq!(cfg.local_port, 48630);
     assert_eq!(cfg.remote_port, 48629);
-    assert_eq!(cfg.ssh_ctl, "/tmp/zeroagent-ssh.sock");
+    assert_eq!(cfg.ssh_ctl, "/tmp/tinyhermes-ssh.sock");
     assert_eq!(cfg.hosts.len(), 2);
 }
 
