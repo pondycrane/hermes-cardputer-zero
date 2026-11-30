@@ -37,6 +37,16 @@ rust_toolchain(
     exec_triple = "aarch64-unknown-linux-gnu",
     linker = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rust-lld",
     linker_type = "direct",
+    # Link with rust-lld directly against the musl sysroot, not through the
+    # host CC toolchain: its link line carries -B/usr/bin and -lstdc++/-lm,
+    # which rust-lld rejects and musl does not provide. With this preference
+    # rules_rust reduces the CC toolchain's link args to library-locating
+    # flags only, and rustc's own self-contained musl sysroot supplies the
+    # rest (as gh0st's .cargo/config.toml does with `linker = "rust-lld"`).
+    # The gnu wrapper keeps the default: exec configuration (proc macros,
+    # build scripts) links through the CC toolchain, as cargo builds host
+    # code.
+    linker_preference = "rust",
     rust_doc = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rustdoc",
     rust_objcopy = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rust-objcopy",
     rust_std = "@tinyhermes_musl__aarch64-unknown-linux-musl__stable_tools//:rust_std-aarch64-unknown-linux-musl",
