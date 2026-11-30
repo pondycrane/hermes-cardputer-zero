@@ -7,9 +7,20 @@ use serde_json::json;
 
 /// One temp dir per test: the tests run in parallel threads of one process,
 /// and a shared name would let one test's cleanup delete another's file.
+
+/// The sandbox-safe temp base: bazel's `TEST_TMPDIR` (isolated per test
+/// action) when present, the system temp dir otherwise.
+fn base() -> PathBuf {
+    std::env::var_os("TEST_TMPDIR")
+        .map(PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(std::env::temp_dir)
+}
+
 fn dir() -> PathBuf {
     let tag = std::thread::current().name().unwrap_or("t").replace("::", "-");
-    let d = std::env::temp_dir()
+    let tag = format!("{tag}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0));
+    let d = base()
         .join(format!("tinyhermes-session-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     d

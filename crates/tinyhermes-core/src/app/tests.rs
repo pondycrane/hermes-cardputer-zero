@@ -7,9 +7,20 @@ use super::*;
 use crate::blocks::ToolStatus;
 use serde_json::json;
 
+
+/// The sandbox-safe temp base: bazel's `TEST_TMPDIR` (isolated per test
+/// action) when present, the system temp dir otherwise.
+fn base() -> PathBuf {
+    std::env::var_os("TEST_TMPDIR")
+        .map(PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(std::env::temp_dir)
+}
+
 fn app() -> (App, FakeLink) {
     let tag = std::thread::current().name().unwrap_or("t").replace("::", "-");
-    let dir = std::env::temp_dir()
+    let tag = format!("{tag}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0));
+    let dir = base()
         .join(format!("tinyhermes-app-{}-{tag}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     (App::new(dir.join("last_session")), FakeLink::new())

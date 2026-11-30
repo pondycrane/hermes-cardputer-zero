@@ -3,13 +3,25 @@
 //! core model and the panel share.
 
 use super::*;
+use std::path::PathBuf;
 use tinyhermes_panel::theme;
 use tinyhermes_core::app::{Pending, Session, State, Via};
 use tinyhermes_core::blocks::{Block, Kind, ToolStatus};
 
+
+/// The sandbox-safe temp base: bazel's `TEST_TMPDIR` (isolated per test
+/// action) when present, the system temp dir otherwise.
+fn base() -> PathBuf {
+    std::env::var_os("TEST_TMPDIR")
+        .map(PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(std::env::temp_dir)
+}
+
 fn app() -> App {
     let tag = std::thread::current().name().unwrap_or("t").replace("::", "-");
-    let dir = std::env::temp_dir()
+    let tag = format!("{tag}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0));
+    let dir = base()
         .join(format!("tinyhermes-render-{}-{tag}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut a = App::new(dir.join("last_session"));

@@ -173,7 +173,13 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
         checks.push((name.to_owned(), cond, detail));
     };
 
-    let home = std::env::temp_dir().join(format!("tinyhermes-flow-{}", std::process::id()));
+    // The sandbox-safe temp base: bazel's TEST_TMPDIR when the suite runs
+    // as a test, the system temp dir when the `session_flow` binary runs.
+    let home = std::env::var_os("TEST_TMPDIR")
+        .map(std::path::PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(std::env::temp_dir)
+        .join(format!("tinyhermes-flow-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let last = home.join(".config").join("tinyhermes").join("last_session");
