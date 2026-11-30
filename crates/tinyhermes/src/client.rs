@@ -280,11 +280,19 @@ pub fn run() -> i32 {
     };
     let pidfile = pidfile_path(&ctl_sock);
     let _ = std::fs::write(&pidfile, format!("{}\n", std::process::id()));
-    let control = match tinyhermes_core::control::Control::open(&ctl_sock) {
-        Ok(c) => Some(c),
-        Err(e) => {
-            eprintln!("tinyhermes: control socket {ctl_sock}: {e}");
-            return 1;
+    // zeroagent's 0177 umask around the bind: the socket is private from
+    // the instant it exists. No thread exists yet, so the process-global
+    // umask is safe here (Control::open itself never touches it).
+    let control = {
+        let old = unsafe { libc::umask(0o177) };
+        let opened = tinyhermes_core::control::Control::open(&ctl_sock);
+        unsafe { libc::umask(old) };
+        match opened {
+            Ok(c) => Some(c),
+            Err(e) => {
+                eprintln!("tinyhermes: control socket {ctl_sock}: {e}");
+                return 1;
+            }
         }
     };
 

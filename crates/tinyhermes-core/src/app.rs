@@ -471,7 +471,9 @@ impl App {
             "check" => {
                 // The membership list never answered; do not resume blind,
                 // and leave last_session alone (it may still be valid next
-                // start).
+                // start). The check itself is dead: a later one validates
+                // against whatever the file holds then.
+                self.resume_check = None;
                 self.note_err("resume check timed out · new session");
                 self.create_session(link);
             }
@@ -1130,8 +1132,24 @@ impl App {
             }
             ("session.list", Reply::Result(res)) => {
                 if kind == Some("check") {
-                    let last = self.resume_check.take().unwrap_or_default();
-                    self.resume_checked(&last, res, link);
+                    // The file is the truth about the session in use: a /new
+                    // since the check was issued wrote a new store key, and
+                    // the check reply is validated against the file's
+                    // current key (zeroagent re-read the file on every
+                    // connect). An empty file means nothing to resume:
+                    // start fresh.
+                    let recorded = self.resume_check.take();
+                    let last = match self.last() {
+                        Some(l) => l,
+                        None => recorded.unwrap_or_default(),
+                    };
+                    if last.is_empty() {
+                        self.note_err("last session gone · new session");
+                        self.state = State::Starting;
+                        self.create_session(link);
+                    } else {
+                        self.resume_checked(&last, res, link);
+                    }
                     return;
                 }
                 if !self.await_list {
@@ -1173,6 +1191,10 @@ impl App {
         self.session.stored_sid = stored;
         self.session.ready = true;
         self.state = State::Idle;
+        // The check is over: the session in use is this one, and the file
+        // now carries its key (remember_session below), so any later
+        // resume-check validates against that, not the recorded one.
+        self.resume_check = None;
         link.set_session(self.session.sid.clone(), self.session.stored_sid.clone(), true);
         remember_session(&self.last_session, res);
         if is_resume {

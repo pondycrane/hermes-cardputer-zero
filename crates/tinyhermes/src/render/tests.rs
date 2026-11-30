@@ -12,10 +12,10 @@ use tinyhermes_core::blocks::{Block, Kind, ToolStatus};
 /// The sandbox-safe temp base: bazel's `TEST_TMPDIR` (isolated per test
 /// action) when present, the system temp dir otherwise.
 fn base() -> PathBuf {
-    std::env::var_os("TEST_TMPDIR")
-        .map(PathBuf::from)
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(std::env::temp_dir)
+    // /tmp: the sandbox allows writes there (the control-socket tests bind
+    // in it), and bazel's TEST_TMPDIR turned out to be intermittently
+    // unwritable under the linux-sandbox.
+    std::env::temp_dir()
 }
 
 fn app() -> App {
@@ -147,6 +147,8 @@ fn picker_rows_number_and_page() {
     let ls = picker_lines(&a, &fonts, theme::TEXT_W);
     assert_eq!(ls.len(), 4, "the last page has 3 rows + the hint");
     assert!(ls[0].text.starts_with("1. t9 · 9 msgs"), "{:?}", ls[0].text);
+    assert_eq!(ls[0].color, TEAL, "the highlight follows the pick to page 2");
+    assert!(ls[1].color == FG, "unpicked rows stay bright");
     assert!(ls[3].text.contains("page 2/2"), "{:?}", ls[3].text);
 }
 

@@ -35,7 +35,17 @@ pub struct Control {
 
 impl Control {
     /// Bind `path` 0600: unlink a stale socket first (as zeroagent does),
-    /// bind under a 0177 umask so the bind→chmod window is closed, listen.
+    /// bind, then force the mode down.
+    ///
+    /// zeroagent closed the bind→chmod window with a process-global 0177
+    /// umask; that is only safe in a single-threaded window, and this
+    /// module is also driven from tests that run its tests concurrently
+    /// with the filesystem tests of the other modules — a racing umask
+    /// strips the `x` bit off directories those tests create in the same
+    /// window, and their writes die with EACCES. So the mode is forced on
+    /// the bound fd and the path here, and the caller that owns the whole
+    /// startup (the binary, before any thread exists) wraps this call in
+    /// the 0177 umask dance to keep the window closed in production.
     pub fn open(path: &str) -> std::io::Result<Control> {
         match std::fs::remove_file(path) {
             Ok(()) => {}
@@ -44,11 +54,18 @@ impl Control {
                 "control socket path unusable: {e}"
             ))),
         }
-        let old = unsafe { libc::umask(0o177) };
-        let opened = UnixListener::bind(path)
-            .map(|listener| Control { listener, path: path.to_owned() });
-        unsafe { libc::umask(old) };
-        opened
+        let listener = UnixListener::bind(path)?;
+        let rc = unsafe { libc::fchmod(listener.as_raw_fd(), 0o600) };
+        if rc != 0 {
+            let e = std::io::Error::last_os_error();
+            drop(listener);
+            let _ = std::fs::remove_file(path);
+            return Err(std::io::Error::other(format!(
+                "cannot lock down the control socket: {e}"
+            )));
+        }
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        Ok(Control { listener, path: path.to_owned() })
     }
 
     /// Accept one connection (blocking: the control thread has nothing

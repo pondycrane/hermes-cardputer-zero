@@ -572,6 +572,55 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
         String::new(),
     );
 
+    // -- reconnect after /new: the check validates the file's current key --
+    // A drop after /new must reattach the NEW session, not the startup one:
+    // the check reply is validated against whatever key the file holds now.
+    let create_rid = *link
+        .sent
+        .iter()
+        .rev()
+        .find(|(_, m, _)| m == "session.create")
+        .map(|(id, _, _)| id)
+        .unwrap();
+    link.deliver(
+        &mut app,
+        create_rid,
+        Reply::Result(json!({"session_id": "runtime-new",
+                             "stored_session_id": "store-new-99"})),
+    );
+    ok(
+        "reconnect after /new: the new store key is persisted",
+        read_last_session(&last).as_deref() == Some("store-new-99"),
+        format!("{:?}", read_last_session(&last)),
+    );
+    // the reconnect issues a fresh resume-check; its reply must target the
+    // key in the file, not the one recorded at startup
+    let check_rid = link
+        .call_armed(
+            "session.list",
+            json!({"scope": "stored", "limit": 100, "picker": true}),
+            "check",
+        )
+        .unwrap();
+    link.deliver(
+        &mut app,
+        check_rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-abc12345", "title": "the startup one"},
+            {"id": "store-new-99", "title": "the live one"}]})),
+    );
+    ok(
+        "reconnect after /new: check resumes the file's current key",
+        link.params_last_of("session.resume") == Some(json!({"session_id": "store-new-99"})),
+        format!("{:?}", link.params_last_of("session.resume")),
+    );
+    ok(
+        "reconnect after /new: the store key followed the new session",
+        app.session.stored_sid.as_deref() == Some("store-new-99")
+            && app.session_title == "the live one",
+        format!("{:?} {:?}", app.session.stored_sid, app.session_title),
+    );
+
     // -- last_session round-trip through the real path ---------------------
     write_last_session(&last, "store-round-1234");
     let mode = std::os::unix::fs::PermissionsExt::mode(

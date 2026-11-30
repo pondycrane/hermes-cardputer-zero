@@ -11,10 +11,10 @@ use serde_json::json;
 /// The sandbox-safe temp base: bazel's `TEST_TMPDIR` (isolated per test
 /// action) when present, the system temp dir otherwise.
 fn base() -> PathBuf {
-    std::env::var_os("TEST_TMPDIR")
-        .map(PathBuf::from)
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(std::env::temp_dir)
+    // /tmp: the sandbox allows writes there (the control-socket tests bind
+    // in it), and bazel's TEST_TMPDIR turned out to be intermittently
+    // unwritable under the linux-sandbox.
+    std::env::temp_dir()
 }
 
 fn dir() -> PathBuf {

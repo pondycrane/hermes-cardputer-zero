@@ -210,9 +210,12 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
             fit(title, &small, text_w - 90),
             count
         );
+        // `i` is the absolute row index (the skip already applied the page),
+        // and `pick` is absolute too — the highlight follows the row across
+        // pages.
         out.push(Line {
             text: label,
-            color: if page + i == app.pick { TEAL } else { FG },
+            color: if i == app.pick { TEAL } else { FG },
             face: Role::Small,
         });
     }
