@@ -1,9 +1,9 @@
 # The two rust toolchains, wrapped so Bazel can tell them apart.
 #
 # rules_rust generates the toolchain components under
-# `@tinyhermes_musl__aarch64-...__stable_tools` (the repository_set in
-# MODULE.bazel downloads them) and `@rust_linux_aarch64__aarch64-...` for the
-# host. The declarations here give each one a libc constraint from
+# `@tinyhermes_musl__aarch64-unknown-linux-{musl,gnu}__stable_tools` (both
+# fetched by the `rust.repository_set` in MODULE.bazel). The declarations
+# here give each one a libc constraint from
 # //platforms, which the generated ones cannot reference:
 #
 #   - exec configuration runs against `--host_platform`'s platform, which
