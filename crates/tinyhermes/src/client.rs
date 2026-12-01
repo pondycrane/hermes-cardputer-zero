@@ -20,7 +20,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -45,7 +45,8 @@ use tinyhermes_panel::theme;
 use tinyhermes_panel::{PANEL_H, PANEL_W};
 use tinyhermes_transport::config::expanduser;
 use tinyhermes_transport::setup::{
-    config_path, probe_ssh, run_test, tailnet_status, write_config, TailnetInfo, TestReport,
+    config_path, probe_ssh, run_test_cancellable, tailnet_status, write_config, TailnetInfo,
+    TestReport,
 };
 use tinyhermes_transport::{Event, Gateway, GatewayConfig, Reconnect, Tunnel};
 
@@ -365,6 +366,9 @@ pub fn run() -> i32 {
         spawn_tailnet(tx.clone());
         Some(s)
     };
+    // The connectivity test's in-flight run, if any: a restart cancels it so
+    // it cannot keep probing (or tear down the new run's tunnel).
+    let mut test_cancel: Option<Arc<AtomicBool>> = None;
 
     // First paint, then bring the gateway up in the background (Python
     // renders before tunnel.up, so the panel never sits dark).
@@ -465,7 +469,7 @@ pub fn run() -> i32 {
                 if let Some(s) = setup.as_mut() {
                     let a = apply_setup_event(s, ev);
                     setup_exit =
-                        setup_action(a, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log);
+                        setup_action(a, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log, &mut test_cancel);
                 }
                 dirty = true;
             }
@@ -476,7 +480,7 @@ pub fn run() -> i32 {
                     } else {
                         let a = wizard_ctl(s, &cmd);
                         setup_exit =
-                            setup_action(a, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log);
+                            setup_action(a, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log, &mut test_cancel);
                     }
                 } else {
                     model.ctl_cmd(&cmd, &mut glue);
@@ -491,7 +495,7 @@ pub fn run() -> i32 {
                     } else {
                         let act = setup_key(s, a);
                         setup_exit =
-                            setup_action(act, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log);
+                            setup_action(act, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log, &mut test_cancel);
                     }
                 } else {
                     apply_action(&mut model, a, &mut glue);
@@ -528,6 +532,9 @@ pub fn run() -> i32 {
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
         if setup_exit != SetupExit::Stay {
+            if let Some(c) = test_cancel.take() {
+                c.store(true, Ordering::SeqCst);
+            }
             setup = None;
             // Saved installs a new gateway path; Chat cancels but the chat's
             // tunnel must be live again (a `/setup` over a connected chat
@@ -539,6 +546,9 @@ pub fn run() -> i32 {
         // `/setup` or the dead state's `s` asks for the wizard over the chat.
         if model.setup_requested {
             model.setup_requested = false;
+            if let Some(c) = test_cancel.take() {
+                c.store(true, Ordering::SeqCst);
+            }
             let mut s = setup_for(&gw_cfg, true);
             if gw_cfg.ssh_key == "/dev/null" {
                 s.credential = Credential::Keyless;
@@ -957,11 +967,21 @@ fn spawn_keygen(tx: Sender<Msg>, path: String, log: String) {
     });
 }
 
-fn spawn_test(tx: Sender<Msg>, cfg: GatewayConfig, gen: u64, log: String) {
+fn spawn_test(
+    tx: Sender<Msg>,
+    cfg: GatewayConfig,
+    gen: u64,
+    cancel: Arc<AtomicBool>,
+    log: String,
+) {
     std::thread::spawn(move || {
         let (report_tx, report_rx) = channel::<TestReport>();
-        std::thread::spawn(move || run_test(&cfg, report_tx));
+        let run_cancel = cancel.clone();
+        std::thread::spawn(move || run_test_cancellable(&cfg, report_tx, gen, &run_cancel));
         for report in report_rx {
+            if cancel.load(Ordering::SeqCst) {
+                return;
+            }
             if tx
                 .send(Msg::Setup(SetupEvent::Test { gen, report }))
                 .is_err()
@@ -982,6 +1002,7 @@ fn setup_action(
     tunnel: &Arc<Mutex<Tunnel>>,
     glue: &mut Glue,
     log: &str,
+    test_cancel: &mut Option<Arc<AtomicBool>>,
 ) -> SetupExit {
     match a {
         SetupAction::None => SetupExit::Stay,
@@ -1004,10 +1025,19 @@ fn setup_action(
             SetupExit::Stay
         }
         SetupAction::RunTest(c, gen) => {
+            // A restart must stop the old run before the new one starts: it
+            // gets a fresh generation (its own control path) and the old
+            // run's cancellation flag is set.
+            if let Some(old) = test_cancel.take() {
+                old.store(true, Ordering::SeqCst);
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            *test_cancel = Some(cancel.clone());
             spawn_test(
                 tx.clone(),
                 gateway_config_from(&c, gw_cfg),
                 gen,
+                cancel,
                 log.to_string(),
             );
             SetupExit::Stay

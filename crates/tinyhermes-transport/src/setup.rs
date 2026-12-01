@@ -12,6 +12,7 @@ use std::net::TcpListener;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -325,11 +326,12 @@ pub fn probe_hermes(cfg: &GatewayConfig) -> (bool, String, Option<String>) {
 }
 
 /// The config the connectivity test's private tunnel uses: a different
-/// control path and forward port, so a `/setup` over a live chat never downs
-/// the chat's tunnel (§3.3).
-pub fn test_tunnel_config(cfg: &GatewayConfig) -> GatewayConfig {
+/// control path (per run, so a restarted test cannot tear down the new run's
+/// master) and forward port, so a `/setup` over a live chat never downs the
+/// chat's tunnel (§3.3).
+pub fn test_tunnel_config(cfg: &GatewayConfig, gen: u64) -> GatewayConfig {
     let mut c = cfg.clone();
-    c.ssh_ctl = format!("{}.setup", cfg.ssh_ctl);
+    c.ssh_ctl = format!("{}.setup-{}", cfg.ssh_ctl, gen);
     c.local_port = free_local_port();
     c
 }
@@ -350,9 +352,30 @@ fn free_local_port() -> u16 {
 /// Run the four-step test, reporting each step as it finishes. The tunnel is
 /// opened on the test's private control path/port for `attach` and kept for
 /// `ws`, then closed.
-pub fn run_test(cfg: &GatewayConfig, tx: Sender<TestReport>) {
+pub fn run_test(cfg: &GatewayConfig, tx: Sender<TestReport>, gen: u64) {
+    run_test_cancellable(cfg, tx, gen, &AtomicBool::new(false));
+}
+
+/// [`run_test`] with a cancellation flag: a restarted run sets the old run's
+/// flag, and the old run stops between steps instead of racing the new one.
+/// The flag cannot interrupt a probe already in flight; that probe's own
+/// deadline bounds it, and the per-run control path keeps its teardown away
+/// from the new run's master.
+pub fn run_test_cancellable(
+    cfg: &GatewayConfig,
+    tx: Sender<TestReport>,
+    gen: u64,
+    cancel: &AtomicBool,
+) {
+    let cancelled = || cancel.load(Ordering::SeqCst);
     let keyless = cfg.ssh_key == "/dev/null";
+    if cancelled() {
+        return;
+    }
     let (ssh_ok, ssh_detail) = probe_ssh(cfg, keyless);
+    if cancelled() {
+        return;
+    }
     let _ = tx.send(TestReport {
         step: TestStep::Ssh,
         ok: ssh_ok,
@@ -367,7 +390,13 @@ pub fn run_test(cfg: &GatewayConfig, tx: Sender<TestReport>) {
         resolved: None,
     });
 
+    if cancelled() {
+        return;
+    }
     let (hermes_ok, hermes_detail, resolved) = probe_hermes(cfg);
+    if cancelled() {
+        return;
+    }
     let _ = tx.send(TestReport {
         step: TestStep::Hermes,
         ok: hermes_ok,
@@ -376,9 +405,12 @@ pub fn run_test(cfg: &GatewayConfig, tx: Sender<TestReport>) {
         resolved: resolved.clone(),
     });
 
-    let mut test_cfg = test_tunnel_config(cfg);
+    let mut test_cfg = test_tunnel_config(cfg, gen);
     if let Some(path) = &resolved {
         test_cfg.hermes = path.clone();
+    }
+    if cancelled() {
+        return;
     }
     let mut tunnel = Tunnel::new(test_cfg);
     let attach = if tunnel.up() {
@@ -390,6 +422,9 @@ pub fn run_test(cfg: &GatewayConfig, tx: Sender<TestReport>) {
         (false, one_line(&tunnel.last_error()))
     };
     let attach_ok = attach.0;
+    if cancelled() {
+        return;
+    }
     let _ = tx.send(TestReport {
         step: TestStep::Attach,
         ok: attach.0,
@@ -400,6 +435,9 @@ pub fn run_test(cfg: &GatewayConfig, tx: Sender<TestReport>) {
     });
 
     let ws = if attach_ok {
+        if cancelled() {
+            return;
+        }
         let (gw, _events) = Gateway::new();
         let result = match gw.connect(&mut tunnel, None) {
             Ok(()) => (true, "websocket + session.create ok".to_string()),
@@ -410,6 +448,9 @@ pub fn run_test(cfg: &GatewayConfig, tx: Sender<TestReport>) {
     } else {
         (false, "skipped: no attach".to_string())
     };
+    if cancelled() {
+        return;
+    }
     let _ = tx.send(TestReport {
         step: TestStep::Ws,
         ok: ws.0,

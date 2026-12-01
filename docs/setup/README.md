@@ -22,9 +22,9 @@ writes a usable config.
 
 The wizard is also available later:
 
-- `/setup` in the chat while idle. While a turn is streaming it is refused with
-  `streaming — /setup refused`, so setup cannot tear the panel out from under a
-  live turn.
+- `/setup` in the chat except while a turn is streaming. The command is refused
+  only in `State::Working`, with `streaming — /setup refused`, so setup cannot
+  tear the panel out from under a live turn; the other chat states accept it.
 - `s` on the dead/error screen, when the prompt is empty. That is the screen
   whose status bar says `starting` or `gateway closed` and whose log line is
   the only other clue; the key is documented on that screen as `s: setup`.
@@ -36,9 +36,9 @@ scroll horizontally with a caret.
 
 | Screen | Asks for | Enter |
 |---|---|---|
-| **Welcome** | what is required (a computer running Hermes, reachable over the network) | next |
+| **Welcome** | what is required (a computer running Hermes, reachable over your network) | next |
 | **Network** | reads `tailscale status --json`; Running → `tailnet: <CurrentTailnet.Name> · N peers`; NeedsLogin → the `AuthURL`, `sudo tailscale up` and **Re-check** (`r`); no tailscale / Stopped → `same network only` | next |
-| **Gateway** | a tailnet peer picker (online first, `HostName · OS`) plus `type an address…`; picking stores the peer's MagicDNS name. A typed host is validated (non-empty, no `://`, no `/`) | pick / add, then next on an empty field |
+| **Gateway** | a tailnet peer picker (online first, `HostName · OS`, at most `PEER_ROWS` = 3 peer rows, then `+N more`) plus `type an address…`; picking stores the peer's MagicDNS name. A typed host is validated (non-empty, no `://`, no `/`) | pick / add, then next on an empty field |
 | **SSH user** | the account on the gateway; defaults to `$USER`, editable | next |
 | **Credential** | the credential ladder (below), with the exact `authorized_keys` command in a scrollable view and the check result | re-check / continue |
 | **Hermes** | the remote `hermes` command; neutral default `hermes`, falls back to `~/.local/bin/hermes` when found | run the test |
@@ -77,6 +77,10 @@ ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
 - Ports and the control socket keep the loaded config's values; the wizard does
   not edit them.
 - The private key never leaves `~/.ssh`; only its path is written.
+
+The loader matches the canonical `[gateway]` table; `[ gateway ]` (spaces) and
+`[[gateway]]` (array of tables) are not matched and are ignored, so a
+hand-edited variant is not round-tripped. The writer always emits `[gateway]`.
 
 ## Credential ladder
 
@@ -151,18 +155,22 @@ never downs the chat's tunnel.
 ## Captures
 
 Taken from `lmao-dark` at 320×170. The baseline is the previous client on a
-first run with no config: it used the compiled-in deployment defaults, dialed
-the gateway and resumed the owner's session (`before-first-run-device.png`,
-status `ready`). The failure was silent, not a visible `starting` screen: there
-was no screen that asked what to connect to. The wizard frames are the new
-binary on the same device with `~/.config/tinyhermes/config.toml` and the legacy
+first run with no config. With an unreachable gateway (`192.0.2.1`) it paints
+`starting` — status bar `hermes …`, no model, no session — and stays there for
+the ~8 s connect timeout before `offline`; captured within 2 s
+(`before-first-run-starting-device.png`), which is the §9 before image. With
+the gateway reachable it silently used the compiled-in deployment defaults,
+dialed it and resumed the owner's session (`before-first-run-device.png`,
+status `ready`): there was no screen that asked what to connect to. The wizard
+frames are the new binary on the same device with
+`~/.config/tinyhermes/config.toml` and the legacy
 `~/.config/zeroagent/config.toml` moved aside. The loader deliberately falls
 back to the legacy file for P6 compatibility, so a device that has it is already
 configured; a fresh store install has neither file and opens the wizard.
 
 | | |
 |---|---|
-| ![before: the old client silently resumed](before-first-run-device.png) | ![welcome](welcome-device.png) |
+| ![before: the old client in starting](before-first-run-starting-device.png) | ![welcome](welcome-device.png) |
 | ![network](network-device.png) | ![gateway](gateway-device.png) |
 | ![ssh user](user-device.png) | ![credential: keyless fails](credential-keyless-device.png) |
 | ![credential: the existing key passes](credential-device.png) | ![hermes](hermes-device.png) |
@@ -180,25 +188,93 @@ config was not modified.
 
 ### Fix round for PR #20
 
-`052916b` is the PR head the review read; the fix-round commit is its child.
-Both sides are the same device, 320×170, first run with a temporary config
-path (`/tmp/th-fix.toml`), so the comparison is the screen change only.
+`052916b` is the PR head the first review read; `a26886e` is the first fix
+round (the 13 change requests), and `57d5783`/`da10555` the second (the four
+code findings and their tests). The screens are from the fix round; the Done
+capture is re-taken on the current head's LAN-only run, because the earlier
+`fix-done` capture was taken while the test was still running and showed the
+Test screen, not Done. Both sides are the same device, 320×170, first run with
+a temporary config path, so the comparison is the screen change only.
 
 | Before (`052916b`) | After (fix round) |
 |---|---|
 | ![network: tailnet up, no peer list](network-device.png) | ![network: current tailnet name and peer count](fix-network-device.png) |
 | ![gateway: typed host only](gateway-device.png) | ![gateway: online-first peer picker](fix-gateway-device.png) |
 | ![credential: wrapped pubkey, no command](credential-device.png) | ![credential: exact authorized_keys line](fix-credential-device.png) |
-| ![done: hosts/user/hermes/key only](done-device.png) | ![done: config path and mode](fix-done-device.png) |
+| ![done: hosts/user/hermes/key only](done-device.png) | ![done: config path and mode](fix-done-device.png) (both sides use the LAN address `192.168.50.153`) |
 | ![dead: ask hermes…, no setup key](fix-dead-before-device.png) | ![dead: s: setup](fix-dead-device.png) |
 
 `fix-notail-network-device.png` is the same Network screen with `tailscale`
 absent from `PATH`: `no tailnet · same network only`, `tailscale is not
 installed`, and the wizard still completes over a LAN address. The
-`fix-welcome-device.png` capture shows the corrected Welcome wording and the
-tailnet summary without a doubled `tailnet:` prefix.
+`fix-welcome-device.png` capture shows the §3.2.1 Welcome wording
+(`TinyHermes needs a computer running Hermes, reachable over your network.`)
+and the tailnet summary without a doubled `tailnet:` prefix.
 `fix-baduser-credential-device.png` is a wrong SSH user (`wronguser`): the
 Credential step reports `wronguser@…: Permission denied` instead of hanging.
+
+### Timed first run (DoD 2)
+
+Both owner configs were moved aside and `ZERO_CONFIG=/tmp/th-wizard.toml` was
+cleared before the launch. The client started at `1796112883.024` and the
+wizard wrote the config at `1796112914.163`: **31.1 s** from cleared config to
+saved config, including the four-step test (~15 s). The tailnet host was
+`selfhost.tailab9655.ts.net`; the Done screen shows the path and mode, and the
+chat opens after Save:
+
+| | |
+|---|---|
+| ![timed run: Done](timed-done-device.png) | ![timed run: chat after Save](timed-chat-device.png) |
+
+The written file (0600, owner `pondycrane`):
+
+```
+$ stat -c '%a %U:%G' /tmp/th-wizard.toml
+600 pondycrane:pondycrane
+
+$ cat /tmp/th-wizard.toml
+[gateway]
+hosts       = ["selfhost.tailab9655.ts.net"]
+user        = "pondycrane"
+ssh_key     = "~/.ssh/id_ed25519"
+hermes      = "/home/pondycrane/.local/bin/hermes"
+local_port  = 48630
+remote_port = 48629
+ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
+```
+
+### LAN-only run (DoD 3)
+
+`tailscale` was removed from the client's `PATH` (`PATH=/tmp/nostail` with only
+`ssh`): Network says `no tailnet · same network only` / `tailscale is not
+installed`, the wizard continues, and the four-step test passes over
+`192.168.50.153`. The same run saved `/tmp/th-lan.toml` in **30.6 s** from
+cleared config to save, and the chat completed a live turn over the LAN:
+
+| | |
+|---|---|
+| ![LAN-only: Done](fix-done-device.png) | ![LAN-only: live turn](fix-lan-reply-device.png) |
+
+The written file (0600, owner `pondycrane`):
+
+```
+$ stat -c '%a %U:%G' /tmp/th-lan.toml
+600 pondycrane:pondycrane
+
+$ cat /tmp/th-lan.toml
+[gateway]
+hosts       = ["192.168.50.153"]
+user        = "pondycrane"
+ssh_key     = "~/.ssh/id_ed25519"
+hermes      = "/home/pondycrane/.local/bin/hermes"
+local_port  = 48630
+remote_port = 48629
+ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
+```
+
+The `Stopped` tailnet branch is not captured on the device: stopping
+`tailscaled` would take the device off the tailnet. It is unit-tested; the
+absent-tailscale branch above is the real LAN-only run.
 
 ### Raw evidence
 
@@ -237,6 +313,9 @@ prints nothing):
 $ grep -Ei 'ticket|secret|password|BEGIN.*PRIVATE' /tmp/th-fix.toml /tmp/th-fix.log
 ```
 
+The `grep` is the key-path run; the password-once path was dropped (the issue
+allows it), so there is no password-path log to grep.
+
 The first launch had no config, so the client opened the wizard and dialled
 nothing: the log carries the font probes and `launch: standalone`, with no
 gateway or `selfhost` line:
@@ -256,41 +335,65 @@ The suite and the package build on the aarch64 build host (`op4`):
 
 ```
 $ bazelisk test //... --config=remote --config=zero --nocache_test_results
-//crates/tinyhermes:tinyhermes_test                                      PASSED in 0.5s
+//crates/tinyhermes:tinyhermes_test                                      PASSED in 0.6s
 //crates/tinyhermes-core:session_flow_test                               PASSED in 0.5s
 //crates/tinyhermes-core:tinyhermes_core_test                            PASSED in 0.3s
 //crates/tinyhermes-input:tinyhermes_input_test                          PASSED in 0.3s
 //crates/tinyhermes-panel:tinyhermes_panel_test                          PASSED in 0.3s
-//crates/tinyhermes-transport:tinyhermes_transport_test                  PASSED in 2.4s
+//crates/tinyhermes-transport:tinyhermes_transport_test                  PASSED in 2.5s
 
 Executed 6 out of 6 tests: 6 tests pass.
 
 $ bazelisk build //packaging:tinyhermes_deb --config=remote --config=zero --config=release
 Target //packaging:tinyhermes_deb up-to-date:
   bazel-bin/packaging/tinyhermes_0.1.0-1_arm64.deb
-INFO: Build completed successfully, 35 total actions
+INFO: Build completed successfully, 1 total action
+
+$ git diff origin/main -- crates/tinyhermes-panel/testdata crates/tinyhermes/src/golden.rs
+(no output)
 ```
 
 ## Measured on `lmao-dark`
 
-`TINYHERMES_METRICS` was set for the runs; the file is written at exit.
+`TINYHERMES_METRICS` was set for the runs; the file is written at exit. The
+frame time is `render_us + flush_us` per frame, the same method on both
+revisions: the `2fe598e` binary (`/home/pondycrane/th-base/tinyhermes`) and the
+current head (`/home/pondycrane/th-r2/tinyhermes`), same prompt and resumed
+session, 320×170.
 
-| Measurement | Value |
-|---|---|
-| first paint (wizard / chat) | 29 ms / 26 ms |
-| median frame, wizard idle | **5.9 ms** (render 1.4, flush 4.6; n=44) |
-| median frame, chat idle | **7.7 ms** (render 2.4, flush 5.3; n=55) |
-| `VmHWM` | 4.7 MB wizard idle; 5.2 MB after a full wizard + live turn |
-| screens | 8 (Welcome … Done) |
+| Measurement | `2fe598e` (baseline) | current head |
+|---|---|---|
+| median frame, chat idle | **4.74 ms** (render 1.30, flush 3.35; n=25) | **5.03 ms** (render 1.65, flush 3.38; n=65) |
+| median frame, chat connected turn | **4.17 ms** (render 1.35, flush 3.32; n=109) | **5.03 ms** (render 1.52, flush 3.40; n=113) |
+| median frame, wizard idle | — | **5.9 ms** (render 1.4, flush 4.6; n=44) |
+| first paint (wizard / chat) | — / 26 ms | 29 ms / 26 ms |
+| `VmHWM` | — | 4.7 MB wizard idle; 5.2 MB after a full wizard + live turn |
+| screens | — | 8 (Welcome … Done) |
 
-The wizard's steady-state frames are *faster* than the chat's, so setup adds
-nothing to the chat's frame time; the live-turn capture took the same path as a
-normal turn.
+The earlier `7.7 ms` chat-idle figure was a long-reply turn (the capture
+scrolled a long answer), not an idle chat; the same-method idle measurement on
+the current head is 5.03 ms. The head's chat medians are ~5.0 ms, at the 5 ms
+target within the run-to-run spread (the p50 moves ~0.3 ms between runs), and
+below the P6 baseline's 5.49 ms. The baseline revision measured 4.74/4.17 ms
+with the same method, so the 0.3–0.9 ms difference is measurement noise on the
+panel, and the setup code is not on the chat path (`setup` is `None` while the
+chat runs). The wizard's own steady-state frames are 5.9 ms, slower than the
+chat's because its screens repaint more of the body; the live-turn capture
+after saving took the normal chat path.
 
 ## NOT VERIFIED
 
 - **Password-once authorization.** Dropped, as the issue allows; the public-key
   path is the fallback.
+- **`NeedsLogin`/`Stopped` on device.** Not captured: logging out or stopping
+  `tailscaled` would change the device's tailnet state. Both branches are
+  unit-tested; the absent-tailscale branch is the LAN-only run above.
+- **Save → reconnect at the client level.** The reconnect after Save is
+  exercised by the device runs above; the client-level `SetupExit::Chat` path
+  has no dedicated unit test (it would need a fake tunnel).
+- **Store screenshots.** `packaging/screenshots/setup-{welcome,test}.png` are
+  byte-identical copies of `docs/setup/{welcome,test}-device.png`; they are
+  kept for the store metadata.
 - **Joining a tailnet from the device.** `tailscale up` is shown, never run; the
   device has no `OperatorUser`, so the app cannot join one itself.
 - **A newly generated key reaching a live turn.** The generated

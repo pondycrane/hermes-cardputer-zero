@@ -5,6 +5,8 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -227,9 +229,9 @@ fn the_writer_reports_a_tightened_mode() {
 #[test]
 fn the_test_tunnel_uses_a_private_control_path_and_port() {
     let c = cfg();
-    let t = test_tunnel_config(&c);
+    let t = test_tunnel_config(&c, 7);
     assert_ne!(t.ssh_ctl, c.ssh_ctl);
-    assert!(t.ssh_ctl.ends_with(".setup"));
+    assert!(t.ssh_ctl.ends_with(".setup-7"));
     assert_ne!(t.local_port, c.local_port);
     assert_ne!(t.local_port, 0);
     // Everything else is the chat config, so the same host/key is tested.
@@ -237,6 +239,24 @@ fn the_test_tunnel_uses_a_private_control_path_and_port() {
     assert_eq!(t.user, c.user);
     assert_eq!(t.ssh_key, c.ssh_key);
     assert_eq!(t.remote_port, c.remote_port);
+}
+
+#[test]
+fn each_test_run_gets_its_own_control_path() {
+    let c = cfg();
+    let a = test_tunnel_config(&c, 1);
+    let b = test_tunnel_config(&c, 2);
+    assert_ne!(a.ssh_ctl, b.ssh_ctl);
+    assert!(a.ssh_ctl.ends_with(".setup-1"));
+    assert!(b.ssh_ctl.ends_with(".setup-2"));
+}
+
+#[test]
+fn a_cancelled_run_reports_nothing() {
+    let (tx, rx) = channel();
+    let cancel = AtomicBool::new(true);
+    run_test_cancellable(&cfg(), tx, 3, &cancel);
+    assert!(rx.try_recv().is_err());
 }
 
 #[test]

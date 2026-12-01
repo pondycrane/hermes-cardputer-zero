@@ -728,6 +728,10 @@ impl Setup {
             }
             Step::Test => {
                 self.test_running = false;
+                // The run that was in flight must not fill this screen after
+                // the user leaves it; a later `start_test` bumps the
+                // generation again.
+                self.run_gen = self.run_gen.wrapping_add(1);
                 self.step = Step::Hermes;
                 Action::None
             }

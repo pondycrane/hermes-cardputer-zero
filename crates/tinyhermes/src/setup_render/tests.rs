@@ -45,7 +45,14 @@ fn welcome_names_the_wizard_and_the_tailnet() {
         peers: vec![peer("gw", "linux", true, "gw.lmao-dark.ts.net")],
     };
     let t = texts(&s);
-    assert!(t.iter().any(|l| l.contains("needs a gateway")), "{t:?}");
+    assert!(
+        t.iter().any(|l| l.contains("computer running Hermes")),
+        "{t:?}"
+    );
+    assert!(
+        t.iter().any(|l| l.contains("reachable over your network")),
+        "{t:?}"
+    );
     assert!(t.iter().any(|l| l.contains("asks for a gateway host")), "{t:?}");
     assert!(t.iter().any(|l| l == "Tailnet: lmao-dark · 1 peers"), "{t:?}");
     assert!(t.iter().any(|l| l.contains("lmao-dark")), "{t:?}");

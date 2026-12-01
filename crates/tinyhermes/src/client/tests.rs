@@ -159,3 +159,13 @@ fn a_keyed_config_keeps_its_existing_key_path() {
     assert_eq!(s.ensure_key_path(), cfg.ssh_key);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_cancelled_test_run_sends_no_reports() {
+    // A restarted test cancels the old run: the forwarding thread must drop
+    // its reports instead of racing the new run's slots.
+    let (tx, rx) = channel::<Msg>();
+    let cancel = Arc::new(AtomicBool::new(true));
+    spawn_test(tx, GatewayConfig::default(), 4, cancel, String::new());
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+}

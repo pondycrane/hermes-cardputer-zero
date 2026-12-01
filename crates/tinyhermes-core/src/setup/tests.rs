@@ -656,12 +656,15 @@ fn a_restarted_test_ignores_the_old_runs_reports() {
     s.hermes = "hermes".to_string();
     s.step = Step::Hermes;
     assert!(matches!(s.key("KEY_ENTER", None), Action::RunTest(_, 1)));
-    // Esc leaves the Test screen while the first run keeps reporting.
+    // Esc leaves the Test screen while the first run keeps reporting; the
+    // escape bumps the generation so the old run's reports are stale even
+    // before the test is restarted.
     s.key("KEY_ESC", None);
     assert_eq!(s.step, Step::Hermes);
-    // Enter restarts the test: a new token and empty slots.
-    assert!(matches!(s.key("KEY_ENTER", None), Action::RunTest(_, 2)));
     assert_eq!(s.run_gen, 2);
+    // Enter restarts the test: a new token and empty slots.
+    assert!(matches!(s.key("KEY_ENTER", None), Action::RunTest(_, 3)));
+    assert_eq!(s.run_gen, 3);
     assert!(s.test_running);
     assert!(s.tests.iter().all(|(_, r)| r.is_none()));
     // The first run's late reports are stale: they must not fill the new

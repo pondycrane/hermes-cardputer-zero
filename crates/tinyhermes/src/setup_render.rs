@@ -28,7 +28,16 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
 
     match setup.step {
         Step::Welcome => {
-            push("TinyHermes needs a gateway to talk to.".to_string(), FG, Role::Prose);
+            push(
+                "TinyHermes needs a computer running Hermes,".to_string(),
+                FG,
+                Role::Prose,
+            );
+            push(
+                "reachable over your network.".to_string(),
+                FG,
+                Role::Prose,
+            );
             push(
                 "It asks for a gateway host, SSH user, key, then tests it.".to_string(),
                 DIM,
