@@ -84,7 +84,11 @@ pub enum SetupEvent {
         detail: String,
         keyless: bool,
     },
-    Test(TestReport),
+    Test {
+        /// The run the report belongs to (see `Setup::run_gen`).
+        gen: u64,
+        report: TestReport,
+    },
 }
 
 /// The transport half of [`Link`]: the real [`Gateway`], plus the reconnect
@@ -357,10 +361,7 @@ pub fn run() -> i32 {
     let mut setup: Option<Setup> = if gw_cfg.configured {
         None
     } else {
-        let key_path = wizard_key_path(&gw_cfg);
-        let pubkey = read_pubkey(&key_path);
-        let mut s = Setup::new(setup_config_from(&gw_cfg), key_path, pubkey, false);
-        prime_config_view(&mut s);
+        let s = setup_for(&gw_cfg, false);
         spawn_tailnet(tx.clone());
         Some(s)
     };
@@ -538,10 +539,7 @@ pub fn run() -> i32 {
         // `/setup` or the dead state's `s` asks for the wizard over the chat.
         if model.setup_requested {
             model.setup_requested = false;
-            let key_path = wizard_key_path(&gw_cfg);
-            let pubkey = read_pubkey(&key_path);
-            let mut s = Setup::new(setup_config_from(&gw_cfg), key_path, pubkey, true);
-            prime_config_view(&mut s);
+            let mut s = setup_for(&gw_cfg, true);
             if gw_cfg.ssh_key == "/dev/null" {
                 s.credential = Credential::Keyless;
                 s.credential_ok = Some(true);
@@ -733,7 +731,8 @@ fn apply_setup_event(s: &mut Setup, e: SetupEvent) -> SetupAction {
             detail,
             keyless,
         }),
-        SetupEvent::Test(r) => s.apply(SetupEventCore::Test {
+        SetupEvent::Test { gen, report: r } => s.apply(SetupEventCore::Test {
+            gen,
             step: core_step(r.step),
             result: tinyhermes_core::setup::TestResult {
                 ok: r.ok,
@@ -859,6 +858,21 @@ fn wizard_key_path(c: &GatewayConfig) -> String {
     }
 }
 
+/// The wizard's initial model for a config: the key path it shows, the
+/// public half when present, the Done screen's config view, and — for a
+/// keyless config (`ssh_key = "/dev/null"`) — the fallback key the ladder
+/// uses when the keyless rung fails.
+fn setup_for(c: &GatewayConfig, from_chat: bool) -> Setup {
+    let key_path = wizard_key_path(c);
+    let pubkey = read_pubkey(&key_path);
+    let mut s = Setup::new(setup_config_from(c), key_path, pubkey, from_chat);
+    if c.ssh_key == "/dev/null" {
+        s.fallback_key = existing_key_path();
+    }
+    prime_config_view(&mut s);
+    s
+}
+
 fn read_pubkey(path: &str) -> String {
     let expanded = expanduser(path);
     std::fs::read_to_string(format!("{expanded}.pub"))
@@ -943,12 +957,15 @@ fn spawn_keygen(tx: Sender<Msg>, path: String, log: String) {
     });
 }
 
-fn spawn_test(tx: Sender<Msg>, cfg: GatewayConfig, log: String) {
+fn spawn_test(tx: Sender<Msg>, cfg: GatewayConfig, gen: u64, log: String) {
     std::thread::spawn(move || {
         let (report_tx, report_rx) = channel::<TestReport>();
         std::thread::spawn(move || run_test(&cfg, report_tx));
         for report in report_rx {
-            if tx.send(Msg::Setup(SetupEvent::Test(report))).is_err() {
+            if tx
+                .send(Msg::Setup(SetupEvent::Test { gen, report }))
+                .is_err()
+            {
                 log_line(&log, "setup: test receiver gone");
                 return;
             }
@@ -981,11 +998,18 @@ fn setup_action(
             SetupExit::Stay
         }
         SetupAction::EnsureKey => {
-            spawn_keygen(tx.clone(), s.key_path.clone(), log.to_string());
+            // A keyless config must not keygen `/dev/null`: the model hands
+            // back its fallback key path.
+            spawn_keygen(tx.clone(), s.ensure_key_path(), log.to_string());
             SetupExit::Stay
         }
-        SetupAction::RunTest(c) => {
-            spawn_test(tx.clone(), gateway_config_from(&c, gw_cfg), log.to_string());
+        SetupAction::RunTest(c, gen) => {
+            spawn_test(
+                tx.clone(),
+                gateway_config_from(&c, gw_cfg),
+                gen,
+                log.to_string(),
+            );
             SetupExit::Stay
         }
         SetupAction::Save(c) => {

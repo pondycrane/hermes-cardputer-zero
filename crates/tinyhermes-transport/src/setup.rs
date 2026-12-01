@@ -92,6 +92,21 @@ pub fn config_path() -> PathBuf {
     }
 }
 
+/// The wizard's own config directory: the loader's preferred
+/// `~/.config/tinyhermes`, regardless of `$ZERO_CONFIG`. [`write_config`]
+/// only tightens this directory (or one it created); an explicit
+/// `$ZERO_CONFIG` parent is the deployment's.
+fn wizard_config_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| Path::new(&home).join(".config/tinyhermes"))
+}
+
+/// Whether [`write_config`] may tighten `dir`: the wizard's own directory,
+/// or one the writer created. An existing explicit `$ZERO_CONFIG` parent
+/// (`/tmp`, `$HOME`) belongs to the deployment, not the wizard.
+fn tighten_dir(dir: &Path, existed: bool) -> bool {
+    !existed || wizard_config_dir().as_deref() == Some(dir)
+}
+
 /// Probe the tailnet. A missing `tailscale` binary is "unavailable", not a
 /// failure: the wizard still lets the human continue (the gateway may be on
 /// the LAN). The child is killed at [`TAILNET_TIMEOUT`] and retried once.
@@ -443,8 +458,11 @@ pub fn write_config(cfg: &GatewayConfig, path: &Path) -> Result<SaveReport, Stri
         return Err("no hermes command".to_string());
     }
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let existed = dir.exists();
     fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    if tighten_dir(dir, existed) {
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
 
     let previous_mode = fs::metadata(path)
         .ok()

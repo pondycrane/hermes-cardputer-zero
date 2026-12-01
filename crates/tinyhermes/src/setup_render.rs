@@ -104,12 +104,22 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
             push("r: re-check · Enter: continue.".to_string(), DIM, Role::Small);
         }
         Step::Gateway => {
+            let peers = setup.tailnet.peers();
+            let peers_shown = peers.len().min(PEER_ROWS);
+            let hosts_shown = setup.hosts.len();
+            // The header, the typed-address row and the key hint are fixed;
+            // peers, `+N more` and hosts share the rest. With four hosts and
+            // more than PEER_ROWS peers, `+N more` would push the hint past
+            // MAX_LINES, so it is the row that yields (the hosts are the
+            // more useful list).
+            let budget = MAX_LINES.saturating_sub(3);
+            let more = peers.len() > peers_shown
+                && peers_shown + hosts_shown + 1 <= budget;
             push(
                 "Pick a tailnet peer, or type a host.".to_string(),
                 FG,
                 Role::Small,
             );
-            let peers = setup.tailnet.peers();
             if peers.is_empty() {
                 push(
                     "no tailnet peers; type the address below".to_string(),
@@ -117,7 +127,7 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
                     Role::Small,
                 );
             }
-            for (i, p) in peers.iter().take(PEER_ROWS).enumerate() {
+            for (i, p) in peers.iter().take(peers_shown).enumerate() {
                 let selected = setup.peer_sel == Some(i);
                 push(
                     format!(
@@ -137,11 +147,11 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
                     Role::Small,
                 );
             }
-            if peers.len() > PEER_ROWS {
+            if more {
                 push(
                     format!(
                         "+{} more peer(s) — type an address",
-                        peers.len() - PEER_ROWS
+                        peers.len() - peers_shown
                     ),
                     DIM,
                     Role::Small,

@@ -122,3 +122,40 @@ fn setup_config_from_seeds_the_shell_user_and_keeps_a_configured_one() {
         None => std::env::remove_var("LOGNAME"),
     }
 }
+
+#[test]
+fn a_keyless_config_keeps_its_marker_and_gets_a_real_fallback_key() {
+    // `wizard_key_path` still returns `/dev/null` so the saved config keeps
+    // the keyless marker; the ladder's fallback is a real path, never
+    // `/dev/null` (the review's dead end).
+    let cfg = GatewayConfig {
+        ssh_key: "/dev/null".to_string(),
+        configured: true,
+        ..Default::default()
+    };
+    let s = setup_for(&cfg, true);
+    assert_eq!(s.key_path, "/dev/null");
+    assert_eq!(s.config().ssh_key, "/dev/null");
+    assert_eq!(s.fallback_key, existing_key_path());
+    assert_ne!(s.ensure_key_path(), "/dev/null");
+    assert_eq!(s.ensure_key_path(), existing_key_path());
+}
+
+#[test]
+fn a_keyed_config_keeps_its_existing_key_path() {
+    let dir = std::env::temp_dir().join(format!("th-setup-for-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = dir.join("id_ed25519");
+    std::fs::write(&key, b"placeholder").unwrap();
+    let cfg = GatewayConfig {
+        ssh_key: key.to_string_lossy().to_string(),
+        configured: true,
+        ..Default::default()
+    };
+    let s = setup_for(&cfg, false);
+    assert_eq!(s.key_path, cfg.ssh_key);
+    assert_eq!(s.fallback_key, "");
+    assert_eq!(s.ensure_key_path(), cfg.ssh_key);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -264,3 +264,42 @@ fn a_failed_probe_is_retried_once() {
     );
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_writer_leaves_an_existing_explicit_config_parent_alone() {
+    // `$ZERO_CONFIG=/tmp/x.toml` must not chmod `/tmp` (the review's
+    // finding): an existing parent that is not the wizard's own is left
+    // with its mode.
+    let dir = temp_dir("parent-scope");
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = dir.join("config.toml");
+    write_config(&cfg(), &path).unwrap();
+    assert_eq!(
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_writer_tightens_a_directory_it_creates() {
+    let base = temp_dir("created-scope");
+    let dir = base.join("nested");
+    let path = dir.join("config.toml");
+    write_config(&cfg(), &path).unwrap();
+    assert_eq!(
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn the_writer_only_tightens_its_own_or_a_new_directory() {
+    let dir = temp_dir("tighten-rule");
+    assert!(tighten_dir(&dir, false), "a directory the writer created");
+    assert!(!tighten_dir(&dir, true), "an existing explicit parent");
+    let own = wizard_config_dir().expect("HOME is set for the test host");
+    assert!(tighten_dir(&own, true), "the wizard's own directory");
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -104,6 +104,45 @@ fn gateway_lists_peers_online_first_and_marks_the_selection() {
 }
 
 #[test]
+fn gateway_keeps_its_hint_with_four_hosts_and_more_than_three_peers() {
+    // Header + 3 peers + `+N more` + 4 hosts + the typed-address row + the
+    // hint is 11 rows; the hint must survive MAX_LINES (the `+N` row
+    // yields instead).
+    let mut s = wizard();
+    s.step = Step::Gateway;
+    s.hosts = vec![
+        "gw-one.tailnet.ts.net".to_string(),
+        "gw-two.tailnet.ts.net".to_string(),
+        "gw-three.tailnet.ts.net".to_string(),
+        "192.168.50.153".to_string(),
+    ];
+    s.tailnet = Tailnet::Running {
+        name: "lmao-dark".to_string(),
+        peers: (0..5)
+            .map(|i| {
+                peer(
+                    &format!("peer-{i}"),
+                    "linux",
+                    true,
+                    &format!("peer-{i}.lmao-dark.ts.net"),
+                )
+            })
+            .collect(),
+    };
+    let t = texts(&s);
+    assert!(t.len() <= MAX_LINES, "{t:?}");
+    assert!(t.iter().any(|l| l == "type an address…"), "{t:?}");
+    assert!(t.iter().any(|l| l.contains("Enter: pick/continue")), "{t:?}");
+    assert!(!t.iter().any(|l| l.contains("more peer")), "{t:?}");
+    // With room (three hosts) the `+N more` row is kept beside the hint.
+    s.hosts.truncate(3);
+    let t = texts(&s);
+    assert!(t.len() <= MAX_LINES, "{t:?}");
+    assert!(t.iter().any(|l| l.contains("+2 more peer")), "{t:?}");
+    assert!(t.iter().any(|l| l.contains("Enter: pick/continue")), "{t:?}");
+}
+
+#[test]
 fn credential_shows_the_exact_authorized_keys_command_and_the_check() {
     let mut s = wizard();
     s.step = Step::Credential;

@@ -238,8 +238,9 @@ pub enum Action {
     EnsureKey,
     /// Re-run the ssh credential probe.
     ProbeCredential,
-    /// Run the full gateway test in the background.
-    RunTest(SetupConfig),
+    /// Run the full gateway test in the background. The generation token
+    /// tags every report so a restart cannot mix two runs' results.
+    RunTest(SetupConfig, u64),
     /// Write the config and enter the chat view.
     Save(SetupConfig),
     /// Leave the wizard without saving, back to the previous state.
@@ -259,7 +260,13 @@ pub enum Event {
         /// rung. A structured flag beats sniffing the detail text.
         keyless: bool,
     },
-    Test { step: TestStep, result: TestResult },
+    Test {
+        /// The run the report belongs to; reports from an older run are
+        /// ignored so a restart cannot mix two runs' results.
+        gen: u64,
+        step: TestStep,
+        result: TestResult,
+    },
     SaveFailed(String),
 }
 
@@ -289,6 +296,11 @@ pub struct Setup {
     pub key_path: String,
     /// The public key text, once the binary has ensured the key.
     pub pubkey: String,
+    /// The key path a keyless config falls back to when the keyless rung
+    /// fails. `key_path` stays `/dev/null` while the keyless path works, so
+    /// the saved config keeps that marker; a fallback keygen switches
+    /// `key_path` to this path.
+    pub fallback_key: String,
     pub tailnet: Tailnet,
     pub credential: Credential,
     /// `Some(true)` when the credential probe succeeded.
@@ -300,6 +312,9 @@ pub struct Setup {
     /// One slot per [`TestStep`], in order.
     pub tests: Vec<(TestStep, Option<TestResult>)>,
     pub test_running: bool,
+    /// The current test run's token: every report carries it so a restarted
+    /// run ignores the previous run's late reports.
+    pub run_gen: u64,
     /// Set when the wizard was opened from the chat (`/setup` or the dead
     /// state's `s`); Esc on Welcome then returns to chat.
     pub from_chat: bool,
@@ -329,6 +344,7 @@ impl Setup {
             hermes: cfg.hermes,
             key_path,
             pubkey,
+            fallback_key: String::new(),
             tailnet: Tailnet::Unknown,
             credential: Credential::Unknown,
             credential_ok: None,
@@ -341,6 +357,7 @@ impl Setup {
                 (TestStep::Ws, None),
             ],
             test_running: false,
+            run_gen: 0,
             from_chat,
             error: None,
             note: None,
@@ -536,7 +553,13 @@ impl Setup {
                 Action::None
             }
             Event::KeyReady { path, pubkey } => {
-                self.key_path = path;
+                // A keygen that raced a successful keyless probe must not
+                // replace the `/dev/null` marker the keyless path saved.
+                if !(self.credential == Credential::Keyless
+                    && self.credential_ok == Some(true))
+                {
+                    self.key_path = path;
+                }
                 self.pubkey = pubkey;
                 self.start_credential()
             }
@@ -557,7 +580,12 @@ impl Setup {
                 };
                 Action::None
             }
-            Event::Test { step, result } => {
+            Event::Test { gen, step, result } => {
+                if gen != self.run_gen {
+                    // A report from a run the human restarted: the slots
+                    // belong to the new run, so this result is stale.
+                    return Action::None;
+                }
                 // The hermes probe may resolve the `~/.local/bin/hermes`
                 // fallback; write that path, not the bare command (§3.2.6).
                 if step == TestStep::Hermes {
@@ -641,6 +669,11 @@ impl Setup {
                 } else if let Some(step) = self.first_failure() {
                     self.step = step.field();
                     if self.step == Step::Credential {
+                        // The test's ssh step is a second opinion on the
+                        // credential: forget the earlier probe so the ladder
+                        // re-runs from the keyless rung instead of trusting a
+                        // stale success.
+                        self.reset_credential();
                         self.start_credential()
                     } else {
                         Action::None
@@ -772,24 +805,54 @@ impl Setup {
     }
 
     fn start_credential(&mut self) -> Action {
-        if self.credential_ok.is_none() && !self.tried_keyless {
+        if self.credential_ok == Some(true) {
+            // The credential is already verified (the keyless rung may have
+            // succeeded on a `/setup` over a keyless config); re-entering
+            // the screen must not start a keygen for `/dev/null`.
+            return Action::None;
+        }
+        if !self.tried_keyless {
             // The ladder's first rung: Tailscale SSH needs no key at all.
             self.tried_keyless = true;
             Action::ProbeKeyless
         } else if self.pubkey.is_empty() {
+            // A keyless config falls back to its own key path, never to
+            // `/dev/null` (which `ssh-keygen -y` cannot read).
             Action::EnsureKey
         } else {
             Action::ProbeCredential
         }
     }
 
+    /// The key path `EnsureKey` should use: a keyless config's fallback
+    /// path, else the configured/displayed path.
+    pub fn ensure_key_path(&self) -> String {
+        if self.key_path == "/dev/null" && !self.fallback_key.is_empty() {
+            self.fallback_key.clone()
+        } else {
+            self.key_path.clone()
+        }
+    }
+
+    /// Forget the credential probe so the ladder re-runs from its first
+    /// rung (used when the Test screen's ssh step fails, §3.2.7).
+    fn reset_credential(&mut self) {
+        self.credential = Credential::Unknown;
+        self.credential_ok = None;
+        self.credential_detail.clear();
+        self.tried_keyless = false;
+    }
+
     fn start_test(&mut self) -> Action {
         self.step = Step::Test;
         self.test_running = true;
+        // A restart gets a new token; the previous run's late reports carry
+        // the old one and are ignored.
+        self.run_gen = self.run_gen.wrapping_add(1);
         for (_, slot) in &mut self.tests {
             *slot = None;
         }
-        Action::RunTest(self.config())
+        Action::RunTest(self.config(), self.run_gen)
     }
 
     fn add_host(&mut self) {

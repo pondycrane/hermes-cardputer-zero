@@ -333,10 +333,11 @@ fn hermes_command_enters_the_test_and_starts_it() {
     s.hermes = "hermes".to_string();
     let action = s.key("KEY_ENTER", None);
     match action {
-        Action::RunTest(c) => {
+        Action::RunTest(c, gen) => {
             assert_eq!(c.hosts, vec!["gw".to_string()]);
             assert_eq!(c.user, "pondycrane");
             assert_eq!(c.hermes, "hermes");
+            assert_eq!(gen, 1, "the first run's token is 1");
         }
         other => panic!("expected RunTest, got {other:?}"),
     }
@@ -347,6 +348,7 @@ fn hermes_command_enters_the_test_and_starts_it() {
 fn pass(s: &mut Setup) {
     for step in [TestStep::Ssh, TestStep::Hermes, TestStep::Attach, TestStep::Ws] {
         s.apply(Event::Test {
+            gen: s.run_gen,
             step,
             result: TestResult::new(true, "ok".to_string()),
         });
@@ -384,6 +386,7 @@ fn a_failed_ssh_step_routes_back_to_the_credential() {
     let mut s = wizard();
     s.step = Step::Test;
     s.apply(Event::Test {
+        gen: 0,
         step: TestStep::Ssh,
         result: TestResult::failed(
             "Permission denied".to_string(),
@@ -391,24 +394,29 @@ fn a_failed_ssh_step_routes_back_to_the_credential() {
         ),
     });
     s.apply(Event::Test {
+        gen: 0,
         step: TestStep::Hermes,
         result: TestResult::new(true, "ok".to_string()),
     });
     s.apply(Event::Test {
+        gen: 0,
         step: TestStep::Attach,
         result: TestResult::new(true, "ok".to_string()),
     });
     s.apply(Event::Test {
+        gen: 0,
         step: TestStep::Ws,
         result: TestResult::new(true, "ok".to_string()),
     });
     assert_eq!(s.first_failure(), Some(TestStep::Ssh));
-    // The credential was probed before the test, so the retry re-probes
-    // the key rather than repeating the keyless rung.
-    s.credential_ok = Some(false);
+    // The test's ssh failure forgets the earlier probe so the ladder
+    // re-runs from the keyless rung rather than trusting a stale success.
+    s.credential_ok = Some(true);
     s.tried_keyless = true;
-    assert_eq!(s.key("KEY_ENTER", None), Action::ProbeCredential);
+    assert_eq!(s.key("KEY_ENTER", None), Action::ProbeKeyless);
     assert_eq!(s.step, Step::Credential);
+    assert_eq!(s.credential_ok, None);
+    assert_eq!(s.credential, Credential::Unknown);
 }
 
 #[test]
@@ -418,6 +426,7 @@ fn a_failed_attach_or_ws_step_routes_back_to_hermes() {
         s.step = Step::Test;
         pass(&mut s);
         s.apply(Event::Test {
+            gen: s.run_gen,
             step,
             result: TestResult::failed(
                 "gateway said no".to_string(),
@@ -576,8 +585,96 @@ fn a_resolved_hermes_fallback_is_written_to_the_config() {
     let mut r = TestResult::new(true, "hermes at /home/u/.local/bin/hermes".to_string());
     r.resolved = Some("/home/u/.local/bin/hermes".to_string());
     s.apply(Event::Test {
+        gen: 0,
         step: TestStep::Hermes,
         result: r,
     });
     assert_eq!(s.hermes, "/home/u/.local/bin/hermes");
+}
+
+#[test]
+fn a_keyless_config_does_not_keygen_dev_null() {
+    // A keyless config keeps `/dev/null` as its marker while Tailscale SSH
+    // works; re-entering the Credential screen must not start a keygen for
+    // it (the `/dev/null` dead end the review found).
+    let mut s = Setup::new(
+        cfg(),
+        "/dev/null".to_string(),
+        String::new(),
+        false,
+    );
+    s.fallback_key = "~/.ssh/id_ed25519".to_string();
+    s.step = Step::Credential;
+    s.credential = Credential::Keyless;
+    s.credential_ok = Some(true);
+    s.tried_keyless = true;
+    assert_eq!(s.on_enter(), Action::None);
+    assert_eq!(s.key("KEY_ENTER", None), Action::None);
+    assert_eq!(s.step, Step::Hermes);
+    assert_eq!(s.config().ssh_key, "/dev/null");
+    // The keygen fallback is the device's key, never `/dev/null`.
+    assert_eq!(s.ensure_key_path(), "~/.ssh/id_ed25519");
+}
+
+#[test]
+fn a_failed_keyless_probe_falls_back_to_the_key() {
+    let mut s = Setup::new(
+        cfg(),
+        "/dev/null".to_string(),
+        String::new(),
+        false,
+    );
+    s.fallback_key = "~/.ssh/id_ed25519".to_string();
+    s.step = Step::Credential;
+    assert_eq!(s.on_enter(), Action::ProbeKeyless);
+    s.apply(Event::Credential {
+        ok: false,
+        detail: "Permission denied (publickey,password)".to_string(),
+        keyless: false,
+    });
+    assert_eq!(s.key("KEY_ENTER", None), Action::EnsureKey);
+    assert_eq!(s.ensure_key_path(), "~/.ssh/id_ed25519");
+    assert_eq!(
+        s.apply(Event::KeyReady {
+            path: "~/.ssh/id_ed25519".to_string(),
+            pubkey: "ssh-ed25519 AAAA".to_string(),
+        }),
+        Action::ProbeCredential
+    );
+    // The saved config uses the key the fallback generated, not `/dev/null`.
+    assert_eq!(s.key_path, "~/.ssh/id_ed25519");
+    assert_eq!(s.config().ssh_key, "~/.ssh/id_ed25519");
+}
+
+#[test]
+fn a_restarted_test_ignores_the_old_runs_reports() {
+    let mut s = wizard();
+    s.hosts = vec!["gw".to_string()];
+    s.user = "pondycrane".to_string();
+    s.hermes = "hermes".to_string();
+    s.step = Step::Hermes;
+    assert!(matches!(s.key("KEY_ENTER", None), Action::RunTest(_, 1)));
+    // Esc leaves the Test screen while the first run keeps reporting.
+    s.key("KEY_ESC", None);
+    assert_eq!(s.step, Step::Hermes);
+    // Enter restarts the test: a new token and empty slots.
+    assert!(matches!(s.key("KEY_ENTER", None), Action::RunTest(_, 2)));
+    assert_eq!(s.run_gen, 2);
+    assert!(s.test_running);
+    assert!(s.tests.iter().all(|(_, r)| r.is_none()));
+    // The first run's late reports are stale: they must not fill the new
+    // slots or end the run early.
+    for step in [TestStep::Ssh, TestStep::Hermes, TestStep::Attach, TestStep::Ws] {
+        s.apply(Event::Test {
+            gen: 1,
+            step,
+            result: TestResult::new(true, "ok".to_string()),
+        });
+    }
+    assert!(s.tests.iter().all(|(_, r)| r.is_none()));
+    assert!(s.test_running);
+    // The second run's reports do count.
+    pass(&mut s);
+    assert!(!s.test_running);
+    assert!(s.all_ok());
 }
