@@ -290,6 +290,8 @@ fn a_failed_credential_stays_until_it_passes() {
     s.hosts = vec!["gw".to_string()];
     s.user = "pondycrane".to_string();
     s.step = Step::Credential;
+    // Enter first runs the keyless rung, as the ladder does on entry.
+    assert_eq!(s.key("KEY_ENTER", None), Action::ProbeKeyless);
     s.apply(Event::Credential {
         ok: false,
         detail: "Permission denied (publickey,password)".to_string(),

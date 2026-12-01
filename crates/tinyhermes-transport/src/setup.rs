@@ -96,15 +96,18 @@ pub fn config_path() -> PathBuf {
 /// `~/.config/tinyhermes`, regardless of `$ZERO_CONFIG`. [`write_config`]
 /// only tightens this directory (or one it created); an explicit
 /// `$ZERO_CONFIG` parent is the deployment's.
-fn wizard_config_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|home| Path::new(&home).join(".config/tinyhermes"))
+fn wizard_config_dir() -> PathBuf {
+    match std::env::var_os("HOME") {
+        Some(home) => Path::new(&home).join(".config/tinyhermes"),
+        None => PathBuf::from(".config/tinyhermes"),
+    }
 }
 
 /// Whether [`write_config`] may tighten `dir`: the wizard's own directory,
 /// or one the writer created. An existing explicit `$ZERO_CONFIG` parent
 /// (`/tmp`, `$HOME`) belongs to the deployment, not the wizard.
 fn tighten_dir(dir: &Path, existed: bool) -> bool {
-    !existed || wizard_config_dir().as_deref() == Some(dir)
+    !existed || wizard_config_dir() == dir
 }
 
 /// Probe the tailnet. A missing `tailscale` binary is "unavailable", not a

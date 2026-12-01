@@ -299,7 +299,7 @@ fn the_writer_only_tightens_its_own_or_a_new_directory() {
     let dir = temp_dir("tighten-rule");
     assert!(tighten_dir(&dir, false), "a directory the writer created");
     assert!(!tighten_dir(&dir, true), "an existing explicit parent");
-    let own = wizard_config_dir().expect("HOME is set for the test host");
+    let own = wizard_config_dir();
     assert!(tighten_dir(&own, true), "the wizard's own directory");
     let _ = fs::remove_dir_all(&dir);
 }
