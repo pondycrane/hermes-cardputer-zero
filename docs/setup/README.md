@@ -212,6 +212,8 @@ installed`, and the wizard still completes over a LAN address. The
 and the tailnet summary without a doubled `tailnet:` prefix.
 `fix-baduser-credential-device.png` is a wrong SSH user (`wronguser`): the
 Credential step reports `wronguser@…: Permission denied` instead of hanging.
+DoD 6's wrong-user check is that Credential capture; the Test screen's broken
+capture (`test-broken-device.png`) is a wrong `hermes`, not the wrong user.
 
 ### Timed first run (DoD 2)
 
@@ -358,28 +360,43 @@ $ git diff origin/main -- crates/tinyhermes-panel/testdata crates/tinyhermes/src
 `TINYHERMES_METRICS` was set for the runs; the file is written at exit. The
 frame time is `render_us + flush_us` per frame, the same method on both
 revisions: the `2fe598e` binary (`/home/pondycrane/th-base/tinyhermes`) and the
-current head (`/home/pondycrane/th-r2/tinyhermes`), same prompt and resumed
-session, 320×170.
+current code head `b87d708` (`/home/pondycrane/th-r3/tinyhermes`), same prompt
+and resumed session, 320×170. Each chat measurement was repeated three times
+(three idle runs and three connected-turn runs per revision).
 
-| Measurement | `2fe598e` (baseline) | current head |
+| Measurement | `2fe598e` (baseline) | `b87d708` (current head) |
 |---|---|---|
-| median frame, chat idle | **4.74 ms** (render 1.30, flush 3.35; n=25) | **5.03 ms** (render 1.65, flush 3.38; n=65) |
-| median frame, chat connected turn | **4.17 ms** (render 1.35, flush 3.32; n=109) | **5.03 ms** (render 1.52, flush 3.40; n=113) |
-| median frame, wizard idle | — | **5.9 ms** (render 1.4, flush 4.6; n=44) |
-| first paint (wizard / chat) | — / 26 ms | 29 ms / 26 ms |
-| `VmHWM` | — | 4.7 MB wizard idle; 5.2 MB after a full wizard + live turn |
+| median frame, chat idle (3 runs) | **3.95 / 4.36 / 4.54 ms** (range 3.95–4.54; render 1.0–1.2, flush 3.3; n=64–66) | **4.03 / 4.42 / 4.06 ms** (range 4.03–4.42; render 1.0–1.2, flush 3.4; n=65) |
+| median frame, chat connected turn (3 runs) | **4.54 / 4.05 / 4.52 ms** (range 4.05–4.54; render 1.1–1.2, flush 3.3; n=107–113) | **4.04 / 4.42 / 4.60 ms** (range 4.04–4.60; render 1.0–1.3, flush 3.2–3.4; n=111–115) |
+| median frame, wizard idle | — | **5.9 ms** (render 1.4, flush 4.6; n=44; from the wizard runs) |
+| first paint (chat) | 20–25 ms | 20–25 ms |
+| first paint (wizard) | — | 29 ms |
+| `VmHWM` | — | 5.2–5.6 MB chat; 4.7 MB wizard idle |
 | screens | — | 8 (Welcome … Done) |
 
 The earlier `7.7 ms` chat-idle figure was a long-reply turn (the capture
-scrolled a long answer), not an idle chat; the same-method idle measurement on
-the current head is 5.03 ms. The head's chat medians are ~5.0 ms, at the 5 ms
-target within the run-to-run spread (the p50 moves ~0.3 ms between runs), and
-below the P6 baseline's 5.49 ms. The baseline revision measured 4.74/4.17 ms
-with the same method, so the 0.3–0.9 ms difference is measurement noise on the
-panel, and the setup code is not on the chat path (`setup` is `None` while the
-chat runs). The wizard's own steady-state frames are 5.9 ms, slower than the
-chat's because its screens repaint more of the body; the live-turn capture
-after saving took the normal chat path.
+scrolled a long answer), not an idle chat. The earlier single-run pair measured
+4.17 ms (baseline turn) vs 5.03 ms (head turn); the repeated runs give
+3.95–4.54 ms (baseline idle), 4.03–4.42 ms (head idle), 4.05–4.54 ms (baseline
+turn) and 4.04–4.60 ms (head turn), so the run-to-run spread is about 0.5–0.6 ms
+and the head and baseline medians overlap. The 0.86 ms single-run difference is
+within the ~1 ms session-to-session variation (the earlier session's head —
+the same chat code — measured 5.03 ms, and the repeated `b87d708` runs give
+4.04–4.60 ms; the panel's thermal state moves the median by that much), not a
+steady-state frame-time addition. The head's
+chat medians are below the 5 ms budget (the median is 4.0–4.6 ms; the p90 is
+4.8–5.7 ms on most runs), and the setup code is not on the chat path (`setup`
+is `None` while the chat runs).
+
+The wizard's own steady-state frames are 5.9 ms (measured on the `da10555`
+wizard runs; `b87d708` changes only the Welcome copy, not the frame cost). That
+is accepted for the wizard screens: DoD 7's 5 ms budget is the chat path's frame time — the live
+conversation's streaming updates — and the wizard is a static setup flow that
+is read and advanced by a keypress, not streamed, so its frames are not
+chat-path frames. The 5.9 ms is the wizard render (1.4 ms) plus the panel's
+full-frame flush (4.6 ms); a keypress is on screen within one frame (~6 ms),
+which is fine for setup. The live-turn capture after saving took the normal
+chat path.
 
 ## NOT VERIFIED
 
