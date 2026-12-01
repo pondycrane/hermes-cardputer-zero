@@ -200,6 +200,77 @@ tailnet summary without a doubled `tailnet:` prefix.
 `fix-baduser-credential-device.png` is a wrong SSH user (`wronguser`): the
 Credential step reports `wronguser@…: Permission denied` instead of hanging.
 
+### Raw evidence
+
+The DoD claims are command outputs from the fix-round commit on the two hosts,
+not paraphrases. The device run moved both owner configs aside for the first
+launch and restored them afterwards; these hashes match the values recorded
+before the run, so the owner's config was not modified:
+
+```
+$ sha256sum ~/.config/tinyhermes/config.toml ~/.config/zeroagent/config.toml
+f9f991de6860f95943be88f024ea60138d7dd911b3433b1ead01dc5d4bfe88ae  /home/pondycrane/.config/tinyhermes/config.toml
+fdda55dc838fbb079cf76de10922b54fa08c8c404f040e96dd3224d587b049f4  /home/pondycrane/.config/zeroagent/config.toml
+```
+
+The wizard's Done → Save wrote the config (`ZERO_CONFIG=/tmp/th-fix.toml`):
+
+```
+$ stat -c '%a %U:%G' /tmp/th-fix.toml
+600 pondycrane:pondycrane
+
+$ cat /tmp/th-fix.toml
+[gateway]
+hosts       = ["selfhost.tailab9655.ts.net"]
+user        = "pondycrane"
+ssh_key     = "~/.ssh/id_ed25519"
+hermes      = "/home/pondycrane/.local/bin/hermes"
+local_port  = 48630
+remote_port = 48629
+ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
+```
+
+No credential material in the written file or the run log (`grep` exits 1 and
+prints nothing):
+
+```
+$ grep -Ei 'ticket|secret|password|BEGIN.*PRIVATE' /tmp/th-fix.toml /tmp/th-fix.log
+```
+
+The first launch had no config, so the client opened the wizard and dialled
+nothing: the log carries the font probes and `launch: standalone`, with no
+gateway or `selfhost` line:
+
+```
+$ cat /tmp/th-fix-noconfig.log
+font: prose: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+font: mono: /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
+font: bold: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+font: small: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+font: tiny: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+font: cjk: /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc face 0, 19484784 bytes (probe only; drawing uses DejaVu .notdef)
+launch: standalone
+```
+
+The suite and the package build on the aarch64 build host (`op4`):
+
+```
+$ bazelisk test //... --config=remote --config=zero --nocache_test_results
+//crates/tinyhermes:tinyhermes_test                                      PASSED in 0.5s
+//crates/tinyhermes-core:session_flow_test                               PASSED in 0.5s
+//crates/tinyhermes-core:tinyhermes_core_test                            PASSED in 0.3s
+//crates/tinyhermes-input:tinyhermes_input_test                          PASSED in 0.3s
+//crates/tinyhermes-panel:tinyhermes_panel_test                          PASSED in 0.3s
+//crates/tinyhermes-transport:tinyhermes_transport_test                  PASSED in 2.4s
+
+Executed 6 out of 6 tests: 6 tests pass.
+
+$ bazelisk build //packaging:tinyhermes_deb --config=remote --config=zero --config=release
+Target //packaging:tinyhermes_deb up-to-date:
+  bazel-bin/packaging/tinyhermes_0.1.0-1_arm64.deb
+INFO: Build completed successfully, 35 total actions
+```
+
 ## Measured on `lmao-dark`
 
 `TINYHERMES_METRICS` was set for the runs; the file is written at exit.

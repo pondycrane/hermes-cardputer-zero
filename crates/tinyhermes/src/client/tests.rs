@@ -86,3 +86,39 @@ fn the_wizard_key_path_keeps_a_configured_key_that_exists() {
     assert_eq!(wizard_key_path(&cfg), "/dev/null");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn setup_config_from_seeds_the_shell_user_and_keeps_a_configured_one() {
+    // §3.2.4: an empty config user starts as the shell's `$USER`; `$LOGNAME`
+    // is the fallback when `$USER` is absent; a configured user is kept.
+    let old_user = std::env::var("USER").ok();
+    let old_logname = std::env::var("LOGNAME").ok();
+
+    std::env::set_var("USER", "seed-user");
+    std::env::set_var("LOGNAME", "login-user");
+    let empty = GatewayConfig {
+        user: String::new(),
+        ..Default::default()
+    };
+    assert_eq!(setup_config_from(&empty).user, "seed-user");
+
+    let configured = GatewayConfig {
+        user: "configured".to_string(),
+        ..Default::default()
+    };
+    assert_eq!(setup_config_from(&configured).user, "configured");
+
+    std::env::remove_var("USER");
+    assert_eq!(default_ssh_user(), "login-user");
+    std::env::remove_var("LOGNAME");
+    assert_eq!(default_ssh_user(), "");
+
+    match old_user {
+        Some(v) => std::env::set_var("USER", v),
+        None => std::env::remove_var("USER"),
+    }
+    match old_logname {
+        Some(v) => std::env::set_var("LOGNAME", v),
+        None => std::env::remove_var("LOGNAME"),
+    }
+}
