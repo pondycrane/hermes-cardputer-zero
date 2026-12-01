@@ -79,9 +79,12 @@ pub enum SetupEvent {
     Tailnet(TailnetInfo),
     KeyReady { path: String, pubkey: String },
     KeyFailed(String),
-    Credential { ok: bool, detail: String },
+    Credential {
+        ok: bool,
+        detail: String,
+        keyless: bool,
+    },
     Test(TestReport),
-    Saved(Result<(), String>),
 }
 
 /// The transport half of [`Link`]: the real [`Gateway`], plus the reconnect
@@ -356,7 +359,8 @@ pub fn run() -> i32 {
     } else {
         let key_path = wizard_key_path(&gw_cfg);
         let pubkey = read_pubkey(&key_path);
-        let s = Setup::new(setup_config_from(&gw_cfg), key_path, pubkey, false);
+        let mut s = Setup::new(setup_config_from(&gw_cfg), key_path, pubkey, false);
+        prime_config_view(&mut s);
         spawn_tailnet(tx.clone());
         Some(s)
     };
@@ -524,9 +528,10 @@ pub fn run() -> i32 {
         }
         if setup_exit != SetupExit::Stay {
             setup = None;
-            if setup_exit == SetupExit::Saved {
-                glue.reconnect();
-            }
+            // Saved installs a new gateway path; Chat cancels but the chat's
+            // tunnel must be live again (a `/setup` over a connected chat
+            // closed it). `reconnect` is a no-op when the gateway is ready.
+            glue.reconnect();
             dirty = true;
             full = true;
         }
@@ -536,6 +541,7 @@ pub fn run() -> i32 {
             let key_path = wizard_key_path(&gw_cfg);
             let pubkey = read_pubkey(&key_path);
             let mut s = Setup::new(setup_config_from(&gw_cfg), key_path, pubkey, true);
+            prime_config_view(&mut s);
             if gw_cfg.ssh_key == "/dev/null" {
                 s.credential = Credential::Keyless;
                 s.credential_ok = Some(true);
@@ -679,9 +685,23 @@ enum SetupExit {
 }
 
 fn core_tailnet(t: TailnetInfo) -> Tailnet {
+    use tinyhermes_core::setup::Peer as CorePeer;
+    use tinyhermes_transport::setup::Peer as WirePeer;
+    fn peer(p: WirePeer) -> CorePeer {
+        CorePeer {
+            host_name: p.host_name,
+            os: p.os,
+            online: p.online,
+            dns_name: p.dns_name,
+        }
+    }
     match t {
-        TailnetInfo::Running { name, peers } => Tailnet::Running { name, peers },
-        TailnetInfo::Stopped { state, command } => Tailnet::Stopped { state, command },
+        TailnetInfo::Running { name, peers } => Tailnet::Running {
+            name,
+            peers: peers.into_iter().map(peer).collect(),
+        },
+        TailnetInfo::NeedsLogin { auth_url } => Tailnet::NeedsLogin { auth_url },
+        TailnetInfo::Stopped { state } => Tailnet::Stopped { state },
         TailnetInfo::Unavailable { detail } => Tailnet::Unavailable { detail },
     }
 }
@@ -704,17 +724,24 @@ fn apply_setup_event(s: &mut Setup, e: SetupEvent) -> SetupAction {
             s.apply(SetupEventCore::KeyReady { path, pubkey })
         }
         SetupEvent::KeyFailed(e) => s.apply(SetupEventCore::KeyFailed(e)),
-        SetupEvent::Credential { ok, detail } => {
-            s.apply(SetupEventCore::Credential { ok, detail })
-        }
+        SetupEvent::Credential {
+            ok,
+            detail,
+            keyless,
+        } => s.apply(SetupEventCore::Credential {
+            ok,
+            detail,
+            keyless,
+        }),
         SetupEvent::Test(r) => s.apply(SetupEventCore::Test {
             step: core_step(r.step),
             result: tinyhermes_core::setup::TestResult {
                 ok: r.ok,
                 detail: r.detail,
+                fix: r.fix,
+                resolved: r.resolved,
             },
         }),
-        SetupEvent::Saved(_) => SetupAction::None,
     }
 }
 
@@ -760,13 +787,35 @@ fn wizard_ctl(s: &mut Setup, cmd: &Value) -> SetupAction {
     }
 }
 
+/// The ssh user the wizard starts with when the config has none: the same
+/// `$USER` the shell shows (§3.2.4). Editable on the User screen.
+fn default_ssh_user() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("LOGNAME"))
+        .unwrap_or_default()
+}
+
 fn setup_config_from(c: &GatewayConfig) -> SetupConfig {
     SetupConfig {
         hosts: c.hosts.clone(),
-        user: c.user.clone(),
+        user: if c.user.trim().is_empty() {
+            default_ssh_user()
+        } else {
+            c.user.clone()
+        },
         ssh_key: c.ssh_key.clone(),
         hermes: c.hermes.clone(),
     }
+}
+
+/// Give the wizard the config path and mode Done must show (§3.2.8): the
+/// file the writer will replace, and its current mode when it exists.
+fn prime_config_view(s: &mut Setup) {
+    let path = config_path();
+    s.config_path = path.display().to_string();
+    s.config_mode = std::fs::metadata(&path)
+        .ok()
+        .map(|m| m.permissions().mode() & 0o777);
 }
 
 /// The wizard's fields plus the deployment's ports and socket path: the
@@ -872,7 +921,11 @@ fn spawn_tailnet(tx: Sender<Msg>) {
 fn spawn_credential(tx: Sender<Msg>, cfg: GatewayConfig, keyless: bool) {
     std::thread::spawn(move || {
         let (ok, detail) = probe_ssh(&cfg, keyless);
-        let _ = tx.send(Msg::Setup(SetupEvent::Credential { ok, detail }));
+        let _ = tx.send(Msg::Setup(SetupEvent::Credential {
+            ok,
+            detail,
+            keyless,
+        }));
     });
 }
 
@@ -938,7 +991,13 @@ fn setup_action(
         SetupAction::Save(c) => {
             let gw = gateway_config_from(&c, gw_cfg);
             match write_config(&gw, &config_path()) {
-                Ok(()) => {
+                Ok(report) => {
+                    if let Some(mode) = report.tightened_from {
+                        log_line(
+                            log,
+                            &format!("setup: tightened config mode from {mode:04o} to 0600"),
+                        );
+                    }
                     // Drop the old gateway path before installing the new
                     // one: the chat must reconnect through the saved host.
                     let _ = tunnel.lock().unwrap().down();

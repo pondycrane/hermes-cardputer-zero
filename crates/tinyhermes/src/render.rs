@@ -235,6 +235,19 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
     out
 }
 
+/// The input strip's hint: the picker's keys, the dead screen's setup key,
+/// or the normal prompt.
+fn input_hint(app: &App) -> &'static str {
+    if app.pending.is_some() || app.picker.is_some() {
+        "pick 1-9, Enter"
+    } else if app.state == State::Dead {
+        // The dead screen's `s` opens the wizard (§3.2.1).
+        "s: setup"
+    } else {
+        "ask hermes…"
+    }
+}
+
 /// The whole frame: top bar, body (picker over transcript when open), the
 /// scroll indicator, the input strip. `now_ms` is a 2 Hz blink tick source
 /// (Python's `int(time.time() * 2) % 2`).
@@ -336,11 +349,7 @@ pub fn draw(
         canvas.fill_rect(cx + 1, h - INPUT_H + 2, cx + 3, h - 4, TEAL);
     }
     if app.input.is_empty() {
-        let hint = if app.pending.is_some() || app.picker.is_some() {
-            "pick 1-9, Enter"
-        } else {
-            "ask hermes…"
-        };
+        let hint = input_hint(app);
         canvas.draw_text(x0 + 5, h - INPUT_H + 1, hint, &prose, DIM);
     }
 }

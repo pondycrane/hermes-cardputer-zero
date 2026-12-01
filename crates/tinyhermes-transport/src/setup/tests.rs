@@ -4,6 +4,8 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 use super::*;
 use crate::config::{apply_table, parse_gateway_table, GatewayConfig};
@@ -31,29 +33,58 @@ fn cfg() -> GatewayConfig {
 }
 
 #[test]
-fn running_tailnet_reports_its_name_and_peer_count() {
+fn running_tailnet_reports_its_current_tailnet_name_and_peers() {
     let json = r#"{
         "BackendState": "Running",
-        "Self": {"DNSName": "lmao-dark.tailab9655.ts.net."},
-        "Peer": {"a": {}, "b": {}}
+        "CurrentTailnet": {"Name": "lmao-dark", "MagicDNSSuffix": "tailab9655.ts.net"},
+        "Self": {"DNSName": "self.tailab9655.ts.net."},
+        "Peer": {
+            "a": {"HostName": "offline-box", "OS": "macOS", "Online": false,
+                  "DNSName": "offline-box.tailab9655.ts.net."},
+            "b": {"HostName": "gateway", "OS": "linux", "Online": true,
+                  "DNSName": "gateway.tailab9655.ts.net."}
+        }
     }"#;
     assert_eq!(
         parse_tailnet(json),
         TailnetInfo::Running {
-            name: "lmao-dark.tailab9655.ts.net".to_string(),
-            peers: 2,
+            name: "lmao-dark".to_string(),
+            peers: vec![
+                Peer {
+                    host_name: "gateway".to_string(),
+                    os: "linux".to_string(),
+                    online: true,
+                    dns_name: "gateway.tailab9655.ts.net".to_string(),
+                },
+                Peer {
+                    host_name: "offline-box".to_string(),
+                    os: "macOS".to_string(),
+                    online: false,
+                    dns_name: "offline-box.tailab9655.ts.net".to_string(),
+                },
+            ],
         }
     );
 }
 
 #[test]
-fn a_logged_out_tailnet_shows_tailscale_up() {
+fn a_logged_out_tailnet_shows_the_auth_url() {
     let json = r#"{"BackendState": "NeedsLogin", "AuthURL": "https://login.example"}"#;
     assert_eq!(
         parse_tailnet(json),
+        TailnetInfo::NeedsLogin {
+            auth_url: "https://login.example".to_string(),
+        }
+    );
+}
+
+#[test]
+fn a_stopped_tailnet_is_not_a_login_prompt() {
+    let json = r#"{"BackendState": "Stopped"}"#;
+    assert_eq!(
+        parse_tailnet(json),
         TailnetInfo::Stopped {
-            state: "NeedsLogin".to_string(),
-            command: "tailscale up".to_string(),
+            state: "Stopped".to_string(),
         }
     );
 }
@@ -153,4 +184,83 @@ fn the_config_path_honours_zero_config() {
         let p = config_path();
         assert!(p.ends_with(".config/tinyhermes/config.toml"));
     }
+}
+
+#[test]
+fn the_writer_replaces_a_commented_or_array_gateway_header() {
+    for header in ["[gateway] # old", "[[gateway]]", "[ gateway ]"] {
+        let dir = temp_dir("gateway-header");
+        let path = dir.join("config.toml");
+        fs::write(
+            &path,
+            format!("[device]\nfb = \"/dev/fb0\"\n\n{header}\nhosts = [\"old\"]\n\n[remote]\nhost = \"x\"\n"),
+        )
+        .unwrap();
+        write_config(&cfg(), &path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.matches("[gateway]").count(), 1, "{header}: {text}");
+        assert!(!text.contains("[\"old\"]"), "{header}: {text}");
+        assert!(text.contains("[device]") && text.contains("[remote]"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn the_writer_reports_a_tightened_mode() {
+    let dir = temp_dir("tighten");
+    let path = dir.join("config.toml");
+    fs::write(&path, "[device]\nfb = \"/dev/fb0\"\n").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o664)).unwrap();
+    let report = write_config(&cfg(), &path).unwrap();
+    assert_eq!(report.tightened_from, Some(0o664));
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+
+    // A second write over the now-0600 file reports no tightening.
+    let report = write_config(&cfg(), &path).unwrap();
+    assert_eq!(report.tightened_from, None);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_test_tunnel_uses_a_private_control_path_and_port() {
+    let c = cfg();
+    let t = test_tunnel_config(&c);
+    assert_ne!(t.ssh_ctl, c.ssh_ctl);
+    assert!(t.ssh_ctl.ends_with(".setup"));
+    assert_ne!(t.local_port, c.local_port);
+    assert_ne!(t.local_port, 0);
+    // Everything else is the chat config, so the same host/key is tested.
+    assert_eq!(t.hosts, c.hosts);
+    assert_eq!(t.user, c.user);
+    assert_eq!(t.ssh_key, c.ssh_key);
+    assert_eq!(t.remote_port, c.remote_port);
+}
+
+#[test]
+fn a_wedged_probe_is_killed_at_the_deadline() {
+    let mut cmd = Command::new("sleep");
+    cmd.arg("5");
+    let started = Instant::now();
+    let err = run_bounded(&mut cmd, Duration::from_millis(150)).unwrap_err();
+    assert_eq!(err, "probe timed out");
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn a_failed_probe_is_retried_once() {
+    let dir = temp_dir("retry");
+    let counter = dir.join("count");
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c")
+        .arg(format!("echo x >> {}; exit 1", counter.display()));
+    let out = run_probe(&mut cmd, Duration::from_secs(2)).unwrap();
+    assert_eq!(out.code, 1);
+    assert_eq!(
+        fs::read_to_string(&counter).unwrap().lines().count(),
+        PROBE_ATTEMPTS
+    );
+    let _ = fs::remove_dir_all(&dir);
 }

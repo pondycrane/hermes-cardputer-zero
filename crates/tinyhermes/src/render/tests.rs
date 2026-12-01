@@ -163,6 +163,17 @@ fn core_and_panel_geometry_agree() {
 }
 
 #[test]
+fn the_dead_screen_offers_the_setup_key() {
+    let mut a = app();
+    a.state = State::Dead;
+    assert_eq!(input_hint(&a), "s: setup");
+    a.state = State::Idle;
+    assert_eq!(input_hint(&a), "ask hermes…");
+    a.picker = Some(Vec::new());
+    assert_eq!(input_hint(&a), "pick 1-9, Enter");
+}
+
+#[test]
 fn draw_paints_the_frame_within_the_panel() {
     // a smoke render on a canvas: every row the projection yields lands in
     // bounds, the bars are painted, and nothing panics on a full transcript.

@@ -4,7 +4,7 @@
 //! renderer's [`Line`] and the panel's existing primitives — no new font,
 //! layout or screen code.
 
-use tinyhermes_core::setup::{Credential, Setup, Step, Tailnet};
+use tinyhermes_core::setup::{Credential, Setup, Step, Tailnet, CREDENTIAL_ROWS, PEER_ROWS};
 use tinyhermes_panel::canvas::Canvas;
 use tinyhermes_panel::font::{FontStore, BOLD_PX, MONO_PX, PROSE_PX, SMALL_PX, TINY_PX};
 use tinyhermes_panel::layout::fit;
@@ -30,12 +30,12 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
         Step::Welcome => {
             push("TinyHermes needs a gateway to talk to.".to_string(), FG, Role::Prose);
             push(
-                "This wizard writes ~/.config/tinyhermes/config.toml.".to_string(),
+                "It asks for a gateway host, SSH user, key, then tests it.".to_string(),
                 DIM,
                 Role::Small,
             );
             push(
-                format!("Tailnet: {}", setup.tailnet.describe()),
+                format!("Tailnet: {}", setup.tailnet.summary()),
                 if matches!(setup.tailnet, Tailnet::Running { .. }) {
                     GREEN
                 } else {
@@ -57,31 +57,95 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
             push("Tailnet".to_string(), FG, Role::Small);
             push(
                 setup.tailnet.describe(),
-                if matches!(setup.tailnet, Tailnet::Running { .. }) {
+                if setup.tailnet.is_running() {
                     GREEN
                 } else {
                     AMBER
                 },
                 Role::Small,
             );
+            if let Some(url) = setup.tailnet.auth_url() {
+                push(
+                    format!("login: {}", fit(url, &tiny, text_w - 7)),
+                    TEAL,
+                    Role::Tiny,
+                );
+            }
             if let Some(cmd) = setup.tailnet.command() {
                 push(format!("run: {cmd}"), TEAL, Role::Mono);
+                push(
+                    "in Terminal, or Settings → Tailscale".to_string(),
+                    DIM,
+                    Role::Small,
+                );
             }
-            push(
-                "The wizard never joins the tailnet itself.".to_string(),
-                DIM,
-                Role::Small,
-            );
-            push(
-                "The gateway may also be reachable over the LAN.".to_string(),
-                DIM,
-                Role::Small,
-            );
+            if let Some(detail) = setup.tailnet.detail() {
+                push(
+                    format!("state: {}", fit(detail, &tiny, text_w - 7)),
+                    DIM,
+                    Role::Small,
+                );
+            }
+            if setup.tailnet.is_running() {
+                push(
+                    format!("{} peer(s) below; never joins it", setup.tailnet.peers().len()),
+                    DIM,
+                    Role::Small,
+                );
+            } else if matches!(setup.tailnet, Tailnet::Unknown) {
+                push("Checking `tailscale status --json`…".to_string(), DIM, Role::Small);
+            } else {
+                push(
+                    "No tailnet? Continue: same network only.".to_string(),
+                    DIM,
+                    Role::Small,
+                );
+            }
+            push("r: re-check · Enter: continue.".to_string(), DIM, Role::Small);
         }
         Step::Gateway => {
-            push("Gateway hosts, tried in order.".to_string(), FG, Role::Small);
-            if setup.hosts.is_empty() {
-                push("no hosts yet — type one below".to_string(), DIM, Role::Small);
+            push(
+                "Pick a tailnet peer, or type a host.".to_string(),
+                FG,
+                Role::Small,
+            );
+            let peers = setup.tailnet.peers();
+            if peers.is_empty() {
+                push(
+                    "no tailnet peers; type the address below".to_string(),
+                    DIM,
+                    Role::Small,
+                );
+            }
+            for (i, p) in peers.iter().take(PEER_ROWS).enumerate() {
+                let selected = setup.peer_sel == Some(i);
+                push(
+                    format!(
+                        "{} {} · {} · {}",
+                        if selected { "›" } else { "•" },
+                        fit(&p.host_name, &tiny, text_w - 100),
+                        fit(&p.os, &tiny, 40),
+                        if p.online { "online" } else { "offline" }
+                    ),
+                    if selected {
+                        TEAL
+                    } else if p.online {
+                        FG
+                    } else {
+                        DIM
+                    },
+                    Role::Small,
+                );
+            }
+            if peers.len() > PEER_ROWS {
+                push(
+                    format!(
+                        "+{} more peer(s) — type an address",
+                        peers.len() - PEER_ROWS
+                    ),
+                    DIM,
+                    Role::Small,
+                );
             }
             for (i, host) in setup.hosts.iter().enumerate() {
                 let selected = setup.host_sel == Some(i);
@@ -91,13 +155,9 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
                     Role::Mono,
                 );
             }
+            push("type an address…".to_string(), DIM, Role::Small);
             push(
-                "Enter adds the typed host; empty Enter continues.".to_string(),
-                DIM,
-                Role::Small,
-            );
-            push(
-                "Up/Down select; Esc removes the selected host.".to_string(),
+                "Enter: pick/continue · Esc: remove · Up/Down".to_string(),
                 DIM,
                 Role::Small,
             );
@@ -125,14 +185,23 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
                 Role::Tiny,
             );
             if !setup.pubkey.is_empty() {
-                // The public half is ~80 chars; wrap it in fixed chunks so
-                // the whole key is readable on the panel, not just its head.
-                let text = format!("pubkey: {}", setup.pubkey);
-                for chunk in text.as_bytes().chunks(52) {
+                // The exact line, in a scrollable view: one shell command,
+                // display-wrapped into panel-sized chunks (§3.2.5.3).
+                let lines = setup.credential_command_lines();
+                let start = setup.credential_scroll.min(setup.credential_scroll_max());
+                push("run on the gateway:".to_string(), FG, Role::Small);
+                for line in lines.iter().skip(start).take(CREDENTIAL_ROWS) {
+                    push(line.clone(), TEAL, Role::Tiny);
+                }
+                if setup.credential_scroll_max() > 0 {
                     push(
-                        String::from_utf8_lossy(chunk).to_string(),
+                        format!(
+                            "{}/{} · Up/Down scroll",
+                            start + 1,
+                            setup.credential_scroll_max() + 1
+                        ),
                         DIM,
-                        Role::Tiny,
+                        Role::Small,
                     );
                 }
             }
@@ -152,11 +221,7 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
             if setup.credential_ok == Some(true) {
                 push("Enter: continue.".to_string(), DIM, Role::Small);
             } else {
-                push(
-                    "Authorize the key on the gateway, then Enter.".to_string(),
-                    DIM,
-                    Role::Small,
-                );
+                push("Enter: re-check.".to_string(), DIM, Role::Small);
             }
         }
         Step::Hermes => {
@@ -166,6 +231,11 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
                 format!("ssh {host} sh -lc 'command -v {}'", fit(&setup.hermes, &tiny, text_w - 30)),
                 TEAL,
                 Role::Mono,
+            );
+            push(
+                "falls back to ~/.local/bin/hermes on the gateway".to_string(),
+                DIM,
+                Role::Small,
             );
             push("Enter: run the test.".to_string(), DIM, Role::Small);
         }
@@ -203,6 +273,19 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
                     ),
                 }
             }
+            if let Some((step, r)) = setup
+                .tests
+                .iter()
+                .find_map(|(s, r)| r.as_ref().filter(|r| !r.ok).map(|r| (s, r)))
+            {
+                if let Some(fix) = &r.fix {
+                    push(
+                        format!("fix {}: {}", step.label(), fit(fix, &tiny, text_w - 8)),
+                        AMBER,
+                        Role::Small,
+                    );
+                }
+            }
             push(
                 if setup.test_running {
                     "waiting…".to_string()
@@ -217,6 +300,12 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
         }
         Step::Done => {
             push("Ready.".to_string(), GREEN, Role::Small);
+            push(
+                format!("config: {}", fit(&setup.config_path, &tiny, text_w - 8)),
+                FG,
+                Role::Tiny,
+            );
+            push(format!("mode: {}", setup.config_mode_text()), FG, Role::Small);
             push(
                 format!("hosts: {}", fit(&setup.hosts.join(", "), &small, text_w - 7)),
                 FG,
@@ -321,10 +410,10 @@ pub fn draw_setup(
     } else {
         let hint = match setup.step {
             Step::Welcome => "Enter: begin",
-            Step::Network => "Enter: continue",
-            Step::Gateway => "type a host, Enter adds",
+            Step::Network => "r: re-check · Enter: continue",
+            Step::Gateway => "pick, or type an address",
             Step::User => "type the ssh user",
-            Step::Credential => "Enter: check / continue",
+            Step::Credential => "Enter: re-check / continue",
             Step::Hermes => "Enter: run the test",
             Step::Test => {
                 if setup.all_ok() {

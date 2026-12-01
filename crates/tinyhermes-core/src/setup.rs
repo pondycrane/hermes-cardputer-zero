@@ -15,6 +15,13 @@ pub const MAX_HOSTS: usize = 4;
 const MAX_HOST_CHARS: usize = 253;
 const MAX_USER_CHARS: usize = 64;
 const MAX_HERMES_CHARS: usize = 256;
+/// Display width of the Credential view's command chunks (tiny face, 320 px).
+pub const COMMAND_CHUNK: usize = 52;
+/// Body rows the Credential screen gives the scrollable command.
+pub const CREDENTIAL_ROWS: usize = 4;
+/// Tailnet peer rows the Gateway picker shows (online first); the rest are
+/// reachable by typing an address.
+pub const PEER_ROWS: usize = 3;
 
 /// The wizard's screens, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,38 +52,96 @@ impl Step {
     }
 }
 
+/// One tailnet peer, as the Gateway picker shows it. `host_name` + `os` are
+/// the row's text, `online` orders and marks it, and `dns_name` is the
+/// MagicDNS name stored when the peer is picked (issue #19 §3.2.3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Peer {
+    pub host_name: String,
+    pub os: String,
+    pub online: bool,
+    pub dns_name: String,
+}
+
 /// What `tailscale status --json` said, reduced to what the Network screen
 /// shows. The wizard never tries to join a tailnet: `tailscale up` needs an
-/// operator and is the human's action (issue #19 §2).
+/// operator and is the human's action (issue #19 §2, §3.2.2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tailnet {
     Unknown,
-    Running { name: String, peers: usize },
-    Stopped { state: String, command: String },
+    Running { name: String, peers: Vec<Peer> },
+    NeedsLogin { auth_url: String },
+    Stopped { state: String },
     Unavailable { detail: String },
 }
 
 impl Tailnet {
-    /// One line for the Network screen.
+    /// One line for the Network screen and the status bar.
     pub fn describe(&self) -> String {
         match self {
             Tailnet::Unknown => "checking tailscale…".to_string(),
             Tailnet::Running { name, peers } => {
-                format!("tailnet up · {name} · {peers} peer(s)")
+                format!("tailnet: {name} · {} peers", peers.len())
             }
-            Tailnet::Stopped { state, .. } => format!("tailnet down · {state}"),
-            Tailnet::Unavailable { detail } => {
-                format!("tailnet unavailable · {}", short(detail, 46))
-            }
+            Tailnet::NeedsLogin { .. } => "tailnet: login needed".to_string(),
+            // The LAN path must work without Tailscale, so both "no
+            // tailscale" states say the same thing and still continue.
+            Tailnet::Stopped { .. } => "tailnet down · same network only".to_string(),
+            Tailnet::Unavailable { .. } => "no tailnet · same network only".to_string(),
         }
     }
 
-    /// The command the human must run, when the tailnet is down.
-    pub fn command(&self) -> Option<String> {
+    /// A short label for the Welcome screen, which already prefixes
+    /// "Tailnet: " (§3.2.1).
+    pub fn summary(&self) -> String {
         match self {
-            Tailnet::Stopped { command, .. } => Some(command.clone()),
+            Tailnet::Unknown => "checking…".to_string(),
+            Tailnet::Running { name, peers } => {
+                format!("{name} · {} peers", peers.len())
+            }
+            Tailnet::NeedsLogin { .. } => "login needed".to_string(),
+            Tailnet::Stopped { .. } => "down".to_string(),
+            Tailnet::Unavailable { .. } => "none".to_string(),
+        }
+    }
+
+    /// The login URL `tailscale status --json` reported, when one is needed.
+    pub fn auth_url(&self) -> Option<&str> {
+        match self {
+            Tailnet::NeedsLogin { auth_url } if !auth_url.is_empty() => Some(auth_url),
             _ => None,
         }
+    }
+
+    /// The one command that logs in. The issue's exact form is
+    /// `sudo tailscale up` (the Terminal app's path).
+    pub fn command(&self) -> Option<&'static str> {
+        match self {
+            Tailnet::NeedsLogin { .. } => Some("sudo tailscale up"),
+            _ => None,
+        }
+    }
+
+    /// The peers the Gateway picker offers, online first.
+    pub fn peers(&self) -> &[Peer] {
+        match self {
+            Tailnet::Running { peers, .. } => peers,
+            _ => &[],
+        }
+    }
+
+    /// Extra detail for the Network body (a backend state or parse error),
+    /// never the whole raw JSON.
+    pub fn detail(&self) -> Option<&str> {
+        match self {
+            Tailnet::Stopped { state } => Some(state),
+            Tailnet::Unavailable { detail } => Some(detail),
+            _ => None,
+        }
+    }
+
+    pub fn is_running(&self) -> bool {
+        matches!(self, Tailnet::Running { .. })
     }
 }
 
@@ -124,6 +189,30 @@ impl TestStep {
 pub struct TestResult {
     pub ok: bool,
     pub detail: String,
+    /// A short likely fix when the step failed (issue #19 §3.2.7).
+    pub fix: Option<String>,
+    /// The command the probe resolved to (the hermes fallback path).
+    pub resolved: Option<String>,
+}
+
+impl TestResult {
+    pub fn new(ok: bool, detail: String) -> TestResult {
+        TestResult {
+            ok,
+            detail,
+            fix: None,
+            resolved: None,
+        }
+    }
+
+    pub fn failed(detail: String, fix: String) -> TestResult {
+        TestResult {
+            ok: false,
+            detail,
+            fix: Some(fix),
+            resolved: None,
+        }
+    }
 }
 
 /// The config the wizard would write. Ports and socket paths are the
@@ -163,7 +252,13 @@ pub enum Event {
     Tailnet(Tailnet),
     KeyReady { path: String, pubkey: String },
     KeyFailed(String),
-    Credential { ok: bool, detail: String },
+    Credential {
+        ok: bool,
+        detail: String,
+        /// True when the successful probe was the Tailscale SSH (keyless)
+        /// rung. A structured flag beats sniffing the detail text.
+        keyless: bool,
+    },
     Test { step: TestStep, result: TestResult },
     SaveFailed(String),
 }
@@ -177,6 +272,16 @@ pub struct Setup {
     pub host_input: String,
     /// The selected host row, for removal with Esc.
     pub host_sel: Option<usize>,
+    /// The selected tailnet peer row on the Gateway screen. Up/Down walk
+    /// the peers first, then the confirmed hosts; a printable character
+    /// returns to typing.
+    pub peer_sel: Option<usize>,
+    /// First visible line of the Credential screen's exact-command view.
+    pub credential_scroll: usize,
+    /// The config path the binary will write, shown on Done (§3.2.8).
+    pub config_path: String,
+    /// The config file's current mode, if it already exists.
+    pub config_mode: Option<u32>,
     pub user: String,
     pub hermes: String,
     /// The SSH key path the wizard will write (`~` unexpanded is fine; the
@@ -210,9 +315,16 @@ impl Setup {
     pub fn new(cfg: SetupConfig, key_path: String, pubkey: String, from_chat: bool) -> Setup {
         Setup {
             step: Step::Welcome,
-            hosts: cfg.hosts,
+            // An existing config may carry more than the wizard's picker
+            // budget; keep the first MAX_HOSTS rather than let status()
+            // subtract past zero (§3.2.3).
+            hosts: cfg.hosts.into_iter().take(MAX_HOSTS).collect(),
             host_input: String::new(),
             host_sel: None,
+            peer_sel: None,
+            credential_scroll: 0,
+            config_path: String::new(),
+            config_mode: None,
             user: cfg.user,
             hermes: cfg.hermes,
             key_path,
@@ -265,6 +377,51 @@ impl Setup {
         }
     }
 
+    /// The exact line to run on the gateway to authorize the wizard's public
+    /// key (issue #19 §3.2.5.3). The pubkey is single-quoted for the shell.
+    pub fn authorized_keys_command(&self) -> String {
+        if self.pubkey.is_empty() {
+            return String::new();
+        }
+        let quoted = self.pubkey.replace('\'', "'\\''");
+        format!("mkdir -p ~/.ssh && echo '{quoted}' >> ~/.ssh/authorized_keys")
+    }
+
+    /// The command split into panel-sized chunks for the scrollable
+    /// Credential view. It is one shell line; the chunks are only a display
+    /// wrap, not separate commands.
+    pub fn credential_command_lines(&self) -> Vec<String> {
+        let cmd = self.authorized_keys_command();
+        cmd.as_bytes()
+            .chunks(COMMAND_CHUNK)
+            .map(|c| String::from_utf8_lossy(c).into_owned())
+            .collect()
+    }
+
+    /// The largest first-line offset the Credential view can scroll to.
+    pub fn credential_scroll_max(&self) -> usize {
+        self.credential_command_lines()
+            .len()
+            .saturating_sub(CREDENTIAL_ROWS)
+    }
+
+    /// How Done states the file mode: the target, or the current mode and
+    /// the tightening the writer will apply (§3.2.8, §3.4).
+    pub fn config_mode_text(&self) -> String {
+        match self.config_mode {
+            Some(m) if m & 0o777 == 0o600 => "0600".to_string(),
+            Some(m) => format!("{:04o} → 0600 on save", m & 0o777),
+            None => "0600 (new file)".to_string(),
+        }
+    }
+
+    /// The tailnet peer under the picker's cursor, if any.
+    pub fn selected_peer(&self) -> Option<&Peer> {
+        self.peer_sel
+            .filter(|i| *i < PEER_ROWS)
+            .and_then(|i| self.tailnet.peers().get(i))
+    }
+
     /// The first failed test step, when the test has finished.
     pub fn first_failure(&self) -> Option<TestStep> {
         self.tests
@@ -290,7 +447,11 @@ impl Setup {
         match self.step {
             Step::Welcome => "first-run setup".to_string(),
             Step::Network => self.tailnet.describe(),
-            Step::Gateway => format!("{} host(s) · {} left", self.hosts.len(), MAX_HOSTS - self.hosts.len()),
+            Step::Gateway => format!(
+                "{} host(s) · {} left",
+                self.hosts.len(),
+                MAX_HOSTS.saturating_sub(self.hosts.len())
+            ),
             Step::User => "the SSH user on the gateway".to_string(),
             Step::Credential => match self.credential {
                 Credential::Keyless => "tailscale ssh (no key)".to_string(),
@@ -335,15 +496,30 @@ impl Setup {
                 Action::None
             }
             "KEY_UP" => {
-                self.up();
+                if self.step == Step::Credential {
+                    self.scroll_credential(-1);
+                } else {
+                    self.up();
+                }
                 Action::None
             }
             "KEY_DOWN" => {
-                self.down();
+                if self.step == Step::Credential {
+                    self.scroll_credential(1);
+                } else {
+                    self.down();
+                }
                 Action::None
             }
             _ => {
                 if let Some(c) = ch {
+                    // `r` re-runs `tailscale status --json` on Network
+                    // (§3.2.2's Re-check) without leaving the screen.
+                    if self.step == Step::Network && matches!(c, 'r' | 'R') {
+                        self.tailnet = Tailnet::Unknown;
+                        self.credential_scroll = 0;
+                        return Action::ProbeTailnet;
+                    }
                     self.type_char(c);
                 }
                 Action::None
@@ -368,10 +544,10 @@ impl Setup {
                 self.error = Some(detail);
                 Action::None
             }
-            Event::Credential { ok, detail } => {
+            Event::Credential { ok, detail, keyless } => {
                 self.credential_ok = Some(ok);
                 self.credential_detail = detail;
-                self.credential = if ok && self.credential_detail.contains("keyless") {
+                self.credential = if ok && keyless {
                     // Tailscale SSH needs no key: the tunnel passes
                     // `-i /dev/null` (the same probe issue #19 §7.4 uses).
                     self.key_path = "/dev/null".to_string();
@@ -382,6 +558,13 @@ impl Setup {
                 Action::None
             }
             Event::Test { step, result } => {
+                // The hermes probe may resolve the `~/.local/bin/hermes`
+                // fallback; write that path, not the bare command (§3.2.6).
+                if step == TestStep::Hermes {
+                    if let Some(path) = &result.resolved {
+                        self.hermes = path.clone();
+                    }
+                }
                 if let Some((_, slot)) = self.tests.iter_mut().find(|(s, _)| *s == step) {
                     *slot = Some(result);
                 }
@@ -411,6 +594,9 @@ impl Setup {
             Step::Gateway => {
                 if !self.host_input.trim().is_empty() {
                     self.add_host();
+                    Action::None
+                } else if let Some(i) = self.peer_sel {
+                    self.add_peer(i);
                     Action::None
                 } else if self.hosts.is_empty() {
                     self.error = Some("at least one gateway host is required".to_string());
@@ -485,6 +671,8 @@ impl Setup {
             Step::Gateway => {
                 if !self.host_input.is_empty() {
                     self.host_input.clear();
+                } else if self.peer_sel.is_some() {
+                    self.peer_sel = None;
                 } else if let Some(i) = self.host_sel {
                     self.hosts.remove(i);
                     self.host_sel = None;
@@ -517,25 +705,70 @@ impl Setup {
         }
     }
 
+    /// Rows Up/Down walk on the Gateway screen: the tailnet peers, then the
+    /// confirmed hosts.
+    fn gateway_cursor(&self) -> Option<usize> {
+        let np = self.tailnet.peers().len().min(PEER_ROWS);
+        match (self.peer_sel, self.host_sel) {
+            (Some(i), _) => Some(i),
+            (None, Some(i)) => Some(np + i),
+            _ => None,
+        }
+    }
+
+    fn set_gateway_cursor(&mut self, c: usize) {
+        let np = self.tailnet.peers().len().min(PEER_ROWS);
+        if c < np {
+            self.peer_sel = Some(c);
+            self.host_sel = None;
+        } else {
+            self.peer_sel = None;
+            self.host_sel = Some(c - np);
+        }
+    }
+
+    fn gateway_len(&self) -> usize {
+        self.tailnet.peers().len().min(PEER_ROWS) + self.hosts.len()
+    }
+
     fn up(&mut self) {
-        if self.step != Step::Gateway || self.hosts.is_empty() {
+        if self.step != Step::Gateway {
             return;
         }
-        self.host_sel = Some(match self.host_sel {
-            Some(0) => self.hosts.len() - 1,
+        let n = self.gateway_len();
+        if n == 0 {
+            return;
+        }
+        let c = match self.gateway_cursor() {
+            Some(0) => n - 1,
             Some(i) => i - 1,
-            None => self.hosts.len() - 1,
-        });
+            None => n - 1,
+        };
+        self.set_gateway_cursor(c);
     }
 
     fn down(&mut self) {
-        if self.step != Step::Gateway || self.hosts.is_empty() {
+        if self.step != Step::Gateway {
             return;
         }
-        self.host_sel = Some(match self.host_sel {
-            Some(i) => (i + 1) % self.hosts.len(),
+        let n = self.gateway_len();
+        if n == 0 {
+            return;
+        }
+        let c = match self.gateway_cursor() {
+            Some(i) => (i + 1) % n,
             None => 0,
-        });
+        };
+        self.set_gateway_cursor(c);
+    }
+
+    fn scroll_credential(&mut self, delta: isize) {
+        if self.step != Step::Credential {
+            return;
+        }
+        let max = self.credential_scroll_max();
+        let next = self.credential_scroll as isize + delta;
+        self.credential_scroll = next.clamp(0, max as isize) as usize;
     }
 
     fn start_credential(&mut self) -> Action {
@@ -564,6 +797,14 @@ impl Setup {
         if host.is_empty() {
             return;
         }
+        if host.contains("://") {
+            self.error = Some("a host cannot contain a scheme (://)".to_string());
+            return;
+        }
+        if host.contains('/') {
+            self.error = Some("a host cannot contain /".to_string());
+            return;
+        }
         if host.chars().any(|c| c.is_whitespace()) {
             self.error = Some("a host cannot contain spaces".to_string());
             return;
@@ -583,6 +824,39 @@ impl Setup {
         self.hosts.push(host);
         self.host_input.clear();
         self.host_sel = Some(self.hosts.len() - 1);
+        self.peer_sel = None;
+    }
+
+    /// Store the MagicDNS name of the picked tailnet peer.
+    fn add_peer(&mut self, i: usize) {
+        if i >= PEER_ROWS {
+            self.peer_sel = None;
+            return;
+        }
+        let Some(peer) = self.tailnet.peers().get(i) else {
+            self.peer_sel = None;
+            return;
+        };
+        let host = if peer.dns_name.is_empty() {
+            peer.host_name.clone()
+        } else {
+            peer.dns_name.clone()
+        };
+        self.peer_sel = None;
+        if host.is_empty() {
+            self.error = Some("that peer has no name — type an address".to_string());
+            return;
+        }
+        if self.hosts.iter().any(|h| h == &host) {
+            self.error = Some("host already in the list".to_string());
+            return;
+        }
+        if self.hosts.len() >= MAX_HOSTS {
+            self.error = Some(format!("at most {MAX_HOSTS} hosts"));
+            return;
+        }
+        self.hosts.push(host);
+        self.host_sel = Some(self.hosts.len() - 1);
     }
 
     fn type_char(&mut self, c: char) {
@@ -590,7 +864,10 @@ impl Setup {
             return;
         }
         match self.step {
-            Step::Gateway => push_bounded(&mut self.host_input, c, MAX_HOST_CHARS),
+            Step::Gateway => {
+                self.peer_sel = None;
+                push_bounded(&mut self.host_input, c, MAX_HOST_CHARS);
+            }
             Step::User => push_bounded(&mut self.user, c, MAX_USER_CHARS),
             Step::Hermes => push_bounded(&mut self.hermes, c, MAX_HERMES_CHARS),
             _ => {}
@@ -616,16 +893,6 @@ impl Setup {
 fn push_bounded(s: &mut String, c: char, max: usize) {
     if s.chars().count() < max {
         s.push(c);
-    }
-}
-
-/// A short, single-line view of a probe's detail.
-fn short(s: &str, n: usize) -> String {
-    let one = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one.chars().count() <= n {
-        one
-    } else {
-        format!("{}…", one.chars().take(n).collect::<String>())
     }
 }
 

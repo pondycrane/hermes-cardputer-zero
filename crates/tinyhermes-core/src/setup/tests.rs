@@ -29,6 +29,15 @@ fn type_str(s: &mut Setup, text: &str) {
     }
 }
 
+fn peer(host: &str, os: &str, online: bool, dns: &str) -> Peer {
+    Peer {
+        host_name: host.to_string(),
+        os: os.to_string(),
+        online,
+        dns_name: dns.to_string(),
+    }
+}
+
 #[test]
 fn first_run_starts_at_welcome_with_no_hosts() {
     let s = wizard();
@@ -46,7 +55,7 @@ fn welcome_enters_network_and_asks_for_the_tailnet() {
     assert_eq!(s.step, Step::Network);
     s.apply(Event::Tailnet(Tailnet::Running {
         name: "lmao-dark".to_string(),
-        peers: 3,
+        peers: vec![peer("gateway", "linux", true, "gateway.lmao-dark.ts.net")],
     }));
     assert!(s.tailnet.describe().contains("lmao-dark"));
     assert_eq!(s.key("KEY_ENTER", None), Action::None);
@@ -54,17 +63,52 @@ fn welcome_enters_network_and_asks_for_the_tailnet() {
 }
 
 #[test]
-fn a_stopped_tailnet_shows_the_command_and_still_advances() {
+fn a_login_needed_tailnet_shows_the_auth_url_and_sudo_command() {
     let mut s = wizard();
     s.step = Step::Network;
-    s.apply(Event::Tailnet(Tailnet::Stopped {
-        state: "NeedsLogin".to_string(),
-        command: "tailscale up".to_string(),
+    s.apply(Event::Tailnet(Tailnet::NeedsLogin {
+        auth_url: "https://login.tailscale.com/a/abc123".to_string(),
     }));
-    assert_eq!(s.tailnet.command().as_deref(), Some("tailscale up"));
-    assert!(s.tailnet.describe().contains("NeedsLogin"));
+    assert_eq!(s.tailnet.command(), Some("sudo tailscale up"));
+    assert_eq!(
+        s.tailnet.auth_url(),
+        Some("https://login.tailscale.com/a/abc123")
+    );
+    assert!(s.tailnet.describe().contains("login needed"));
     assert_eq!(s.key("KEY_ENTER", None), Action::None);
     assert_eq!(s.step, Step::Gateway);
+}
+
+#[test]
+fn a_stopped_or_absent_tailnet_says_same_network_only_and_advances() {
+    for tailnet in [
+        Tailnet::Stopped {
+            state: "NeedsLogin".to_string(),
+        },
+        Tailnet::Unavailable {
+            detail: "tailscale: command not found".to_string(),
+        },
+    ] {
+        let mut s = wizard();
+        s.step = Step::Network;
+        s.apply(Event::Tailnet(tailnet));
+        assert!(s.tailnet.describe().contains("same network only"));
+        assert_eq!(s.tailnet.command(), None);
+        assert_eq!(s.key("KEY_ENTER", None), Action::None);
+        assert_eq!(s.step, Step::Gateway);
+    }
+}
+
+#[test]
+fn the_network_screens_r_key_re_runs_the_tailnet_probe() {
+    let mut s = wizard();
+    s.step = Step::Network;
+    s.apply(Event::Tailnet(Tailnet::NeedsLogin {
+        auth_url: "https://login.tailscale.com/a/abc".to_string(),
+    }));
+    assert_eq!(s.key("", Some('r')), Action::ProbeTailnet);
+    assert_eq!(s.tailnet, Tailnet::Unknown);
+    assert_eq!(s.step, Step::Network);
 }
 
 #[test]
@@ -91,13 +135,23 @@ fn gateway_adds_a_typed_host_and_advances_on_an_empty_input() {
 }
 
 #[test]
-fn gateway_rejects_spaces_duplicates_and_too_many_hosts() {
+fn gateway_rejects_spaces_schemes_slashes_duplicates_and_too_many_hosts() {
     let mut s = wizard();
     s.step = Step::Gateway;
     type_str(&mut s, "bad host");
     s.key("KEY_ENTER", None);
     assert!(s.hosts.is_empty());
     assert!(s.error.as_deref().unwrap().contains("spaces"));
+
+    s.host_input = "ssh://gw.example".to_string();
+    s.key("KEY_ENTER", None);
+    assert!(s.hosts.is_empty());
+    assert!(s.error.as_deref().unwrap().contains("scheme"));
+
+    s.host_input = "gw.example/path".to_string();
+    s.key("KEY_ENTER", None);
+    assert!(s.hosts.is_empty());
+    assert!(s.error.as_deref().unwrap().contains('/'));
 
     s.host_input = "gw.example".to_string();
     s.key("KEY_ENTER", None);
@@ -116,6 +170,40 @@ fn gateway_rejects_spaces_duplicates_and_too_many_hosts() {
     s.key("KEY_ENTER", None);
     assert_eq!(s.hosts.len(), MAX_HOSTS);
     assert!(s.error.as_deref().unwrap().contains("at most"));
+}
+
+#[test]
+fn the_loaded_host_list_is_truncated_to_the_picker_budget() {
+    let mut cfg = cfg();
+    cfg.hosts = (0..8).map(|i| format!("gw{i}.example")).collect();
+    let mut s = Setup::new(cfg, "~/.ssh/id_ed25519".to_string(), String::new(), false);
+    s.step = Step::Gateway;
+    assert_eq!(s.hosts.len(), MAX_HOSTS);
+    assert_eq!(s.status(), "4 host(s) · 0 left");
+}
+
+#[test]
+fn the_gateway_picker_stores_a_peers_magic_dns_name() {
+    let mut s = wizard();
+    s.step = Step::Gateway;
+    s.apply(Event::Tailnet(Tailnet::Running {
+        name: "lmao-dark".to_string(),
+        peers: vec![
+            peer("online", "linux", true, "online.lmao-dark.ts.net"),
+            peer("offline", "macOS", false, "offline.lmao-dark.ts.net"),
+        ],
+    }));
+    assert_eq!(s.selected_peer(), None);
+    s.key("KEY_DOWN", None);
+    assert_eq!(s.selected_peer().unwrap().host_name, "online");
+    assert_eq!(s.key("KEY_ENTER", None), Action::None);
+    assert_eq!(s.hosts, vec!["online.lmao-dark.ts.net".to_string()]);
+    assert_eq!(s.peer_sel, None);
+    assert_eq!(s.host_sel, Some(0));
+    // With no input and no peer selected, Esc removes the confirmed host.
+    s.key("KEY_ESC", None);
+    assert!(s.hosts.is_empty());
+    assert_eq!(s.step, Step::Gateway);
 }
 
 #[test]
@@ -159,6 +247,7 @@ fn a_missing_key_is_requested_before_the_credential_probe() {
     s.apply(Event::Credential {
         ok: false,
         detail: "Permission denied (publickey,password)".to_string(),
+        keyless: false,
     });
     assert_eq!(s.key("KEY_ENTER", None), Action::EnsureKey);
     assert_eq!(
@@ -179,6 +268,7 @@ fn the_ladder_tries_keyless_before_the_key() {
     s.apply(Event::Credential {
         ok: false,
         detail: "Permission denied (publickey,password)".to_string(),
+        keyless: false,
     });
     assert_eq!(s.key("KEY_ENTER", None), Action::ProbeCredential);
 }
@@ -203,6 +293,7 @@ fn a_failed_credential_stays_until_it_passes() {
     s.apply(Event::Credential {
         ok: false,
         detail: "Permission denied (publickey,password)".to_string(),
+        keyless: false,
     });
     assert_eq!(s.credential_ok, Some(false));
     assert_eq!(s.key("KEY_ENTER", None), Action::ProbeCredential);
@@ -210,6 +301,7 @@ fn a_failed_credential_stays_until_it_passes() {
     s.apply(Event::Credential {
         ok: true,
         detail: "key authorized".to_string(),
+        keyless: false,
     });
     assert_eq!(s.key("KEY_ENTER", None), Action::None);
     assert_eq!(s.step, Step::Hermes);
@@ -222,6 +314,7 @@ fn keyless_tailscale_ssh_is_recognised() {
     s.apply(Event::Credential {
         ok: true,
         detail: "tailscale ssh (keyless)".to_string(),
+        keyless: true,
     });
     assert_eq!(s.credential, Credential::Keyless);
     assert_eq!(s.credential_ok, Some(true));
@@ -255,10 +348,7 @@ fn pass(s: &mut Setup) {
     for step in [TestStep::Ssh, TestStep::Hermes, TestStep::Attach, TestStep::Ws] {
         s.apply(Event::Test {
             step,
-            result: TestResult {
-                ok: true,
-                detail: "ok".to_string(),
-            },
+            result: TestResult::new(true, "ok".to_string()),
         });
     }
 }
@@ -295,31 +385,22 @@ fn a_failed_ssh_step_routes_back_to_the_credential() {
     s.step = Step::Test;
     s.apply(Event::Test {
         step: TestStep::Ssh,
-        result: TestResult {
-            ok: false,
-            detail: "Permission denied".to_string(),
-        },
+        result: TestResult::failed(
+            "Permission denied".to_string(),
+            "check the SSH user and the key".to_string(),
+        ),
     });
     s.apply(Event::Test {
         step: TestStep::Hermes,
-        result: TestResult {
-            ok: true,
-            detail: "ok".to_string(),
-        },
+        result: TestResult::new(true, "ok".to_string()),
     });
     s.apply(Event::Test {
         step: TestStep::Attach,
-        result: TestResult {
-            ok: true,
-            detail: "ok".to_string(),
-        },
+        result: TestResult::new(true, "ok".to_string()),
     });
     s.apply(Event::Test {
         step: TestStep::Ws,
-        result: TestResult {
-            ok: true,
-            detail: "ok".to_string(),
-        },
+        result: TestResult::new(true, "ok".to_string()),
     });
     assert_eq!(s.first_failure(), Some(TestStep::Ssh));
     // The credential was probed before the test, so the retry re-probes
@@ -338,10 +419,10 @@ fn a_failed_attach_or_ws_step_routes_back_to_hermes() {
         pass(&mut s);
         s.apply(Event::Test {
             step,
-            result: TestResult {
-                ok: false,
-                detail: "gateway said no".to_string(),
-            },
+            result: TestResult::failed(
+                "gateway said no".to_string(),
+                "check `hermes gateway attach`".to_string(),
+            ),
         });
         assert_eq!(s.first_failure(), Some(step));
         assert_eq!(s.key("KEY_ENTER", None), Action::None);
@@ -440,4 +521,63 @@ fn fields_are_bounded() {
         s.key("", Some('x'));
     }
     assert_eq!(s.user.chars().count(), MAX_USER_CHARS);
+}
+
+#[test]
+fn the_credential_view_shows_the_exact_authorized_keys_command() {
+    let mut s = wizard();
+    s.pubkey = "ssh-ed25519 AAAAC3Nza test".to_string();
+    let cmd = s.authorized_keys_command();
+    assert_eq!(
+        cmd,
+        "mkdir -p ~/.ssh && echo 'ssh-ed25519 AAAAC3Nza test' >> ~/.ssh/authorized_keys"
+    );
+    // The chunks are only a display wrap: joined they are the exact line.
+    assert_eq!(s.credential_command_lines().concat(), cmd);
+    assert_eq!(
+        s.credential_scroll_max(),
+        s.credential_command_lines()
+            .len()
+            .saturating_sub(CREDENTIAL_ROWS)
+    );
+}
+
+#[test]
+fn the_credential_view_scrolls_with_up_and_down() {
+    let mut s = wizard();
+    s.step = Step::Credential;
+    s.pubkey = format!("ssh-ed25519 {} tinyhermes", "A".repeat(200));
+    assert!(s.credential_scroll_max() > 0);
+    s.key("KEY_DOWN", None);
+    assert_eq!(s.credential_scroll, 1);
+    for _ in 0..10 {
+        s.key("KEY_DOWN", None);
+    }
+    assert_eq!(s.credential_scroll, s.credential_scroll_max());
+    s.key("KEY_UP", None);
+    assert_eq!(s.credential_scroll, s.credential_scroll_max() - 1);
+}
+
+#[test]
+fn done_reports_the_config_path_and_mode() {
+    let mut s = wizard();
+    s.config_path = "/home/x/.config/tinyhermes/config.toml".to_string();
+    assert_eq!(s.config_mode_text(), "0600 (new file)");
+    s.config_mode = Some(0o600);
+    assert_eq!(s.config_mode_text(), "0600");
+    s.config_mode = Some(0o664);
+    assert_eq!(s.config_mode_text(), "0664 → 0600 on save");
+}
+
+#[test]
+fn a_resolved_hermes_fallback_is_written_to_the_config() {
+    let mut s = wizard();
+    s.step = Step::Test;
+    let mut r = TestResult::new(true, "hermes at /home/u/.local/bin/hermes".to_string());
+    r.resolved = Some("/home/u/.local/bin/hermes".to_string());
+    s.apply(Event::Test {
+        step: TestStep::Hermes,
+        result: r,
+    });
+    assert_eq!(s.hermes, "/home/u/.local/bin/hermes");
 }

@@ -6,6 +6,20 @@ wizard instead of the chat and does **not** start the SSH tunnel. The wizard
 writes `~/.config/tinyhermes/config.toml` (or `$ZERO_CONFIG`) and then enters
 the chat; from then on the file marks the install as configured.
 
+## What you need (issue #19 §3.6)
+
+Before starting, have:
+
+- a computer (the **gateway**) with Hermes installed and running;
+- `hermes gateway attach` working there for the account you will use;
+- the gateway and the Cardputer Zero on the same LAN, or both on one tailnet;
+- the gateway's SSH user name and one way to authorize SSH: Tailscale SSH, or
+  the device's public key appended to the gateway's `authorized_keys`.
+
+The wizard never joins a tailnet and never edits the gateway. If you have only
+a LAN, continue past Network: the wizard says `same network only` and still
+writes a usable config.
+
 The wizard is also available later:
 
 - `/setup` in the chat while idle. While a turn is streaming it is refused with
@@ -23,19 +37,20 @@ scroll horizontally with a caret.
 | Screen | Asks for | Enter |
 |---|---|---|
 | **Welcome** | what is required (a computer running Hermes, reachable over the network) | next |
-| **Network** | reads `tailscale status --json`; shows `tailnet up · name · N peer(s)`, `tailnet down · state`, or `tailnet unavailable · …` | next |
-| **Gateway** | hostnames, tried in order. Type one, Enter adds it; Up/Down select; Enter on an empty field advances once a host exists | next |
-| **SSH user** | the account on the gateway | next |
-| **Credential** | the credential ladder (below), with the public key and the check result | check / continue |
-| **Hermes** | the remote `hermes` command; neutral default `hermes` | run the test |
-| **Test** | ssh, hermes, attach, ws — one row each | done, or back to the failing field |
-| **Done** | a summary of what will be written | **save and enter the chat** |
+| **Network** | reads `tailscale status --json`; Running → `tailnet: <CurrentTailnet.Name> · N peers`; NeedsLogin → the `AuthURL`, `sudo tailscale up` and **Re-check** (`r`); no tailscale / Stopped → `same network only` | next |
+| **Gateway** | a tailnet peer picker (online first, `HostName · OS`) plus `type an address…`; picking stores the peer's MagicDNS name. A typed host is validated (non-empty, no `://`, no `/`) | pick / add, then next on an empty field |
+| **SSH user** | the account on the gateway; defaults to `$USER`, editable | next |
+| **Credential** | the credential ladder (below), with the exact `authorized_keys` command in a scrollable view and the check result | re-check / continue |
+| **Hermes** | the remote `hermes` command; neutral default `hermes`, falls back to `~/.local/bin/hermes` when found | run the test |
+| **Test** | ssh, hermes, attach, ws — one row each, with a likely fix on the first failure | done, or back to the failing field |
+| **Done** | config path, mode (`0600`, or `0664 → 0600 on save`), hosts, user, hermes, key | **save and enter the chat** |
 
 `Esc` goes back one screen. On the gateway screen it first clears the typed
-host, then removes the selected host, then goes back. On **Welcome** from
-`/setup` it returns to the chat without saving. On a first run there is no chat
-to return to, so the note says `save or quit (Ctrl+C)`; the only exits are
-save or quit. `Ctrl+C` quits from any screen.
+host, then deselects a peer, then removes the selected host, then goes back. On
+**Welcome** from `/setup` it returns to the chat without saving. On a first run
+there is no chat to return to, so the note says `save or quit (Ctrl+C)`; the
+only exits are save or quit. `Ctrl+C` quits from any screen. On **Network**, `r`
+re-runs the probe without leaving the screen.
 
 ## What it writes
 
@@ -50,12 +65,15 @@ remote_port = 48629
 ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
 ```
 
-- Path: `$ZERO_CONFIG` when set, else `~/.config/tinyhermes/config.toml`.
+- Path: `$ZERO_CONFIG` when set, else `~/.config/tinyhermes/config.toml`. Done
+  shows it before saving.
 - Mode **0600**, directory 0700. Written to a temp file, `fsync`ed, renamed,
   `chmod 0600`, and the directory is `fsync`ed. A partial write never replaces
-  a working config.
+  a working config. If the existing file was looser (say `0664`), Done says
+  `0664 → 0600 on save` and the writer reports the tightening.
 - The other tables (`[device]`, `[remote]`) are preserved verbatim; the writer
-  replaces only `[gateway]`.
+  replaces only `[gateway]`, including a `[gateway]` header with a trailing
+  comment or an array-of-tables header.
 - Ports and the control socket keep the loaded config's values; the wizard does
   not edit them.
 - The private key never leaves `~/.ssh`; only its path is written.
@@ -69,10 +87,16 @@ ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
    `~/.ssh/id_ed25519` when the device already has one. That is the device's
    existing key, so an already-authorized install keeps working. When there is
    no key, `ssh-keygen -t ed25519` creates `~/.ssh/tinyhermes_ed25519` (0600)
-   and the Credential screen shows its public half, wrapped so the whole key is
-   readable. Add it to the gateway's `~/.ssh/authorized_keys`, then press Enter
-   to re-check. The public half is also at
-   `~/.ssh/tinyhermes_ed25519.pub` for copying over the network.
+   and the Credential screen shows the exact line to run on the gateway:
+
+   ```sh
+   mkdir -p ~/.ssh && echo '<pubkey>' >> ~/.ssh/authorized_keys
+   ```
+
+   The line is display-wrapped into 52-character rows; the whole key is
+   reachable with Up/Down (the row shows `n/m · Up/Down scroll`). Press Enter to
+   re-check. The public half is also at `~/.ssh/tinyhermes_ed25519.pub` for
+   copying over the network.
 3. **Password once.** Not implemented. The device would have to hold a password
    for one command; the issue allows dropping it if the public-key view is good
    enough, and this wizard drops it. The pubkey view is the fallback. **NOT
@@ -93,19 +117,23 @@ Four steps run in order and each reports its own reason:
 | **ws** | a WebSocket/JSON-RPC connection with that ticket, then it closes cleanly |
 
 A failure routes back to the field that owns it: ssh → Credential, the other
-three → Hermes. The rows keep the failure detail so the next attempt has a
-clue. On success, Enter goes to Done; Done's Enter saves and enters the chat,
-which reconnects through the saved gateway.
+three → Hermes. The rows keep the failure detail, and the first failure adds one
+`fix <step>:` row with the likely remedy (check the SSH user/key or Tailscale
+SSH tag; set the hermes path; check `hermes gateway attach`; check the gateway
+port and that attach is serving). On success, Enter goes to Done; Done's Enter
+saves and enters the chat, which reconnects through the saved gateway. The test
+opens its own tunnel (`.setup` control path and an ephemeral local port), so it
+never downs the chat's tunnel.
 
 ## Recovering from a failure
 
-- **`tailnet down`** — the wizard cannot join a tailnet: `tailscale up` needs
-  an operator or root and returns `Access denied: checkprefs access denied` as
-  a normal user. The Network screen shows the command to run elsewhere (or with
-  the right privileges); it never runs it.
-- **`tailnet unavailable`** — `tailscale status --json` did not parse or
-  `tailscaled` is not answering. The wizard still works over the LAN or a
-  tailnet address; the status is informational.
+- **`tailnet: login needed`** — the tailnet is logged out. The Network screen
+  shows the `AuthURL` and `run: sudo tailscale up`; run it on the gateway (or
+  the device, with root) and press `r` to re-check. The wizard never runs it.
+- **`tailnet down` / `no tailnet`** — Tailscale is stopped or absent. The wizard
+  says `same network only` and still continues; a LAN address works.
+- **`no tailnet` detail** — `tailscale status --json` did not parse or
+  `tailscaled` is not answering. The status is informational.
 - **ssh fails** — check the user and host, then the credential. Keyless needs
   Tailscale SSH enabled on the gateway; the key path needs the public half in
   `authorized_keys`. A host key prompt is answered with
@@ -147,7 +175,30 @@ not enabled on the gateway); the next capture shows the existing
 command (`…/hermesbroken`): `hermes not found`, `attach rc=127`, `ws skipped`.
 A wrong SSH user stops earlier, at Credential, which is the screen that owns
 that field. The last capture is the live turn after Done saved the config and
-entered the chat. The device's original config was restored afterwards.
+entered the chat. The captures used temporary config paths, so the owner's
+config was not modified.
+
+### Fix round for PR #20
+
+`052916b` is the PR head the review read; the fix-round commit is its child.
+Both sides are the same device, 320×170, first run with a temporary config
+path (`/tmp/th-fix.toml`), so the comparison is the screen change only.
+
+| Before (`052916b`) | After (fix round) |
+|---|---|
+| ![network: tailnet up, no peer list](network-device.png) | ![network: current tailnet name and peer count](fix-network-device.png) |
+| ![gateway: typed host only](gateway-device.png) | ![gateway: online-first peer picker](fix-gateway-device.png) |
+| ![credential: wrapped pubkey, no command](credential-device.png) | ![credential: exact authorized_keys line](fix-credential-device.png) |
+| ![done: hosts/user/hermes/key only](done-device.png) | ![done: config path and mode](fix-done-device.png) |
+| ![dead: ask hermes…, no setup key](fix-dead-before-device.png) | ![dead: s: setup](fix-dead-device.png) |
+
+`fix-notail-network-device.png` is the same Network screen with `tailscale`
+absent from `PATH`: `no tailnet · same network only`, `tailscale is not
+installed`, and the wizard still completes over a LAN address. The
+`fix-welcome-device.png` capture shows the corrected Welcome wording and the
+tailnet summary without a doubled `tailnet:` prefix.
+`fix-baduser-credential-device.png` is a wrong SSH user (`wronguser`): the
+Credential step reports `wronguser@…: Permission denied` instead of hanging.
 
 ## Measured on `lmao-dark`
 
