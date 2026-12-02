@@ -5,7 +5,7 @@
 use super::flow::FakeLink;
 use super::*;
 use crate::blocks::ToolStatus;
-use serde_json::json;
+use serde_json::{json, Value};
 
 
 /// The sandbox-safe temp base: bazel's `TEST_TMPDIR` (isolated per test
@@ -31,6 +31,7 @@ fn ready(app: &mut App) {
         sid: Some("runtime-live".to_owned()),
         stored_sid: Some("store-live".to_owned()),
         ready: true,
+        ..Default::default()
     };
 }
 
@@ -337,11 +338,11 @@ fn control_socket_commands_apply() {
         "the control path submits like a keypress"
     );
     a.ctl_cmd(&json!({"cmd": "scroll", "value": 5}), &mut l);
-    assert_eq!(a.scroll, 0, "clamped: nothing to scroll with an empty transcript");
+    assert_eq!(a.scroll_rows(), 0, "clamped: nothing to scroll with an empty transcript");
     a.ctl_cmd(&json!({"cmd": "thought", "value": 1}), &mut l);
-    assert!(a.show_thought, "bool(1) is true, like Python");
-    a.ctl_cmd(&json!({"cmd": "thought", "value": 0}), &mut l);
-    assert!(!a.show_thought);
+    assert!(a.verbose, "bool(1) is true, like Python");
+    a.ctl_cmd(&json!({"cmd": "verbose", "value": 0}), &mut l);
+    assert!(!a.verbose, "`verbose` is the same toggle as `thought`");
     a.ctl_cmd(&json!({"cmd": "quit"}), &mut l);
     assert!(a.stop);
 }
@@ -350,17 +351,96 @@ fn control_socket_commands_apply() {
 fn scroll_clamps_against_the_last_render() {
     let (mut a, mut l) = app();
     // the renderer reported 30 lines: 20 scrollable
-    a.nlines = 30;
+    a.sync_lines(30);
     a.ctl_cmd(&json!({"cmd": "scroll", "value": 5}), &mut l);
-    assert_eq!(a.scroll, 5);
+    assert_eq!(a.scroll_rows(), 5);
     a.ctl_cmd(&json!({"cmd": "scroll", "value": 50}), &mut l);
-    assert_eq!(a.scroll, 20);
+    assert_eq!(a.scroll_rows(), 20);
     a.ctl_cmd(&json!({"cmd": "scroll", "value": -100}), &mut l);
-    assert_eq!(a.scroll, 0);
+    assert_eq!(a.scroll_rows(), 0);
     // an unclamped negative end would blank the transcript for good
-    a.scroll = 1;
+    a.scroll_by(1);
+    assert_eq!(a.scroll_rows(), 1);
     a.ctl_cmd(&json!({"cmd": "scroll", "value": -5}), &mut l);
-    assert_eq!(a.scroll, 0);
+    assert_eq!(a.scroll_rows(), 0);
+}
+
+#[test]
+fn tab_toggles_verbose_and_survives_a_resume() {
+    let (mut a, mut l) = app();
+    assert!(!a.verbose, "quiet is the default");
+    a.key("KEY_TAB", None, &mut l);
+    assert!(a.verbose);
+    a.key("KEY_TAB", None, &mut l);
+    assert!(!a.verbose);
+    a.key("KEY_TAB", None, &mut l);
+    a.load_transcript(&json!([{"role": "user", "content": "hi"}]));
+    assert!(a.verbose, "the details toggle survives a resume");
+}
+
+#[test]
+fn page_keys_move_one_screen_and_home_end_jump() {
+    let (mut a, mut l) = app();
+    a.sync_lines(50); // 40 scrollable
+    assert_eq!(a.scroll_rows(), 0);
+    a.key("KEY_PAGEUP", None, &mut l);
+    assert_eq!(a.scroll_rows(), 10);
+    a.key("KEY_PAGEUP", None, &mut l);
+    assert_eq!(a.scroll_rows(), 20);
+    a.key("KEY_PAGEDOWN", None, &mut l);
+    assert_eq!(a.scroll_rows(), 10);
+    a.key("KEY_HOME", None, &mut l);
+    assert_eq!(a.scroll_rows(), 40);
+    a.key("KEY_END", None, &mut l);
+    assert_eq!(a.scroll_rows(), 0);
+    // Up/Down keep moving one row.
+    a.key("KEY_UP", None, &mut l);
+    assert_eq!(a.scroll_rows(), 1);
+    a.key("KEY_DOWN", None, &mut l);
+    assert_eq!(a.scroll_rows(), 0);
+}
+
+#[test]
+fn the_viewport_holds_while_scrolled_up_and_follows_at_the_bottom() {
+    let (mut a, mut _l) = app();
+    a.sync_lines(30);
+    assert_eq!(a.scroll_rows(), 0);
+    a.scroll_by(5);
+    assert_eq!(a.scroll_rows(), 5);
+    // Rows arriving while the reader is in history do not move the viewport.
+    a.sync_lines(31);
+    assert_eq!(a.anchor, 15, "the viewport holds its absolute row");
+    a.sync_lines(40);
+    assert_eq!(a.anchor, 15);
+    assert_eq!(a.scroll_rows(), 15);
+    // Back at the bottom, new rows are followed.
+    a.to_bottom();
+    a.sync_lines(41);
+    assert_eq!(a.scroll_rows(), 0);
+    // A shrinking transcript clamps the anchor to the new bottom.
+    a.scroll_by(10);
+    a.sync_lines(12);
+    assert_eq!(a.scroll_rows(), 0);
+}
+
+#[test]
+fn load_transcript_keeps_the_conversation_above_a_tool_run() {
+    let (mut a, _l) = app();
+    let mut rows = vec![json!({"role": "user", "content": "why is sym empty?"})];
+    for _ in 0..60 {
+        rows.push(json!({"role": "tool", "tool_name": "terminal"}));
+    }
+    rows.push(json!({"role": "assistant", "content": "fixed"}));
+    a.load_transcript(&Value::Array(rows));
+    assert_eq!(a.blocks.first().map(|b| b.kind.clone()), Some(crate::blocks::Kind::User));
+    assert_eq!(
+        a.blocks.first().map(|b| b.text()),
+        Some("why is sym empty?".to_owned()),
+        "the prompt survives a long tool run"
+    );
+    assert_eq!(a.blocks.last().map(|b| b.text()), Some("fixed".to_owned()));
+    assert_eq!(a.blocks.iter().filter(|b| b.kind == crate::blocks::Kind::Tool).count(), 60);
+    assert_eq!(crate::transcript::project(&a.blocks, false).len(), 3);
 }
 
 #[test]

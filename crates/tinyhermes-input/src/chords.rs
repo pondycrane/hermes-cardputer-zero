@@ -20,6 +20,10 @@ pub enum Action {
     Backspace,
     Up,
     Down,
+    PageUp,
+    PageDown,
+    Home,
+    End,
     Left,
     Right,
     Tab,
@@ -124,11 +128,27 @@ impl Tracker {
             "KEY_DELETE" => "KEY_BACKSPACE",
             n => n,
         };
+        // The Cardputer keypad has no dedicated page/home keys: fn+arrow is
+        // the reachable chord (issue #21 §4.4). Dedicated codes still
+        // resolve below, for a keymap that does advertise them.
+        if self.mods.fn_key {
+            match name {
+                "KEY_UP" => return Some(Action::PageUp),
+                "KEY_DOWN" => return Some(Action::PageDown),
+                "KEY_LEFT" => return Some(Action::Home),
+                "KEY_RIGHT" => return Some(Action::End),
+                _ => {}
+            }
+        }
         let action = match name {
             "KEY_ENTER" => Action::Enter,
             "KEY_BACKSPACE" => Action::Backspace,
             "KEY_UP" => Action::Up,
             "KEY_DOWN" => Action::Down,
+            "KEY_PAGEUP" => Action::PageUp,
+            "KEY_PAGEDOWN" => Action::PageDown,
+            "KEY_HOME" => Action::Home,
+            "KEY_END" => Action::End,
             "KEY_LEFT" => Action::Left,
             "KEY_RIGHT" => Action::Right,
             "KEY_TAB" => Action::Tab,

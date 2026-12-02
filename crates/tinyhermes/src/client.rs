@@ -673,6 +673,10 @@ fn apply_action(model: &mut Model, a: Action, glue: &mut Glue) {
         Action::Backspace => model.key("KEY_BACKSPACE", None, glue),
         Action::Up => model.key("KEY_UP", None, glue),
         Action::Down => model.key("KEY_DOWN", None, glue),
+        Action::PageUp => model.key("KEY_PAGEUP", None, glue),
+        Action::PageDown => model.key("KEY_PAGEDOWN", None, glue),
+        Action::Home => model.key("KEY_HOME", None, glue),
+        Action::End => model.key("KEY_END", None, glue),
         Action::Left | Action::Right => {}
         Action::Tab => model.key("KEY_TAB", None, glue),
         Action::Esc => model.key("KEY_ESC", None, glue),
@@ -1110,7 +1114,7 @@ fn render_frame(
     } else {
         lines(model, fonts, text_w)
     };
-    model.nlines = ls.len();
+    model.sync_lines(ls.len());
     let blink = blink_tick() % 2 == 0;
     // the working pulse phase, from the status pulse's own clock (Python's
     // `int((time.time() - self.t0) * 2) % 2`)

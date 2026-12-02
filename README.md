@@ -207,8 +207,10 @@ The gateway ticket is not configuration: it is minted per connection by
 | Shift | uppercase and the shifted symbol layer (`!@#$%^&*()_+{}|:"<>?~`) |
 | Enter | send |
 | Backspace / Delete | delete |
-| Up / Down | scroll the transcript |
-| Tab | show/hide reasoning |
+| Up / Down | scroll the transcript one row |
+| PageUp / PageDown (or fn+Up / fn+Down) | scroll one screenful |
+| Home / End (or fn+Left / fn+Right) | jump to the oldest / newest row |
+| Tab | toggle details: reasoning and tool rows (quiet by default) |
 | Esc | clear the input |
 | Ctrl+C | quit |
 
@@ -239,7 +241,7 @@ zremote key KEY_UP
 zremote submit
 zremote answer once     # answer a pending approval/clarify (or free text)
 zremote scroll -1
-zremote thought 0       # hide reasoning
+zremote thought 0       # hide details (reasoning + tool rows)
 zremote wait 5
 zremote shell "cmd"     # run a shell command on the device
 ```

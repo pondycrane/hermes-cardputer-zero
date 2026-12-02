@@ -12,6 +12,7 @@ pub mod control;
 pub mod session;
 pub mod setup;
 pub mod text;
+pub mod transcript;
 
 /// The crate's version, for logs and the control socket.
 pub const VERSION: &str = "0.1.0";

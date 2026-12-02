@@ -8,7 +8,8 @@
 //! over the body, and the input strip with the caret and the hint.
 
 use tinyhermes_core::app::{App, State, PICKER_ROWS};
-use tinyhermes_core::blocks::{Kind, ToolStatus, THOUGHT_LINES};
+use tinyhermes_core::blocks::{Kind, ToolStatus, MAX_SCROLL, THOUGHT_LINES};
+use tinyhermes_core::transcript::{project, summarize, Row, RunState};
 use tinyhermes_panel::canvas::Canvas;
 use tinyhermes_panel::font::{FontStore, BOLD_PX, MONO_PX, PROSE_PX, SMALL_PX, TINY_PX};
 use tinyhermes_panel::layout::{fit, short, wrap};
@@ -125,9 +126,15 @@ where
                 face: Role::Mono,
             });
             if !b.result.is_empty() {
-                for l in wrap(&b.result, tiny, text_w - 14) {
-                    out.push(Line { text: format!("  {l}"), color: DIM, face: Role::Tiny });
-                }
+                // Verbose keeps one row per tool: the result is fitted, not
+                // wrapped, so a long result cannot reintroduce the dump
+                // (issue #21 §4.2).
+                let r = b.result.split_whitespace().collect::<Vec<_>>().join(" ");
+                out.push(Line {
+                    text: format!("  {}", fit(&r, tiny, text_w - 14)),
+                    color: DIM,
+                    face: Role::Tiny,
+                });
             }
         }
         Kind::Req => {
@@ -183,15 +190,42 @@ where
     out
 }
 
-/// Every transcript row, in order (`zeroagent`'s `lines`).
+/// Every transcript row, in order (`zeroagent`'s `lines`, projected for the
+/// quiet/verbose toggle — issue #21).
 pub fn lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
     let prose = fonts.prose.px(PROSE_PX);
     let mono = fonts.mono.px(MONO_PX);
     let small = fonts.small.px(SMALL_PX);
     let tiny = fonts.tiny.px(TINY_PX);
     let mut out = Vec::new();
-    for b in &app.blocks {
-        out.extend(block_lines(b, app, &prose, &mono, &small, &tiny, &prose, text_w));
+    for row in project(&app.blocks, app.verbose) {
+        match row {
+            Row::Block(i) => {
+                out.extend(block_lines(&app.blocks[i], app, &prose, &mono, &small, &tiny, &prose, text_w));
+            }
+            Row::ToolRun { start, end } => {
+                let s = summarize(&app.blocks, start, end);
+                let color = match s.state {
+                    RunState::Running => AMBER,
+                    RunState::Done => GREEN,
+                    RunState::Failed => RED,
+                };
+                out.push(Line {
+                    text: format!("{} {}", s.mark(), fit(&s.label, &mono, text_w - 12)),
+                    color,
+                    face: Role::Mono,
+                });
+            }
+        }
+    }
+    // A reasoning-only phase (or a transcript of empty rows) must not leave
+    // the body blank: fall back to a note row (issue #21 §4.3).
+    if out.is_empty() && !app.blocks.is_empty() {
+        out.push(Line {
+            text: "working…".to_owned(),
+            color: DIM,
+            face: Role::Small,
+        });
     }
     out
 }
@@ -236,16 +270,33 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
 }
 
 /// The input strip's hint: the picker's keys, the dead screen's setup key,
-/// or the normal prompt.
+/// or the normal prompt — each carrying the transcript's Tab toggle from
+/// issue #21 (`tab: details` while quiet, `tab: quiet` while verbose).
 fn input_hint(app: &App) -> &'static str {
     if app.pending.is_some() || app.picker.is_some() {
-        "pick 1-9, Enter"
+        if app.verbose {
+            "pick 1-9, Enter · tab: quiet"
+        } else {
+            "pick 1-9, Enter · tab: details"
+        }
     } else if app.state == State::Dead {
         // The dead screen's `s` opens the wizard (§3.2.1).
         "s: setup"
+    } else if app.verbose {
+        "ask hermes… · tab: quiet"
     } else {
-        "ask hermes…"
+        "ask hermes… · tab: details"
     }
+}
+
+/// Rows scrolled up from the bottom, out of the bounded scrollback; the top
+/// bar draws it as `↑ offset/bounded_scrollback`. The indicator only exists
+/// while there is history above the viewport.
+pub fn scroll_indicator(app: &App, nlines: usize) -> Option<String> {
+    let max_pos = nlines.saturating_sub(MAX_LINES);
+    let max_scroll = max_pos.min(MAX_SCROLL);
+    let scrolled = max_pos.saturating_sub(app.anchor.min(max_pos));
+    (scrolled > 0).then(|| format!("↑ {scrolled}/{max_scroll}"))
 }
 
 /// The whole frame: top bar, body (picker over transcript when open), the
@@ -298,8 +349,10 @@ pub fn draw(
         right = format!("{} · {}", short(app.ctx), right);
     }
     let rw = tiny.width(&right) as i32;
+    let ind = scroll_indicator(app, lines.len());
+    let ind_w = ind.as_ref().map_or(0, |s| tiny.width(s) as i32 + 8);
     let model = app.model.rsplit('/').next().unwrap_or_default().to_owned();
-    let model_w = (w - mx - rw - 10).max(0);
+    let model_w = (w - mx - rw - ind_w - 10).max(0);
     canvas.draw_text(mx, 2, &fit(&model, &tiny, model_w), &tiny, DIM);
     let right_col = match app.state {
         State::Idle => TEAL,
@@ -308,15 +361,16 @@ pub fn draw(
     };
     canvas.draw_text(w - rw - 3, 2, &right, &tiny, right_col);
     canvas.hline(0, w - 1, TOP_H, RULE);
-    if app.scroll != 0 {
-        let ind = format!("↑{}", app.scroll);
-        let ind_w = tiny.width(&ind) as i32;
-        canvas.draw_text(w - rw - ind_w - 12, 2, &ind, &tiny, AMBER);
+    if let Some(ind) = ind {
+        canvas.draw_text(w - rw - ind_w + 2, 2, &ind, &tiny, AMBER);
     }
 
     // ── body ───────────────────────────────────────────────────────────
-    let end = lines.len().saturating_sub(app.scroll);
-    let start = end.saturating_sub(MAX_LINES);
+    // `anchor` is the first visible absolute row; while scrolled up it does
+    // not move as rows arrive (issue #21 §4.4). Clamp in case the renderer's
+    // line count shrank under it.
+    let start = app.anchor.min(lines.len());
+    let end = (start + MAX_LINES).min(lines.len());
     let prose = fonts.prose.px(PROSE_PX);
     let mono = fonts.mono.px(MONO_PX);
     let small = fonts.small.px(SMALL_PX);
