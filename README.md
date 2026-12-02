@@ -142,6 +142,20 @@ an flock on `/tmp/tinyhermes.sock.lock`; a second instance refuses to start.
 `zremote start` refuses while any instance is running, including a grid
 launch, and `zremote stop` sends `SIGTERM` and waits (no `SIGKILL`).
 
+## First run: the setup wizard
+
+A fresh install has **neutral gateway defaults** (`hosts = []`, an empty
+`user`, `hermes = "hermes"`), so the first launch opens the setup wizard
+instead of the chat and does **not** start the tunnel. The wizard asks for the
+gateway hosts, the SSH user, the credential and the remote `hermes` command,
+shows the tailnet state, runs a four-step live test (ssh, hermes, attach, ws),
+then writes `~/.config/tinyhermes/config.toml` (0600) and enters the chat.
+`docs/setup/README.md` documents every screen, the credential ladder and how to
+recover from each failure.
+
+The wizard is also reachable later with `/setup` while idle, and with `s` on the
+dead/error screen. `/setup` is refused while a turn is streaming.
+
 ## Configuration
 
 The Rust client has its own config layer. Precedence is environment > config
@@ -155,11 +169,14 @@ file > defaults:
 | `/etc/tinyhermes/config.toml` | system-wide |
 | `/etc/zeroagent/config.toml` | legacy system fallback |
 
-`config.example.toml` documents every key; copy it to
-`~/.config/tinyhermes/config.toml` and edit. Environment overrides exist for
-one-off runs: `ZERO_CONFIG`, `ZERO_FB`, `ZERO_KEYPAD`, `ZERO_CTL_SOCK`,
-`ZERO_GATEWAY_HOSTS` (comma separated), `ZERO_GATEWAY_USER`,
-`ZERO_GATEWAY_KEY`, `ZERO_HERMES`, `ZERO_LOCAL_PORT`, `ZERO_REMOTE_PORT`.
+`config.example.toml` documents every key; the wizard writes the usual file,
+or copy the example to `~/.config/tinyhermes/config.toml` and edit. With no
+config the gateway is neutral (`hosts = []`, `user = ""`, `hermes = "hermes"`,
+ports `48630`/`48629` and `ssh_ctl = "/tmp/tinyhermes-ssh.sock"` unchanged).
+Environment overrides exist for one-off runs: `ZERO_CONFIG`, `ZERO_FB`,
+`ZERO_KEYPAD`, `ZERO_CTL_SOCK`, `ZERO_GATEWAY_HOSTS` (comma separated),
+`ZERO_GATEWAY_USER`, `ZERO_GATEWAY_KEY`, `ZERO_HERMES`, `ZERO_LOCAL_PORT`,
+`ZERO_REMOTE_PORT`.
 
 `last_session` lives at `~/.config/tinyhermes/last_session`; on first run the
 client migrates `~/.config/zeroagent/last_session` if the new file is absent.
@@ -196,6 +213,10 @@ The gateway ticket is not configuration: it is minted per connection by
 | Tab | toggle details: reasoning and tool rows (quiet by default) |
 | Esc | clear the input |
 | Ctrl+C | quit |
+
+In the dead/error state with an empty prompt, `s` opens the setup wizard. In
+the chat, `/setup` does the same while idle; `/new`, `/resume`, `/setup`,
+`/help` and `/quit` are the slash commands.
 
 While an approval or clarify request is pending, digits pick a choice and Enter
 confirms. A prompt arrives two ways and both are handled: the canonical owner

@@ -288,13 +288,38 @@ fn pending_prompt_guards_the_input_line() {
 fn slash_commands_dispatch() {
     let (mut a, mut l) = app();
     a.slash("/help", &mut l);
-    assert!(a.blocks.iter().any(|b| b.text().contains("commands: /new · /resume · /help · /quit")));
+    assert!(a.blocks.iter().any(|b| b.text().contains("commands: /new · /resume · /setup · /help · /quit")));
     a.slash("/nonsense", &mut l);
     assert!(a.blocks.iter().any(|b| b.text().contains("unknown command: /nonsense")));
     ready(&mut a);
     a.slash("/quit", &mut l);
     assert!(a.stop);
     assert_eq!(l.quits, 1);
+}
+
+#[test]
+fn setup_is_refused_while_streaming_and_opens_when_idle() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.state = State::Working;
+    a.slash("/setup", &mut l);
+    assert!(!a.setup_requested);
+    assert!(a.blocks.iter().any(|b| b.text().contains("streaming — /setup refused")));
+    a.state = State::Idle;
+    a.slash("/setup", &mut l);
+    assert!(a.setup_requested);
+}
+
+#[test]
+fn the_dead_states_s_key_opens_setup_without_typing() {
+    let (mut a, mut l) = app();
+    a.state = State::Dead;
+    a.key("", Some('s'), &mut l);
+    assert!(a.setup_requested);
+    assert_eq!(a.input, "");
+    a.setup_requested = false;
+    a.key("", Some('x'), &mut l);
+    assert_eq!(a.input, "x", "other keys still edit the input");
 }
 
 #[test]

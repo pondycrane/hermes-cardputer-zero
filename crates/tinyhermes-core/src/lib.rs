@@ -10,6 +10,7 @@ pub mod blocks;
 pub mod config;
 pub mod control;
 pub mod session;
+pub mod setup;
 pub mod text;
 pub mod transcript;
 

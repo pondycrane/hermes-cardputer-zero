@@ -4,9 +4,11 @@
   "version": "0.1.0",
   "store": {
     "summary": "Chat with your Hermes agent from the Cardputer Zero",
-    "description": "TinyHermes is a native Rust client for the Hermes Remote Gateway, built for the Cardputer Zero's 320x170 panel and keyboard.\n\n- Full agent sessions: streamed replies, reasoning, and tool calls kept to one row each, with failed tools shown in red\n- Approval and clarify prompts answered straight on the keyboard (pick 1-9, Enter; typed text answers a clarify)\n- Resume: sessions are remembered on the device and reattached on launch; /resume lists the last 100 sessions with paging\n- /new /resume /help /quit, and a status bar with the session marker, model and context usage\n- Static musl binary: no Python, no dependencies to install\n\nRequires a Hermes Remote Gateway to connect to; the client tunnels over SSH and talks WebSocket/JSON-RPC.",
+    "description": "TinyHermes is a native Rust client for the Hermes Remote Gateway, built for the Cardputer Zero's 320x170 panel and keyboard.\n\n- First-run setup wizard on the panel: gateway hosts, SSH user, credential (keyless Tailscale SSH or a public key), remote hermes command, tailnet state, and a four-step live test. The defaults are neutral, so a fresh install is not pre-pointed at any particular machine.\n- Full agent sessions: streamed replies, reasoning, and tool calls kept to one row each, with failed tools shown in red\n- Approval and clarify prompts answered straight on the keyboard (pick 1-9, Enter; typed text answers a clarify)\n- Resume: sessions are remembered on the device and reattached on launch; /resume lists the last 100 sessions with paging\n- /new /resume /setup /help /quit, and a status bar with the session marker, model and context usage\n- Static musl binary: no Python, no dependencies to install\n\nRequires a Hermes Remote Gateway to connect to; the wizard configures the SSH tunnel and the WebSocket/JSON-RPC endpoint, then tests it end to end.",
     "categories": ["AI", "Development"],
     "screenshots": [
+      "packaging/screenshots/setup-welcome.png",
+      "packaging/screenshots/setup-test.png",
       "packaging/screenshots/chat-tool-rows.png",
       "packaging/screenshots/clarify-prompt-bar.png",
       "packaging/screenshots/clarify-answered.png",

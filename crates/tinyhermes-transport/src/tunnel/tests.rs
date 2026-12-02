@@ -92,6 +92,7 @@ fn real_ssh_tunnel_forwards_and_reuses() {
         local_port: local,
         remote_port: remote,
         ssh_ctl: format!("/tmp/tinyhermes-tunnel-test-{}.sock", std::process::id()),
+        configured: true,
     };
     let mut t = Tunnel::new(cfg);
 

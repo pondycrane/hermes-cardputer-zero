@@ -269,6 +269,26 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
     out
 }
 
+/// The input strip's hint: the picker's keys, the dead screen's setup key,
+/// or the normal prompt — each carrying the transcript's Tab toggle from
+/// issue #21 (`tab: details` while quiet, `tab: quiet` while verbose).
+fn input_hint(app: &App) -> &'static str {
+    if app.pending.is_some() || app.picker.is_some() {
+        if app.verbose {
+            "pick 1-9, Enter · tab: quiet"
+        } else {
+            "pick 1-9, Enter · tab: details"
+        }
+    } else if app.state == State::Dead {
+        // The dead screen's `s` opens the wizard (§3.2.1).
+        "s: setup"
+    } else if app.verbose {
+        "ask hermes… · tab: quiet"
+    } else {
+        "ask hermes… · tab: details"
+    }
+}
+
 /// Rows scrolled up from the bottom, out of the bounded scrollback; the top
 /// bar draws it as `↑ offset/bounded_scrollback`. The indicator only exists
 /// while there is history above the viewport.
@@ -383,17 +403,7 @@ pub fn draw(
         canvas.fill_rect(cx + 1, h - INPUT_H + 2, cx + 3, h - 4, TEAL);
     }
     if app.input.is_empty() {
-        let hint = if app.pending.is_some() || app.picker.is_some() {
-            if app.verbose {
-                "pick 1-9, Enter · tab: quiet"
-            } else {
-                "pick 1-9, Enter · tab: details"
-            }
-        } else if app.verbose {
-            "ask hermes… · tab: quiet"
-        } else {
-            "ask hermes… · tab: details"
-        };
+        let hint = input_hint(app);
         canvas.draw_text(x0 + 5, h - INPUT_H + 1, hint, &prose, DIM);
     }
 }

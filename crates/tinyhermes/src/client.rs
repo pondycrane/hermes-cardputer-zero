@@ -17,7 +17,10 @@
 //! - the **reconnect thread** mints and dials with the 2→30 s backoff, and
 //!   a single-instance `flock` keeps a second panel writer out.
 
-use std::sync::atomic::Ordering;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,6 +31,9 @@ use tinyhermes_core::app::{App as Model, Link, Reply, State};
 use tinyhermes_core::config::{log_path, lock_path, pidfile_path, DeviceConfig};
 use tinyhermes_core::control::{log_line, InstanceLock};
 use tinyhermes_core::session::migrate_legacy;
+use tinyhermes_core::setup::{
+    Action as SetupAction, Credential, Event as SetupEventCore, Setup, SetupConfig, Tailnet,
+};
 use tinyhermes_input::chords::{Action, Tracker, ESC_HOLD_MS};
 use tinyhermes_input::keymap::{keymap_path, load_sym_map, SymMap};
 use tinyhermes_input::reader::Reader;
@@ -37,9 +43,15 @@ use tinyhermes_panel::font::FontStore;
 use tinyhermes_panel::screen::Screen;
 use tinyhermes_panel::theme;
 use tinyhermes_panel::{PANEL_H, PANEL_W};
+use tinyhermes_transport::config::expanduser;
+use tinyhermes_transport::setup::{
+    config_path, probe_ssh, run_test_cancellable, tailnet_status, write_config, TailnetInfo,
+    TestReport,
+};
 use tinyhermes_transport::{Event, Gateway, GatewayConfig, Reconnect, Tunnel};
 
 use crate::render::{draw, lines, picker_lines};
+use crate::setup_render::{draw_setup, setup_lines};
 use crate::shell::ShellLink;
 
 /// Render coalescing cap (`FRAME_HZ` = 10).
@@ -58,6 +70,26 @@ pub enum Msg {
     Shell(String, Option<String>),
     /// The keypad thread noticed the held-Esc exit (standalone mode).
     Quit(String),
+    /// An asynchronous result for the setup wizard.
+    Setup(SetupEvent),
+}
+
+/// A setup wizard's asynchronous result (the probes and the writer run on
+/// helper threads so the panel never blocks on ssh).
+pub enum SetupEvent {
+    Tailnet(TailnetInfo),
+    KeyReady { path: String, pubkey: String },
+    KeyFailed(String),
+    Credential {
+        ok: bool,
+        detail: String,
+        keyless: bool,
+    },
+    Test {
+        /// The run the report belongs to (see `Setup::run_gen`).
+        gen: u64,
+        report: TestReport,
+    },
 }
 
 /// The transport half of [`Link`]: the real [`Gateway`], plus the reconnect
@@ -235,7 +267,7 @@ pub fn run() -> i32 {
     let mut metrics = Metrics::from_env();
     let args = parse_args();
     let dev = DeviceConfig::load();
-    let gw_cfg = GatewayConfig::load();
+    let mut gw_cfg = GatewayConfig::load();
 
     // Adopt the Python client's last_session on first run, then read ours.
     migrate_legacy(
@@ -324,13 +356,32 @@ pub fn run() -> i32 {
     // The startup resume-check target: the file's store key, if any.
     model.resume_check = last.clone();
 
+    // First run: the wizard owns the panel until a config exists, and it
+    // must not start the tunnel (issue #19 §3.6). The tailnet probe starts
+    // now so the welcome screen already has its state.
+    let mut setup: Option<Setup> = if gw_cfg.configured {
+        None
+    } else {
+        let s = setup_for(&gw_cfg, false);
+        spawn_tailnet(tx.clone());
+        Some(s)
+    };
+    // The connectivity test's in-flight run, if any: a restart cancels it so
+    // it cannot keep probing (or tear down the new run's tunnel).
+    let mut test_cancel: Option<Arc<AtomicBool>> = None;
+
     // First paint, then bring the gateway up in the background (Python
     // renders before tunnel.up, so the panel never sits dark).
-    let (render, flush) = render_frame(&mut canvas, &mut model, &fonts, &mut screen, true);
+    let (render, flush) = match &setup {
+        Some(s) => render_setup_frame(&mut canvas, s, &fonts, &mut screen, true),
+        None => render_frame(&mut canvas, &mut model, &fonts, &mut screen, true),
+    };
     let first = metrics.start.elapsed();
     metrics.note_first(first);
     metrics.note_frame(first, render, flush);
-    glue.reconnect();
+    if setup.is_none() {
+        glue.reconnect();
+    }
 
     // ── the keypad thread ──────────────────────────────────────────────
     let key_tx = tx.clone();
@@ -408,17 +459,47 @@ pub fn run() -> i32 {
         if model.stop {
             break;
         }
+        let mut setup_exit = SetupExit::Stay;
         match rx.recv_timeout(LOOP_TICK) {
             Ok(Msg::Gw(ev)) => {
                 apply_event(&mut model, &mut glue, ev, &log);
                 dirty = true;
             }
+            Ok(Msg::Setup(ev)) => {
+                if let Some(s) = setup.as_mut() {
+                    let a = apply_setup_event(s, ev);
+                    setup_exit =
+                        setup_action(a, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log, &mut test_cancel);
+                }
+                dirty = true;
+            }
             Ok(Msg::Ctl(cmd)) => {
-                model.ctl_cmd(&cmd, &mut glue);
+                if let Some(s) = setup.as_mut() {
+                    if cmd.get("cmd").and_then(Value::as_str) == Some("quit") {
+                        model.stop = true;
+                    } else {
+                        let a = wizard_ctl(s, &cmd);
+                        setup_exit =
+                            setup_action(a, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log, &mut test_cancel);
+                    }
+                } else {
+                    model.ctl_cmd(&cmd, &mut glue);
+                }
                 dirty = true;
             }
             Ok(Msg::Key(a)) => {
-                apply_action(&mut model, a, &mut glue);
+                if let Some(s) = setup.as_mut() {
+                    if matches!(a, Action::Quit) {
+                        model.note("quit (Ctrl+C)");
+                        model.stop = true;
+                    } else {
+                        let act = setup_key(s, a);
+                        setup_exit =
+                            setup_action(act, s, &tx, &mut gw_cfg, &tunnel, &mut glue, &log, &mut test_cancel);
+                    }
+                } else {
+                    apply_action(&mut model, a, &mut glue);
+                }
                 dirty = true;
             }
             Ok(Msg::Shell(verb, _arg)) => match verb.as_str() {
@@ -450,6 +531,36 @@ pub fn run() -> i32 {
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
+        if setup_exit != SetupExit::Stay {
+            if let Some(c) = test_cancel.take() {
+                c.store(true, Ordering::SeqCst);
+            }
+            setup = None;
+            // Saved installs a new gateway path; Chat cancels but the chat's
+            // tunnel must be live again (a `/setup` over a connected chat
+            // closed it). `reconnect` is a no-op when the gateway is ready.
+            glue.reconnect();
+            dirty = true;
+            full = true;
+        }
+        // `/setup` or the dead state's `s` asks for the wizard over the chat.
+        if model.setup_requested {
+            model.setup_requested = false;
+            if let Some(c) = test_cancel.take() {
+                c.store(true, Ordering::SeqCst);
+            }
+            let mut s = setup_for(&gw_cfg, true);
+            if gw_cfg.ssh_key == "/dev/null" {
+                s.credential = Credential::Keyless;
+                s.credential_ok = Some(true);
+                s.credential_detail = "tailscale ssh (keyless)".to_string();
+                s.tried_keyless = true;
+            }
+            setup = Some(s);
+            spawn_tailnet(tx.clone());
+            dirty = true;
+            full = true;
+        }
         if !paused {
             let tick = blink_tick();
             if tick != last_tick {
@@ -458,8 +569,10 @@ pub fn run() -> i32 {
             }
         }
         if dirty && !paused && last_render.elapsed() >= FRAME_PERIOD {
-            let (render, flush) =
-                render_frame(&mut canvas, &mut model, &fonts, &mut screen, full);
+            let (render, flush) = match &setup {
+                Some(s) => render_setup_frame(&mut canvas, s, &fonts, &mut screen, full),
+                None => render_frame(&mut canvas, &mut model, &fonts, &mut screen, full),
+            };
             metrics.note_frame(render + flush, render, flush);
             last_render = Instant::now();
             dirty = false;
@@ -573,6 +686,423 @@ fn apply_action(model: &mut Model, a: Action, glue: &mut Glue) {
         }
     }
 }
+
+// ── the setup wizard's driver ──────────────────────────────────────────
+/// Where the wizard goes after an action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SetupExit {
+    Stay,
+    Saved,
+    Chat,
+}
+
+fn core_tailnet(t: TailnetInfo) -> Tailnet {
+    use tinyhermes_core::setup::Peer as CorePeer;
+    use tinyhermes_transport::setup::Peer as WirePeer;
+    fn peer(p: WirePeer) -> CorePeer {
+        CorePeer {
+            host_name: p.host_name,
+            os: p.os,
+            online: p.online,
+            dns_name: p.dns_name,
+        }
+    }
+    match t {
+        TailnetInfo::Running { name, peers } => Tailnet::Running {
+            name,
+            peers: peers.into_iter().map(peer).collect(),
+        },
+        TailnetInfo::NeedsLogin { auth_url } => Tailnet::NeedsLogin { auth_url },
+        TailnetInfo::Stopped { state } => Tailnet::Stopped { state },
+        TailnetInfo::Unavailable { detail } => Tailnet::Unavailable { detail },
+    }
+}
+
+fn core_step(s: tinyhermes_transport::setup::TestStep) -> tinyhermes_core::setup::TestStep {
+    use tinyhermes_core::setup::TestStep as Core;
+    use tinyhermes_transport::setup::TestStep as Wire;
+    match s {
+        Wire::Ssh => Core::Ssh,
+        Wire::Hermes => Core::Hermes,
+        Wire::Attach => Core::Attach,
+        Wire::Ws => Core::Ws,
+    }
+}
+
+fn apply_setup_event(s: &mut Setup, e: SetupEvent) -> SetupAction {
+    match e {
+        SetupEvent::Tailnet(t) => s.apply(SetupEventCore::Tailnet(core_tailnet(t))),
+        SetupEvent::KeyReady { path, pubkey } => {
+            s.apply(SetupEventCore::KeyReady { path, pubkey })
+        }
+        SetupEvent::KeyFailed(e) => s.apply(SetupEventCore::KeyFailed(e)),
+        SetupEvent::Credential {
+            ok,
+            detail,
+            keyless,
+        } => s.apply(SetupEventCore::Credential {
+            ok,
+            detail,
+            keyless,
+        }),
+        SetupEvent::Test { gen, report: r } => s.apply(SetupEventCore::Test {
+            gen,
+            step: core_step(r.step),
+            result: tinyhermes_core::setup::TestResult {
+                ok: r.ok,
+                detail: r.detail,
+                fix: r.fix,
+                resolved: r.resolved,
+            },
+        }),
+    }
+}
+
+fn setup_key(s: &mut Setup, a: Action) -> SetupAction {
+    match a {
+        Action::Char(c) => s.key("", Some(c)),
+        Action::Enter => s.key("KEY_ENTER", None),
+        Action::Backspace => s.key("KEY_BACKSPACE", None),
+        Action::Up => s.key("KEY_UP", None),
+        Action::Down => s.key("KEY_DOWN", None),
+        // #21 added paging for the transcript; the wizard's own scrolling
+        // (the credential screen's pubkey view) is one row at a time, so
+        // a page key steps it by one rather than falling through.
+        Action::PageUp => s.key("KEY_UP", None),
+        Action::PageDown => s.key("KEY_DOWN", None),
+        Action::Tab => s.key("KEY_TAB", None),
+        Action::Esc => s.key("KEY_ESC", None),
+        Action::Left | Action::Right | Action::Home | Action::End | Action::Quit => {
+            SetupAction::None
+        }
+    }
+}
+
+/// The control socket's wizard commands: `text` appends, `submit` enters,
+/// `key` presses a named key.
+fn wizard_ctl(s: &mut Setup, cmd: &Value) -> SetupAction {
+    let c = cmd.get("cmd").and_then(Value::as_str).unwrap_or_default();
+    match c {
+        "key" => {
+            let name = cmd
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_uppercase();
+            let ch = cmd
+                .get("ch")
+                .and_then(Value::as_str)
+                .and_then(|s| s.chars().next());
+            s.key(&name, ch)
+        }
+        "text" => {
+            let text = cmd.get("value").and_then(Value::as_str).unwrap_or_default();
+            for ch in text.chars() {
+                s.key("", Some(ch));
+            }
+            SetupAction::None
+        }
+        "submit" => s.key("KEY_ENTER", None),
+        _ => SetupAction::None,
+    }
+}
+
+/// The ssh user the wizard starts with when the config has none: the same
+/// `$USER` the shell shows (§3.2.4). Editable on the User screen.
+fn default_ssh_user() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("LOGNAME"))
+        .unwrap_or_default()
+}
+
+fn setup_config_from(c: &GatewayConfig) -> SetupConfig {
+    SetupConfig {
+        hosts: c.hosts.clone(),
+        user: if c.user.trim().is_empty() {
+            default_ssh_user()
+        } else {
+            c.user.clone()
+        },
+        ssh_key: c.ssh_key.clone(),
+        hermes: c.hermes.clone(),
+    }
+}
+
+/// Give the wizard the config path and mode Done must show (§3.2.8): the
+/// file the writer will replace, and its current mode when it exists.
+fn prime_config_view(s: &mut Setup) {
+    let path = config_path();
+    s.config_path = path.display().to_string();
+    s.config_mode = std::fs::metadata(&path)
+        .ok()
+        .map(|m| m.permissions().mode() & 0o777);
+}
+
+/// The wizard's fields plus the deployment's ports and socket path: the
+/// wizard does not edit those, so it keeps what the loaded config had.
+fn gateway_config_from(c: &SetupConfig, base: &GatewayConfig) -> GatewayConfig {
+    GatewayConfig {
+        hosts: c.hosts.clone(),
+        user: c.user.clone(),
+        ssh_key: c.ssh_key.clone(),
+        hermes: c.hermes.clone(),
+        local_port: base.local_port,
+        remote_port: base.remote_port,
+        ssh_ctl: base.ssh_ctl.clone(),
+        configured: true,
+    }
+}
+
+/// Prefer the device's existing `~/.ssh/id_ed25519`; only a device without
+/// one gets the wizard's own `tinyhermes_ed25519`.
+fn existing_key_path() -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let id = PathBuf::from(&home).join(".ssh/id_ed25519");
+    if id.exists() {
+        "~/.ssh/id_ed25519".to_string()
+    } else {
+        "~/.ssh/tinyhermes_ed25519".to_string()
+    }
+}
+
+/// The key path the wizard should show: the configured one when it exists,
+/// the device's existing `id_ed25519` when it does not, else the wizard's
+/// own path.
+fn wizard_key_path(c: &GatewayConfig) -> String {
+    if c.ssh_key == "/dev/null" {
+        return c.ssh_key.clone();
+    }
+    if Path::new(&expanduser(&c.ssh_key)).exists() {
+        c.ssh_key.clone()
+    } else {
+        existing_key_path()
+    }
+}
+
+/// The wizard's initial model for a config: the key path it shows, the
+/// public half when present, the Done screen's config view, and — for a
+/// keyless config (`ssh_key = "/dev/null"`) — the fallback key the ladder
+/// uses when the keyless rung fails.
+fn setup_for(c: &GatewayConfig, from_chat: bool) -> Setup {
+    let key_path = wizard_key_path(c);
+    let pubkey = read_pubkey(&key_path);
+    let mut s = Setup::new(setup_config_from(c), key_path, pubkey, from_chat);
+    if c.ssh_key == "/dev/null" {
+        s.fallback_key = existing_key_path();
+    }
+    prime_config_view(&mut s);
+    s
+}
+
+fn read_pubkey(path: &str) -> String {
+    let expanded = expanduser(path);
+    std::fs::read_to_string(format!("{expanded}.pub"))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// Generate the wizard's ed25519 key when it is missing, 0600, and return
+/// its public half. An existing key's `.pub` is derived with `ssh-keygen -y`
+/// when only the private half is there.
+fn ensure_key(path: &str) -> Result<String, String> {
+    let expanded = expanduser(path);
+    let key = PathBuf::from(&expanded);
+    let pub_path = PathBuf::from(format!("{expanded}.pub"));
+    if !key.exists() {
+        if let Some(dir) = key.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        }
+        let status = Command::new("ssh-keygen")
+            .args(["-t", "ed25519", "-N", "", "-f", &expanded, "-C", "tinyhermes"])
+            .status()
+            .map_err(|e| format!("ssh-keygen: {e}"))?;
+        if !status.success() {
+            return Err(format!("ssh-keygen exited {status}"));
+        }
+        let _ = std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600));
+    }
+    let pubkey = if pub_path.exists() {
+        std::fs::read_to_string(&pub_path)
+            .map_err(|e| format!("read {}: {e}", pub_path.display()))?
+            .trim()
+            .to_string()
+    } else {
+        let out = Command::new("ssh-keygen")
+            .args(["-y", "-f", &expanded])
+            .output()
+            .map_err(|e| format!("ssh-keygen -y: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "ssh-keygen -y: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    if pubkey.is_empty() {
+        return Err("ssh-keygen produced no public key".to_string());
+    }
+    Ok(pubkey)
+}
+
+fn spawn_tailnet(tx: Sender<Msg>) {
+    std::thread::spawn(move || {
+        let info = tailnet_status();
+        let _ = tx.send(Msg::Setup(SetupEvent::Tailnet(info)));
+    });
+}
+
+fn spawn_credential(tx: Sender<Msg>, cfg: GatewayConfig, keyless: bool) {
+    std::thread::spawn(move || {
+        let (ok, detail) = probe_ssh(&cfg, keyless);
+        let _ = tx.send(Msg::Setup(SetupEvent::Credential {
+            ok,
+            detail,
+            keyless,
+        }));
+    });
+}
+
+fn spawn_keygen(tx: Sender<Msg>, path: String, log: String) {
+    std::thread::spawn(move || {
+        match ensure_key(&path) {
+            Ok(pubkey) => {
+                let _ = tx.send(Msg::Setup(SetupEvent::KeyReady { path, pubkey }));
+            }
+            Err(e) => {
+                log_line(&log, &format!("setup: key: {e}"));
+                let _ = tx.send(Msg::Setup(SetupEvent::KeyFailed(e)));
+            }
+        }
+    });
+}
+
+fn spawn_test(
+    tx: Sender<Msg>,
+    cfg: GatewayConfig,
+    gen: u64,
+    cancel: Arc<AtomicBool>,
+    log: String,
+) {
+    std::thread::spawn(move || {
+        let (report_tx, report_rx) = channel::<TestReport>();
+        let run_cancel = cancel.clone();
+        std::thread::spawn(move || run_test_cancellable(&cfg, report_tx, gen, &run_cancel));
+        for report in report_rx {
+            if cancel.load(Ordering::SeqCst) {
+                return;
+            }
+            if tx
+                .send(Msg::Setup(SetupEvent::Test { gen, report }))
+                .is_err()
+            {
+                log_line(&log, "setup: test receiver gone");
+                return;
+            }
+        }
+    });
+}
+
+/// Carry out one wizard action. Returns whether the wizard should close.
+fn setup_action(
+    a: SetupAction,
+    s: &mut Setup,
+    tx: &Sender<Msg>,
+    gw_cfg: &mut GatewayConfig,
+    tunnel: &Arc<Mutex<Tunnel>>,
+    glue: &mut Glue,
+    log: &str,
+    test_cancel: &mut Option<Arc<AtomicBool>>,
+) -> SetupExit {
+    match a {
+        SetupAction::None => SetupExit::Stay,
+        SetupAction::ProbeTailnet => {
+            spawn_tailnet(tx.clone());
+            SetupExit::Stay
+        }
+        SetupAction::ProbeKeyless => {
+            spawn_credential(tx.clone(), gateway_config_from(&s.config(), gw_cfg), true);
+            SetupExit::Stay
+        }
+        SetupAction::ProbeCredential => {
+            spawn_credential(tx.clone(), gateway_config_from(&s.config(), gw_cfg), false);
+            SetupExit::Stay
+        }
+        SetupAction::EnsureKey => {
+            // A keyless config must not keygen `/dev/null`: the model hands
+            // back its fallback key path.
+            spawn_keygen(tx.clone(), s.ensure_key_path(), log.to_string());
+            SetupExit::Stay
+        }
+        SetupAction::RunTest(c, gen) => {
+            // A restart must stop the old run before the new one starts: it
+            // gets a fresh generation (its own control path) and the old
+            // run's cancellation flag is set.
+            if let Some(old) = test_cancel.take() {
+                old.store(true, Ordering::SeqCst);
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            *test_cancel = Some(cancel.clone());
+            spawn_test(
+                tx.clone(),
+                gateway_config_from(&c, gw_cfg),
+                gen,
+                cancel,
+                log.to_string(),
+            );
+            SetupExit::Stay
+        }
+        SetupAction::Save(c) => {
+            let gw = gateway_config_from(&c, gw_cfg);
+            match write_config(&gw, &config_path()) {
+                Ok(report) => {
+                    if let Some(mode) = report.tightened_from {
+                        log_line(
+                            log,
+                            &format!("setup: tightened config mode from {mode:04o} to 0600"),
+                        );
+                    }
+                    // Drop the old gateway path before installing the new
+                    // one: the chat must reconnect through the saved host.
+                    let _ = tunnel.lock().unwrap().down();
+                    glue.close();
+                    *gw_cfg = gw.clone();
+                    *tunnel.lock().unwrap() = Tunnel::new(gw);
+                    SetupExit::Saved
+                }
+                Err(e) => {
+                    log_line(log, &format!("setup: save: {e}"));
+                    s.apply(SetupEventCore::SaveFailed(e));
+                    SetupExit::Stay
+                }
+            }
+        }
+        SetupAction::EnterChat => SetupExit::Chat,
+    }
+}
+
+fn render_setup_frame(
+    canvas: &mut Canvas,
+    setup: &Setup,
+    fonts: &FontStore,
+    screen: &mut Screen,
+    first: bool,
+) -> (Duration, Duration) {
+    let ls = setup_lines(setup, fonts, theme::TEXT_W);
+    let blink = blink_tick() % 2 == 0;
+    let t = Instant::now();
+    draw_setup(canvas, setup, fonts, &ls, blink);
+    let render = t.elapsed();
+    let t = Instant::now();
+    let _ = if first {
+        screen.show_all(canvas)
+    } else {
+        screen.show(canvas)
+    };
+    (render, t.elapsed())
+}
+
 
 /// Compose and flush one frame. `first` uses the full-frame `pwrite`
 /// (`Screen::show_all`), later frames write only dirty rows. Returns the

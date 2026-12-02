@@ -55,3 +55,117 @@ fn fb_path_prefers_the_shell_env() {
     std::env::remove_var("APPLAUNCH_LINUX_FBDEV_DEVICE");
     assert_eq!(fb_path(&dev), dev.fb.clone());
 }
+
+#[test]
+fn the_wizard_generates_a_0600_key_and_reads_its_public_half() {
+    let dir = std::env::temp_dir().join(format!("th-wizard-key-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let key = dir.join("tinyhermes_ed25519");
+    let path = key.to_string_lossy().to_string();
+    let pubkey = ensure_key(&path).expect("ssh-keygen generates the key");
+    assert!(pubkey.starts_with("ssh-ed25519 "), "{pubkey}");
+    let mode = std::fs::metadata(&key).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "the private half must be owner-only");
+    // a second call is idempotent and reads the same public half.
+    assert_eq!(ensure_key(&path).unwrap(), pubkey);
+    assert_eq!(read_pubkey(&path), pubkey);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_wizard_key_path_keeps_a_configured_key_that_exists() {
+    let dir = std::env::temp_dir().join(format!("th-wizard-path-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = dir.join("id_ed25519");
+    std::fs::write(&key, b"placeholder").unwrap();
+    let mut cfg = GatewayConfig::default();
+    cfg.ssh_key = key.to_string_lossy().to_string();
+    assert_eq!(wizard_key_path(&cfg), cfg.ssh_key);
+    cfg.ssh_key = "/dev/null".to_string();
+    assert_eq!(wizard_key_path(&cfg), "/dev/null");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn setup_config_from_seeds_the_shell_user_and_keeps_a_configured_one() {
+    // §3.2.4: an empty config user starts as the shell's `$USER`; `$LOGNAME`
+    // is the fallback when `$USER` is absent; a configured user is kept.
+    let old_user = std::env::var("USER").ok();
+    let old_logname = std::env::var("LOGNAME").ok();
+
+    std::env::set_var("USER", "seed-user");
+    std::env::set_var("LOGNAME", "login-user");
+    let empty = GatewayConfig {
+        user: String::new(),
+        ..Default::default()
+    };
+    assert_eq!(setup_config_from(&empty).user, "seed-user");
+
+    let configured = GatewayConfig {
+        user: "configured".to_string(),
+        ..Default::default()
+    };
+    assert_eq!(setup_config_from(&configured).user, "configured");
+
+    std::env::remove_var("USER");
+    assert_eq!(default_ssh_user(), "login-user");
+    std::env::remove_var("LOGNAME");
+    assert_eq!(default_ssh_user(), "");
+
+    match old_user {
+        Some(v) => std::env::set_var("USER", v),
+        None => std::env::remove_var("USER"),
+    }
+    match old_logname {
+        Some(v) => std::env::set_var("LOGNAME", v),
+        None => std::env::remove_var("LOGNAME"),
+    }
+}
+
+#[test]
+fn a_keyless_config_keeps_its_marker_and_gets_a_real_fallback_key() {
+    // `wizard_key_path` still returns `/dev/null` so the saved config keeps
+    // the keyless marker; the ladder's fallback is a real path, never
+    // `/dev/null` (the review's dead end).
+    let cfg = GatewayConfig {
+        ssh_key: "/dev/null".to_string(),
+        configured: true,
+        ..Default::default()
+    };
+    let s = setup_for(&cfg, true);
+    assert_eq!(s.key_path, "/dev/null");
+    assert_eq!(s.config().ssh_key, "/dev/null");
+    assert_eq!(s.fallback_key, existing_key_path());
+    assert_ne!(s.ensure_key_path(), "/dev/null");
+    assert_eq!(s.ensure_key_path(), existing_key_path());
+}
+
+#[test]
+fn a_keyed_config_keeps_its_existing_key_path() {
+    let dir = std::env::temp_dir().join(format!("th-setup-for-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = dir.join("id_ed25519");
+    std::fs::write(&key, b"placeholder").unwrap();
+    let cfg = GatewayConfig {
+        ssh_key: key.to_string_lossy().to_string(),
+        configured: true,
+        ..Default::default()
+    };
+    let s = setup_for(&cfg, false);
+    assert_eq!(s.key_path, cfg.ssh_key);
+    assert_eq!(s.fallback_key, "");
+    assert_eq!(s.ensure_key_path(), cfg.ssh_key);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_cancelled_test_run_sends_no_reports() {
+    // A restarted test cancels the old run: the forwarding thread must drop
+    // its reports instead of racing the new run's slots.
+    let (tx, rx) = channel::<Msg>();
+    let cancel = Arc::new(AtomicBool::new(true));
+    spawn_test(tx, GatewayConfig::default(), 4, cancel, String::new());
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+}

@@ -11,6 +11,7 @@
 
 pub mod config;
 pub mod rpc;
+pub mod setup;
 pub mod signal;
 pub mod tunnel;
 pub mod ws;

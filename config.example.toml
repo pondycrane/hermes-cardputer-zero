@@ -1,10 +1,12 @@
 # Example configuration for TinyHermes / zremote.
 #
-# Copy to ~/.config/tinyhermes/config.toml and edit.  This file is tracked and
-# therefore public: it must never hold a real credential.  The Rust client and
-# zremote both work with no config at all (the built-in defaults match the
-# usual LAN setup), so this is only needed when the deployment differs.
-# `~/.config/zeroagent/config.toml` is still read as a legacy fallback.
+# A fresh install needs no config: the built-in gateway defaults are neutral
+# (no hosts, empty user), so the first launch opens the on-device setup wizard,
+# which writes ~/.config/tinyhermes/config.toml (mode 0600) and enters the chat.
+# This file documents the keys; copy it and edit only when the wizard is not the
+# route you want.  It is tracked and therefore public: it must never hold a real
+# credential.  `~/.config/zeroagent/config.toml` is still read as a legacy
+# fallback.
 #
 # Precedence: environment > config file > built-in defaults.
 # A config that holds a secret (any key ending in token / password / secret,
@@ -17,14 +19,23 @@ keypad  = "/dev/input/by-path/platform-3f804000.i2c-event"
 ctl_sock = "/tmp/tinyhermes.sock"
 
 [gateway]
-# The Pi's tailnet name first, LAN address as fallback.
-hosts       = ["selfhost.tailab9655.ts.net", "192.168.50.153"]
-user        = "pondycrane"
+# The neutral first-run values.  A configured deployment looks like the
+# commented block below; the wizard writes that shape.
+hosts       = []
+user        = ""
 ssh_key     = "~/.ssh/id_ed25519"
-hermes      = "/home/pondycrane/.local/bin/hermes"
+hermes      = "hermes"
 local_port  = 48630
 remote_port = 48629
 ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
+
+# hosts       = ["selfhost.tailab9655.ts.net", "192.168.50.153"]
+# user        = "pondycrane"
+# hermes      = "/home/pondycrane/.local/bin/hermes"
+#
+# Keyless Tailscale SSH records ssh_key = "/dev/null"; otherwise the wizard
+# prefers an existing ~/.ssh/id_ed25519 and generates
+# ~/.ssh/tinyhermes_ed25519 when there is none.
 
 # The gateway ticket is NOT configured here.  It is minted at runtime by
 # `hermes gateway attach`, is single-use, and lives in memory only.

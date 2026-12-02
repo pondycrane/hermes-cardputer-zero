@@ -306,6 +306,25 @@ fn core_and_panel_geometry_agree() {
 }
 
 #[test]
+fn the_dead_screen_offers_the_setup_key() {
+    let mut a = app();
+    a.state = State::Dead;
+    assert_eq!(input_hint(&a), "s: setup");
+    a.state = State::Idle;
+    assert_eq!(input_hint(&a), "ask hermes… · tab: details");
+    a.picker = Some(Vec::new());
+    assert_eq!(input_hint(&a), "pick 1-9, Enter · tab: details");
+    // the Tab toggle's own label flips with the transcript mode (#21)
+    a.verbose = true;
+    assert_eq!(input_hint(&a), "pick 1-9, Enter · tab: quiet");
+    a.picker = None;
+    assert_eq!(input_hint(&a), "ask hermes… · tab: quiet");
+    // the dead screen keeps its setup key in either mode
+    a.state = State::Dead;
+    assert_eq!(input_hint(&a), "s: setup");
+}
+
+#[test]
 fn draw_paints_the_frame_within_the_panel() {
     // a smoke render on a canvas: every row the projection yields lands in
     // bounds, the bars are painted, and nothing panics on a full transcript.
