@@ -140,7 +140,7 @@ impl Link for FakeLink {
     }
 
     fn set_session(&mut self, sid: Option<String>, stored_sid: Option<String>, ready: bool) {
-        self.session = Session { sid, stored_sid, ready };
+        self.session = Session { sid, stored_sid, ready, ..Default::default() };
         self.set_sessions.push((
             self.session.sid.clone(),
             self.session.stored_sid.clone(),
@@ -422,6 +422,7 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
         sid: Some("runtime-cur".to_owned()),
         stored_sid: Some("store-cur".to_owned()),
         ready: true,
+        ..Default::default()
     };
     app.show_picker(&json!({"sessions": [
         {"id": "store-cur", "title": "current"},
@@ -489,6 +490,7 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
         sid: Some("runtime-cur".to_owned()),
         stored_sid: Some("store-cur".to_owned()),
         ready: true,
+        ..Default::default()
     };
     app.cmd_resume(&mut link);
     ok(
@@ -527,6 +529,7 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
         sid: Some("runtime-cur".to_owned()),
         stored_sid: Some("store-cur".to_owned()),
         ready: true,
+        ..Default::default()
     };
     let n_sent = link.sent.len();
     app.input = "/new extra".to_owned();

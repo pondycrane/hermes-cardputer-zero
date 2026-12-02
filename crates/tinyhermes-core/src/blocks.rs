@@ -78,6 +78,9 @@ pub struct Block {
     pub approval: bool,
     /// Monotonic mutation counter, for the renderer's line cache.
     pub version: u64,
+    /// The turn a tool call belongs to; consecutive tool blocks with the
+    /// same id form one run in the quiet projection (issue #21).
+    pub run: u64,
 }
 
 impl Block {
@@ -95,6 +98,7 @@ impl Block {
             qid: None,
             approval: false,
             version: 0,
+            run: 0,
         }
     }
 

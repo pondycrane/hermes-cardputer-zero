@@ -9,6 +9,8 @@
 //! `{"cmd":"thought","value":false}`, `{"cmd":"quit"}` — so `zremote`'s
 //! driving surface (`text` `key` `submit` `answer` `scroll` `thought` `say`
 //! `wait` `shell`) carries over unchanged; the app keeps `quit` too.
+//! `thought` is the old name of the one details toggle and still works;
+//! `verbose` is its new name (issue #21).
 //!
 //! The payload arrives on the socket, never argv: a prompt can contain a
 //! token, and `ps` on either host must not show it.
