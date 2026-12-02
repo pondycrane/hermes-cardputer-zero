@@ -203,6 +203,24 @@ fn nav_and_tab_resolve() {
 }
 
 #[test]
+fn page_home_end_and_fn_arrows_resolve() {
+    let mut t = Tracker::new(SymMap::empty());
+    assert_eq!(press(&mut t, 104, 0), Some(Action::PageUp)); // KEY_PAGEUP
+    assert_eq!(press(&mut t, 109, 1), Some(Action::PageDown)); // KEY_PAGEDOWN
+    assert_eq!(press(&mut t, 102, 2), Some(Action::Home)); // KEY_HOME
+    assert_eq!(press(&mut t, 107, 3), Some(Action::End)); // KEY_END
+    // The Cardputer keypad has no dedicated page/home keys; fn+arrow is the
+    // reachable chord (issue #21 §4.4).
+    press(&mut t, 464, 4); // KEY_FN down
+    assert_eq!(press(&mut t, 103, 5), Some(Action::PageUp));
+    assert_eq!(press(&mut t, 108, 6), Some(Action::PageDown));
+    assert_eq!(press(&mut t, 105, 7), Some(Action::Home));
+    assert_eq!(press(&mut t, 106, 8), Some(Action::End));
+    release(&mut t, 464, 9);
+    assert_eq!(press(&mut t, 103, 10), Some(Action::Up));
+}
+
+#[test]
 fn esc_tap_clears_and_hold_exits() {
     let mut t = Tracker::new(SymMap::empty());
     // A tap (release before the threshold) is an Esc action.

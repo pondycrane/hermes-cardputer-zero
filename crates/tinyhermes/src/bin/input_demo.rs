@@ -105,6 +105,16 @@ impl Demo {
                 self.scroll = (self.scroll - 1).max(0);
                 self.last = "down: scroll transcript — P4".to_owned();
             }
+            Action::PageUp => {
+                self.scroll += 10;
+                self.last = "pageup: one screen up — P4".to_owned();
+            }
+            Action::PageDown => {
+                self.scroll = (self.scroll - 10).max(0);
+                self.last = "pagedown: one screen down — P4".to_owned();
+            }
+            Action::Home => self.last = "home: oldest row — P4".to_owned(),
+            Action::End => self.last = "end: newest row — P4".to_owned(),
             Action::Left | Action::Right => {
                 self.last = "arrow: cursor — P4".to_owned();
             }

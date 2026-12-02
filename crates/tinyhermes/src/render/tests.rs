@@ -29,14 +29,57 @@ fn app() -> App {
         sid: Some("runtime-x".to_owned()),
         stored_sid: Some("store-abcdefgh".to_owned()),
         ready: true,
+        ..Default::default()
     };
     a
 }
 
 #[test]
-fn block_lines_shapes_match_zeroagent() {
+fn quiet_shapes_show_the_conversation_not_the_trace() {
     let fonts = FontStore::load();
     let mut a = app();
+    let mut user = Block::new(Kind::User);
+    user.set_text("why is sym empty?");
+    let mut agent = Block::new(Kind::Agent);
+    agent.set_text("the keymap parser missed it");
+    let mut tool = Block::new(Kind::Tool);
+    tool.name = "grep".to_owned();
+    tool.context = "grep -rn sym".to_owned();
+    tool.status = Some(ToolStatus::Done);
+    tool.result = "no matches".to_owned();
+    let mut bad = Block::new(Kind::Tool);
+    bad.context = "uname -m".to_owned();
+    bad.status = Some(ToolStatus::Failed);
+    let mut gen = Block::new(Kind::Tool);
+    gen.status = Some(ToolStatus::Generating);
+    let mut note = Block::new(Kind::Sys);
+    note.set_text("resuming last session");
+    let mut err = Block::new(Kind::Err);
+    err.set_text("gateway not ready");
+    a.blocks = vec![user, agent, tool, bad, gen, note, err];
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    let texts: Vec<&str> = ls.iter().map(|l| l.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        vec![
+            "› why is sym empty?",
+            "the keymap parser missed it",
+            "◐ 3 tools…",
+            "resuming last session",
+            "! gateway not ready",
+        ],
+        "{texts:?}"
+    );
+    // colours: user teal, agent bright, running run amber, note dim, error red
+    let cols: Vec<u16> = ls.iter().map(|l| l.color).collect();
+    assert_eq!(cols, vec![TEAL, FG, AMBER, DIM, RED], "{cols:?}");
+}
+
+#[test]
+fn verbose_shows_each_tool_with_one_result_row() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.verbose = true;
     let mut user = Block::new(Kind::User);
     user.set_text("why is sym empty?");
     let mut agent = Block::new(Kind::Agent);
@@ -72,8 +115,8 @@ fn block_lines_shapes_match_zeroagent() {
         ],
         "{texts:?}"
     );
-    // colours: user teal, agent bright, done green, failed RED, gen amber,
-    // note dim, error red
+    // colours: user teal, agent bright, done green, result dim, failed RED,
+    // gen amber, note dim, error red
     let cols: Vec<u16> = ls.iter().map(|l| l.color).collect();
     assert_eq!(
         cols,
@@ -83,9 +126,109 @@ fn block_lines_shapes_match_zeroagent() {
 }
 
 #[test]
+fn verbose_keeps_one_fitted_result_row() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.verbose = true;
+    let mut tool = Block::new(Kind::Tool);
+    tool.name = "terminal".to_owned();
+    tool.context = "ls".to_owned();
+    tool.status = Some(ToolStatus::Done);
+    // The reducer normally flattens a tool result to one line; even a
+    // multi-line payload must not become a dump.
+    tool.result = "line one with a long result; line two; line three; line four and more text to overflow the row"
+        .to_owned();
+    a.blocks = vec![tool];
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    assert_eq!(ls.len(), 2, "{:?}", ls.iter().map(|l| &l.text).collect::<Vec<_>>());
+    assert_eq!(ls[0].text, "● ls");
+    assert!(ls[1].text.starts_with("  "));
+    assert!(ls[1].text.ends_with("…"), "the long result is fitted: {:?}", ls[1].text);
+    assert_eq!(ls[1].face, Role::Tiny);
+}
+
+#[test]
+fn quiet_fallback_keeps_a_reasoning_only_body_visible() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    let mut t = Block::new(Kind::Thought);
+    t.set_text("reasoning without prose yet");
+    a.blocks = vec![t];
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    assert_eq!(ls.len(), 1);
+    assert_eq!(ls[0].text, "working…");
+    assert_eq!(ls[0].color, DIM);
+    // The same transcript in verbose is the reasoning row, not the fallback.
+    a.verbose = true;
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    assert!(ls[0].text.starts_with("~ "));
+}
+
+#[test]
+fn quiet_fixture_line_dump() {
+    // The DoD's live-turn fixture: a two-line prompt, reasoning, three tool
+    // calls (one with a four-line result) and a two-line answer. Quiet shows
+    // the prompt, one run row and the answer; the dump is what the sim
+    // harness reports.
+    let fonts = FontStore::load();
+    let mut a = app();
+    let mut user = Block::new(Kind::User);
+    user.set_text("find why the sym key is empty on the cardputer and fix the keymap parser");
+    let mut thought = Block::new(Kind::Thought);
+    thought.set_text("the keymap parser missed the sym row. check the table and the fallback.");
+    let mut grep = Block::new(Kind::Tool);
+    grep.name = "grep".to_owned();
+    grep.context = "grep -rn sym crates".to_owned();
+    grep.status = Some(ToolStatus::Done);
+    grep.result = "no matches".to_owned();
+    let mut terminal = Block::new(Kind::Tool);
+    terminal.name = "terminal".to_owned();
+    terminal.context = "sed -n '1,4p' keymap.map".to_owned();
+    terminal.status = Some(ToolStatus::Done);
+    terminal.result = "line one; line two; line three; line four".to_owned();
+    let mut read = Block::new(Kind::Tool);
+    read.name = "read".to_owned();
+    read.context = "read keymap.map".to_owned();
+    read.status = Some(ToolStatus::Failed);
+    let mut agent = Block::new(Kind::Agent);
+    agent.set_text("the keymap parser missed the sym row. i fixed the table and the fallback.");
+    a.blocks = vec![user, thought, grep, terminal, read, agent];
+
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    let dump: Vec<&str> = ls.iter().map(|l| l.text.as_str()).collect();
+    println!("quiet fixture rows:\n{}", dump.join("\n"));
+    assert_eq!(dump.iter().filter(|t| t.starts_with("› ")).count(), 1);
+    assert_eq!(dump.iter().filter(|t| t.starts_with("✗ 3 tools · 1 failed")).count(), 1);
+    assert!(
+        !dump.iter().any(|t| t.starts_with("~ ") || t.starts_with("  line one")),
+        "quiet hides reasoning and tool results: {dump:?}"
+    );
+    // A tool run is one row, so the whole fixture is prompt + run + answer.
+    assert_eq!(ls.len(), 2 + 1 + 2, "{dump:?}");
+
+    a.verbose = true;
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    let dump: Vec<&str> = ls.iter().map(|l| l.text.as_str()).collect();
+    println!("verbose fixture rows:\n{}", dump.join("\n"));
+    assert!(dump.iter().any(|t| t.starts_with("~ ")), "reasoning returns");
+    assert_eq!(dump.iter().filter(|t| t.starts_with("● grep")).count(), 1);
+    assert_eq!(dump.iter().filter(|t| t.starts_with("● sed")).count(), 1);
+    assert_eq!(dump.iter().filter(|t| t.starts_with("✗ read")).count(), 1);
+    // Exactly one fitted result row per tool with a result (the user
+    // prompt's continuation rows are prose, not tiny).
+    assert_eq!(
+        ls.iter().filter(|l| l.face == Role::Tiny && l.text.starts_with("  ")).count(),
+        2,
+        "{dump:?}"
+    );
+}
+
+
+#[test]
 fn thought_is_capped_and_dimmed() {
     let fonts = FontStore::load();
     let mut a = app();
+    a.verbose = true;
     let mut t = Block::new(Kind::Thought);
     t.set_text(&(0..200).map(|_| "word ").collect::<String>());
     a.blocks = vec![t];
@@ -174,9 +317,8 @@ fn draw_paints_the_frame_within_the_panel() {
     let mut agent = Block::new(Kind::Agent);
     agent.set_text(&(0..80).map(|_| "prose ").collect::<String>());
     a.blocks = vec![tool, agent];
-    a.nlines = 0;
     let ls = lines(&a, &fonts, theme::TEXT_W);
-    a.nlines = ls.len();
+    a.sync_lines(ls.len());
     let mut canvas = Canvas::filled(PANEL_W as usize, PANEL_H as usize, BG);
     draw(&mut canvas, &a, &fonts, &ls, true, true);
     // the top bar and input strip are painted
@@ -184,4 +326,29 @@ fn draw_paints_the_frame_within_the_panel() {
     assert_eq!(canvas.get(0, PANEL_H - 1), PANEL);
     assert_eq!(canvas.get(0, TOP_H), RULE);
     assert_eq!(canvas.get(0, PANEL_H - INPUT_H - 1), RULE);
+}
+
+#[test]
+fn scroll_indicator_reports_the_offset_from_the_bottom() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.blocks = (0..40)
+        .map(|_| {
+            let mut b = Block::new(Kind::Agent);
+            b.set_text("row");
+            b
+        })
+        .collect();
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    a.sync_lines(ls.len());
+    assert_eq!(scroll_indicator(&a, ls.len()), None, "at the bottom nothing is above");
+    a.anchor = 15;
+    assert_eq!(
+        scroll_indicator(&a, ls.len()),
+        Some("↑ 15/30".to_owned()),
+        "the indicator counts rows scrolled up from the bottom, out of the bounded scrollback"
+    );
+    a.anchor = 0;
+    assert_eq!(scroll_indicator(&a, ls.len()), Some("↑ 30/30".to_owned()));
+    assert_eq!(scroll_indicator(&a, 5), None, "a short transcript never scrolls");
 }

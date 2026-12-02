@@ -18,8 +18,9 @@ use crate::blocks::{as_text, field_text, tool_failed, tool_result_text, Block, K
 use crate::session::{clear_last_session, read_last_session, remember_session, session_row_sid};
 
 /// The transcript tail a resume restores (`RESUME_TAIL`): the panel only
-/// ever shows the last rows, so restoring 40 blocks is enough and keeps
-/// first paint fast.
+/// ever shows the last rows, so restoring the last 40 tail slots is enough
+/// and keeps first paint fast. A consecutive run of tool rows counts as one
+/// slot.
 pub const RESUME_TAIL: usize = 40;
 /// `session.list` rows asked for (`PICKER_LIMIT`): the gateway returns 0
 /// rows for a larger limit. A list at this size makes the absence of a row
@@ -131,7 +132,10 @@ pub struct Session {
 pub struct App {
     pub blocks: Vec<Block>,
     pub input: String,
-    pub scroll: usize,
+    /// First visible transcript row (absolute line index). At the bottom this
+    /// is `nlines - MAX_LINES`; while scrolled up it stays put as new rows
+    /// arrive (issue #21).
+    pub anchor: usize,
     pub state: State,
     pub model: String,
     pub ctx: i64,
@@ -140,7 +144,9 @@ pub struct App {
     /// Short session identity for the top bar: the title when known, else
     /// the store id's tail (the renderer fits it).
     pub session_marker: String,
-    pub show_thought: bool,
+    /// The one details toggle (Tab): quiet conversation when false, tool
+    /// rows and reasoning when true (issue #21).
+    pub verbose: bool,
     pub session: Session,
     /// The line count the renderer reported last frame; the scroll clamp
     /// reads it (Python sets `self.nlines` in `render`).
@@ -172,6 +178,9 @@ pub struct App {
     cur_thought: Option<usize>,
     seg_off: HashMap<(Option<String>, Option<String>), usize>,
     submissions: u64,
+    /// The current tool run: consecutive tool blocks with this id collapse
+    /// into one quiet summary row. Bumped on every turn boundary.
+    tool_run: u64,
 }
 
 impl App {
@@ -179,13 +188,13 @@ impl App {
         App {
             blocks: Vec::new(),
             input: String::new(),
-            scroll: 0,
+            anchor: 0,
             state: State::Starting,
             model: String::new(),
             ctx: 0,
             session_title: String::new(),
             session_marker: String::new(),
-            show_thought: true,
+            verbose: false,
             session: Session::default(),
             nlines: 0,
             epoch: 0,
@@ -203,12 +212,57 @@ impl App {
             cur_thought: None,
             seg_off: HashMap::new(),
             submissions: 0,
+            tool_run: 0,
         }
     }
 
     /// `zeroagent`'s read: the id to resume, if the file carries one.
     pub fn last(&self) -> Option<String> {
         read_last_session(&self.last_session)
+    }
+
+    // ── viewport ───────────────────────────────────────────────────────
+    /// The first visible row at the bottom of the transcript.
+    fn bottom_anchor(&self) -> usize {
+        self.nlines.saturating_sub(MAX_LINES)
+    }
+
+    /// Jump back to the newest row (and keep following new rows).
+    pub fn to_bottom(&mut self) {
+        self.anchor = self.bottom_anchor();
+    }
+
+    /// Reconcile the viewport with the row count the renderer just produced.
+    ///
+    /// At the bottom the viewport follows new rows; scrolled up it stays on
+    /// the same absolute row, so a reply arriving while the reader is in
+    /// history does not yank the screen (issue #21).
+    pub fn sync_lines(&mut self, nlines: usize) {
+        let old_max = self.nlines.saturating_sub(MAX_LINES);
+        let was_bottom = self.anchor >= old_max;
+        self.nlines = nlines;
+        let max = nlines.saturating_sub(MAX_LINES);
+        if was_bottom {
+            self.anchor = max;
+        } else {
+            let min = max.saturating_sub(crate::blocks::MAX_SCROLL);
+            self.anchor = self.anchor.clamp(min, max);
+        }
+    }
+
+    /// Rows scrolled up from the bottom (`0` at the bottom).
+    pub fn scroll_rows(&self) -> usize {
+        let max = self.nlines.saturating_sub(MAX_LINES);
+        max.saturating_sub(self.anchor.min(max))
+    }
+
+    /// Move the viewport `up` rows (negative = down), clamped to the
+    /// scrollback bounds.
+    pub fn scroll_by(&mut self, up: i64) {
+        let max = self.nlines.saturating_sub(MAX_LINES);
+        let min = max.saturating_sub(crate::blocks::MAX_SCROLL);
+        let next = self.anchor as i64 - up;
+        self.anchor = next.clamp(min as i64, max as i64) as usize;
     }
 
     // ── transcript ─────────────────────────────────────────────────────
@@ -235,7 +289,7 @@ impl App {
         self.cur_thought = None;
         self.turn_id = None;
         self.seg_off.clear();
-        self.scroll = 0;
+        self.to_bottom();
         self.picker = None;
         self.picker_page = 0;
         self.pick = 0;
@@ -245,7 +299,13 @@ impl App {
         self.epoch += 1;
     }
 
-    fn push(&mut self, b: Block) -> usize {
+    fn push(&mut self, mut b: Block) -> usize {
+        // A tool call joins the current run; a prompt or reply closes it.
+        match b.kind {
+            Kind::Tool => b.run = self.tool_run,
+            Kind::User | Kind::Agent => self.tool_run += 1,
+            _ => {}
+        }
         self.blocks.push(b);
         if self.blocks.len() > crate::blocks::MAX_BLOCKS {
             let drop = self.blocks.len() - crate::blocks::MAX_BLOCKS;
@@ -297,30 +357,49 @@ impl App {
         self.push(b);
     }
 
+    /// One restored tool row: the gateway history carries the tool's name only.
+    fn tool_block(row: &Value) -> Block {
+        let mut name = field_text(row, "tool_name");
+        if name.is_empty() {
+            name = field_text(row, "name");
+        }
+        if name.is_empty() {
+            name = "tool".to_owned();
+        }
+        let mut b = Block::new(Kind::Tool);
+        b.name = name.clone();
+        b.context = name;
+        b.status = Some(ToolStatus::Done);
+        b
+    }
+
     /// Replace the transcript with the tail of a resumed session.
     ///
     /// The display projection can be long; the panel only ever shows the
-    /// last rows, so restoring the last [`RESUME_TAIL`] blocks is enough and
-    /// keeps first paint fast. Walk backwards so empty assistant rows beside
-    /// tool rows do not eat the budget.
+    /// last rows, so restoring the last [`RESUME_TAIL`] tail slots is enough
+    /// and keeps first paint fast. A consecutive run of tool rows counts as
+    /// one tail slot, so a tool-heavy session still restores the conversation
+    /// above it instead of a wall of `● terminal` (issue #21 §4.5); every
+    /// call stays in the run for the verbose view.
     pub fn load_transcript(&mut self, rows: &Value) {
         self.blocks.clear();
         self.cur_msg = None;
         self.cur_thought = None;
         self.turn_id = None;
         self.seg_off.clear();
-        self.scroll = 0;
+        self.to_bottom();
         self.state = State::Idle;
         self.epoch += 1;
         let rows = match rows {
             Value::Array(a) => a,
             _ => return,
         };
-        let mut tail: Vec<Block> = Vec::new();
-        for row in rows.iter().rev() {
-            if tail.len() >= RESUME_TAIL {
-                break;
-            }
+        let mut tail: Vec<Block> = Vec::new(); // newest first
+        let mut budget = RESUME_TAIL;
+        let mut i = rows.len();
+        while i > 0 && budget > 0 {
+            i -= 1;
+            let row = &rows[i];
             if !row.is_object() {
                 continue;
             }
@@ -336,27 +415,33 @@ impl App {
                     let mut b = Block::new(Kind::User);
                     b.set_text(&text);
                     tail.push(b);
+                    budget = budget.saturating_sub(1);
                 }
                 "assistant" => {
                     if !text.trim().is_empty() {
                         let mut b = Block::new(Kind::Agent);
                         b.set_text(&text);
                         tail.push(b);
+                        budget = budget.saturating_sub(1);
                     }
                 }
                 "tool" => {
-                    let mut name = field_text(row, "tool_name");
-                    if name.is_empty() {
-                        name = field_text(row, "name");
+                    // The whole consecutive run is one tail slot; every call
+                    // stays in the run for the verbose view.
+                    let mut run = Vec::new();
+                    loop {
+                        run.push(Self::tool_block(&rows[i]));
+                        if i == 0 {
+                            break;
+                        }
+                        let prev = &rows[i - 1];
+                        if !prev.is_object() || field_text(prev, "role") != "tool" {
+                            break;
+                        }
+                        i -= 1;
                     }
-                    if name.is_empty() {
-                        name = "tool".to_owned();
-                    }
-                    let mut b = Block::new(Kind::Tool);
-                    b.name = name.clone();
-                    b.context = name;
-                    b.status = Some(ToolStatus::Done);
-                    tail.push(b);
+                    tail.extend(run);
+                    budget = budget.saturating_sub(1);
                 }
                 _ => {}
             }
@@ -533,7 +618,7 @@ impl App {
         self.picker = Some(rows);
         self.pick = 0;
         self.picker_page = 0;
-        self.scroll = 0;
+        self.to_bottom();
         self.state = State::Pick;
     }
 
@@ -584,7 +669,7 @@ impl App {
         self.picker = None;
         self.pick = 0;
         self.picker_page = 0;
-        self.scroll = 0;
+        self.to_bottom();
         if sid.is_empty() {
             self.note_err("session has no id");
             self.state = State::Idle;
@@ -647,6 +732,7 @@ impl App {
                 // an interrupted turn's thought ends here
                 self.cur_thought = None;
                 self.seg_off.clear();
+                self.tool_run += 1;
                 let disp = field_text(pl, "display_text");
                 if !disp.is_empty() {
                     self.note(&disp);
@@ -815,7 +901,7 @@ impl App {
                     }
                 }
                 let r = field_text(pl, "reasoning");
-                if !r.is_empty() && self.show_thought && self.cur_thought.is_none() {
+                if !r.is_empty() && self.cur_thought.is_none() {
                     let i = self.push(Block::new(Kind::Thought));
                     self.blocks[i].set_text(&r);
                 }
@@ -837,6 +923,7 @@ impl App {
                 self.cur_msg = None;
                 self.cur_thought = None;
                 self.turn_id = None;
+                self.tool_run += 1;
             }
             "session.usage" => {
                 let u = pl.get("usage");
@@ -911,7 +998,7 @@ impl App {
         if self.picker.is_some() {
             self.picker = None;
             self.picker_page = 0;
-            self.scroll = 0;
+            self.to_bottom();
         }
         self.pending = Some(Pending {
             key: key.clone(),
@@ -1367,7 +1454,7 @@ impl App {
         b.set_text(&text);
         self.push(b);
         self.input.clear();
-        self.scroll = 0;
+        self.to_bottom();
         self.state = State::Working;
         self.cur_msg = None;
         self.cur_thought = None;
@@ -1438,15 +1525,17 @@ impl App {
                 "KEY_BACKSPACE" => {
                     self.input.pop();
                 }
-                "KEY_UP" => {
+                "KEY_UP" => self.scroll_by(1),
+                "KEY_DOWN" => self.scroll_by(-1),
+                "KEY_PAGEUP" => self.scroll_by(MAX_LINES as i64),
+                "KEY_PAGEDOWN" => self.scroll_by(-(MAX_LINES as i64)),
+                "KEY_HOME" => {
                     let max = self.nlines.saturating_sub(MAX_LINES);
-                    self.scroll = (self.scroll + 1).min(max.min(crate::blocks::MAX_SCROLL));
+                    self.anchor = max.saturating_sub(crate::blocks::MAX_SCROLL);
                 }
-                "KEY_DOWN" => {
-                    self.scroll = self.scroll.saturating_sub(1);
-                }
+                "KEY_END" => self.to_bottom(),
                 "KEY_TAB" => {
-                    self.show_thought = !self.show_thought;
+                    self.verbose = !self.verbose;
                 }
                 "KEY_ESC" if self.await_list => {
                     // /resume's list is still outstanding: cancel it rather
@@ -1494,17 +1583,16 @@ impl App {
                 self.answer(choice.as_deref(), link);
             }
             "scroll" => {
-                // Clamp: an unclamped end = len(ls) - scroll goes negative
-                // and ls[start:0] blanks the whole transcript for good.
+                // Positive scrolls up (the old `scroll += d`), clamped so an
+                // unclamped viewport cannot blank the body.
                 let d = v.and_then(Value::as_i64).unwrap_or(0);
-                let max = self.nlines.saturating_sub(MAX_LINES).min(crate::blocks::MAX_SCROLL);
-                let next = self.scroll as i64 + d;
-                self.scroll = next.clamp(0, max as i64) as usize;
+                self.scroll_by(d);
             }
-            "thought" => {
+            "thought" | "verbose" => {
                 // Python's `bool(v)`: null/false/0/""/[] are off, anything
-                // else on — including the number 1.
-                self.show_thought = v.map(truthy).unwrap_or(false);
+                // else on — including the number 1. `thought` is the old
+                // name of the one details toggle (issue #21).
+                self.verbose = v.map(truthy).unwrap_or(false);
             }
             "quit" => self.stop = true, // let the loop unwind its own tasks
             other => {
