@@ -18,8 +18,9 @@ use crate::blocks::{as_text, field_text, tool_failed, tool_result_text, Block, K
 use crate::session::{clear_last_session, read_last_session, remember_session, session_row_sid};
 
 /// The transcript tail a resume restores (`RESUME_TAIL`): the panel only
-/// ever shows the last rows, so restoring 40 blocks is enough and keeps
-/// first paint fast.
+/// ever shows the last rows, so restoring the last 40 tail slots is enough
+/// and keeps first paint fast. A consecutive run of tool rows counts as one
+/// slot.
 pub const RESUME_TAIL: usize = 40;
 /// `session.list` rows asked for (`PICKER_LIMIT`): the gateway returns 0
 /// rows for a larger limit. A list at this size makes the absence of a row
@@ -375,9 +376,9 @@ impl App {
     /// Replace the transcript with the tail of a resumed session.
     ///
     /// The display projection can be long; the panel only ever shows the
-    /// last rows, so restoring the last [`RESUME_TAIL`] blocks is enough and
-    /// keeps first paint fast. A consecutive run of tool rows counts as one
-    /// tail slot, so a tool-heavy session still restores the conversation
+    /// last rows, so restoring the last [`RESUME_TAIL`] tail slots is enough
+    /// and keeps first paint fast. A consecutive run of tool rows counts as
+    /// one tail slot, so a tool-heavy session still restores the conversation
     /// above it instead of a wall of `● terminal` (issue #21 §4.5); every
     /// call stays in the run for the verbose view.
     pub fn load_transcript(&mut self, rows: &Value) {
@@ -425,9 +426,8 @@ impl App {
                     }
                 }
                 "tool" => {
-                    // The whole consecutive run is one tail slot, capped so a
-                    // pathological history cannot blow the tail; the rest of
-                    // an over-long run is skipped, not stored.
+                    // The whole consecutive run is one tail slot; every call
+                    // stays in the run for the verbose view.
                     let mut run = Vec::new();
                     loop {
                         run.push(Self::tool_block(&rows[i]));
@@ -439,16 +439,6 @@ impl App {
                             break;
                         }
                         i -= 1;
-                        if run.len() >= RESUME_TAIL {
-                            while i > 0 {
-                                let prev = &rows[i - 1];
-                                if !prev.is_object() || field_text(prev, "role") != "tool" {
-                                    break;
-                                }
-                                i -= 1;
-                            }
-                            break;
-                        }
                     }
                     tail.extend(run);
                     budget = budget.saturating_sub(1);

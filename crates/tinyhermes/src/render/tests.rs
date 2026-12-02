@@ -329,7 +329,7 @@ fn draw_paints_the_frame_within_the_panel() {
 }
 
 #[test]
-fn scroll_indicator_reports_rows_above_the_viewport() {
+fn scroll_indicator_reports_the_offset_from_the_bottom() {
     let fonts = FontStore::load();
     let mut a = app();
     a.blocks = (0..40)
@@ -346,7 +346,7 @@ fn scroll_indicator_reports_rows_above_the_viewport() {
     assert_eq!(
         scroll_indicator(&a, ls.len()),
         Some("↑ 15/30".to_owned()),
-        "the indicator counts rows above the viewport out of the bounded scrollback"
+        "the indicator counts rows scrolled up from the bottom, out of the bounded scrollback"
     );
     a.anchor = 0;
     assert_eq!(scroll_indicator(&a, ls.len()), Some("↑ 30/30".to_owned()));

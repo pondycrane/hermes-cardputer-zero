@@ -414,7 +414,7 @@ fn load_transcript_keeps_the_conversation_above_a_tool_run() {
         "the prompt survives a long tool run"
     );
     assert_eq!(a.blocks.last().map(|b| b.text()), Some("fixed".to_owned()));
-    assert_eq!(a.blocks.iter().filter(|b| b.kind == crate::blocks::Kind::Tool).count(), 40);
+    assert_eq!(a.blocks.iter().filter(|b| b.kind == crate::blocks::Kind::Tool).count(), 60);
     assert_eq!(crate::transcript::project(&a.blocks, false).len(), 3);
 }
 

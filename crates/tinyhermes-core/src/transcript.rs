@@ -2,8 +2,8 @@
 //!
 //! The default (quiet) view shows the conversation, not the trace. A run of
 //! consecutive tool calls collapses to one summary row; reasoning rows are
-//! hidden. The verbose view (Tab) draws every block as it was before: the
-//! tool rows plus their one fitted result line, and the reasoning rows.
+//! hidden. The verbose view (Tab) draws every block: the tool rows with their
+//! one fitted result line, and the reasoning rows.
 //!
 //! The projection is pure over [`Block`]s so the host-side tests can pin the
 //! row sequence without a panel, and the renderer only has to turn a row into
@@ -111,13 +111,18 @@ fn flush(rows: &mut Vec<Row>, run: &mut Option<(u64, usize, usize)>) {
 }
 
 /// Summarize the tool blocks in `[start, end)`: running wins over failed
-/// (a run still in flight is not settled), failed wins over done.
+/// (a run still in flight is not settled), failed wins over done. Non-tool
+/// blocks in the range (a thought between two calls) are skipped, so a
+/// settled run is not made to look running by its reasoning.
 pub fn summarize(blocks: &[Block], start: usize, end: usize) -> ToolSummary {
     let mut count = 0;
     let mut failed = 0;
     let mut running = false;
     let mut name = String::new();
     for b in &blocks[start.min(blocks.len())..end.min(blocks.len())] {
+        if b.kind != Kind::Tool {
+            continue;
+        }
         count += 1;
         match b.status {
             Some(ToolStatus::Failed) => failed += 1,

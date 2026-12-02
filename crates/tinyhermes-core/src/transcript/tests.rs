@@ -105,6 +105,19 @@ fn quiet_thought_does_not_close_a_run() {
 }
 
 #[test]
+fn a_thought_between_tools_does_not_make_a_settled_run_look_running() {
+    let blocks = vec![
+        tool(1, "grep", ToolStatus::Done),
+        thought("looking"),
+        tool(1, "terminal", ToolStatus::Done),
+    ];
+    let s = summarize(&blocks, 0, 3);
+    assert_eq!(s.state, RunState::Done);
+    assert_eq!(s.count, 2);
+    assert_eq!(s.text(), "● 2 tools · ✓");
+}
+
+#[test]
 fn quiet_skips_empty_prose_and_notes_are_visible() {
     let blocks = vec![
         user("prompt"),

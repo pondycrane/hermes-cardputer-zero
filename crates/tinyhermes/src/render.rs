@@ -269,8 +269,9 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
     out
 }
 
-/// Rows scrolled up from the bottom, out of the bounded scrollback. The
-/// indicator only exists while there is history above the viewport.
+/// Rows scrolled up from the bottom, out of the bounded scrollback; the top
+/// bar draws it as `↑ offset/bounded_scrollback`. The indicator only exists
+/// while there is history above the viewport.
 pub fn scroll_indicator(app: &App, nlines: usize) -> Option<String> {
     let max_pos = nlines.saturating_sub(MAX_LINES);
     let max_scroll = max_pos.min(MAX_SCROLL);
