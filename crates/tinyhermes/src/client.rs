@@ -765,9 +765,16 @@ fn setup_key(s: &mut Setup, a: Action) -> SetupAction {
         Action::Backspace => s.key("KEY_BACKSPACE", None),
         Action::Up => s.key("KEY_UP", None),
         Action::Down => s.key("KEY_DOWN", None),
+        // #21 added paging for the transcript; the wizard's own scrolling
+        // (the credential screen's pubkey view) is one row at a time, so
+        // a page key steps it by one rather than falling through.
+        Action::PageUp => s.key("KEY_UP", None),
+        Action::PageDown => s.key("KEY_DOWN", None),
         Action::Tab => s.key("KEY_TAB", None),
         Action::Esc => s.key("KEY_ESC", None),
-        Action::Left | Action::Right | Action::Quit => SetupAction::None,
+        Action::Left | Action::Right | Action::Home | Action::End | Action::Quit => {
+            SetupAction::None
+        }
     }
 }
 
