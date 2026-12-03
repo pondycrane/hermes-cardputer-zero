@@ -853,15 +853,22 @@ fn gateway_config_from(c: &SetupConfig, base: &GatewayConfig) -> GatewayConfig {
     }
 }
 
-/// Prefer the device's existing `~/.ssh/id_ed25519`; only a device without
-/// one gets the wizard's own `tinyhermes_ed25519`.
+/// Prefer the device's existing `~/.ssh/id_ed25519` (the credential ladder's
+/// first rung, still valid unsandboxed); only a device without one gets the
+/// wizard's own key. That key lives under the config dir, not `~/.ssh`: a
+/// store launch replaces `~/.ssh` with a tmpfs, so a key there is invisible.
 fn existing_key_path() -> String {
     let home = std::env::var("HOME").unwrap_or_default();
-    let id = PathBuf::from(&home).join(".ssh/id_ed25519");
-    if id.exists() {
+    existing_key_path_in(Path::new(&home))
+}
+
+/// The key path for a given home, so the test does not have to mutate the
+/// process-wide `$HOME` other tests read.
+fn existing_key_path_in(home: &Path) -> String {
+    if home.join(".ssh/id_ed25519").exists() {
         "~/.ssh/id_ed25519".to_string()
     } else {
-        "~/.ssh/tinyhermes_ed25519".to_string()
+        "~/.config/tinyhermes/id_ed25519".to_string()
     }
 }
 

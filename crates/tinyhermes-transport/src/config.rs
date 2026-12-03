@@ -12,6 +12,7 @@
 
 use std::env;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// The `[gateway]` section of the deployment config.
@@ -129,6 +130,61 @@ impl GatewayConfig {
 /// key path is still unconfigured (issue #19 §3.1).
 pub fn is_neutral(cfg: &GatewayConfig) -> bool {
     cfg.hosts.is_empty() && cfg.user.is_empty() && cfg.hermes == "hermes"
+}
+
+/// The client's own config file: `$ZERO_CONFIG` when set, else
+/// `$HOME/.config/tinyhermes/config.toml`. Its parent is the one directory a
+/// store install can write (`~/.ssh` is a tmpfs under the sandbox).
+pub fn config_path() -> PathBuf {
+    if let Ok(p) = env::var("ZERO_CONFIG") {
+        if !p.is_empty() {
+            return PathBuf::from(p);
+        }
+    }
+    match env::var_os("HOME") {
+        Some(home) => Path::new(&home).join(".config/tinyhermes/config.toml"),
+        None => PathBuf::from(".config/tinyhermes/config.toml"),
+    }
+}
+
+/// The directory the client owns: the config file's parent.
+pub fn config_dir() -> PathBuf {
+    config_path()
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from(".config/tinyhermes"))
+}
+
+/// The known-hosts file ssh persists under the config dir, not `~/.ssh`.
+pub fn known_hosts_path() -> PathBuf {
+    config_dir().join("known_hosts")
+}
+
+/// Create the config directory (0700) so ssh can write `known_hosts` there
+/// before the wizard has saved a config. An existing directory keeps its
+/// mode: an explicit `$ZERO_CONFIG` parent (`/tmp`, `$HOME`) belongs to the
+/// deployment, matching `setup::tighten_dir`'s rule for that case.
+pub fn ensure_config_dir() -> PathBuf {
+    let dir = config_dir();
+    let existed = dir.exists();
+    let _ = fs::create_dir_all(&dir);
+    if !existed {
+        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    }
+    dir
+}
+
+/// Arguments every ssh call carries so a sandboxed launch works: skip the
+/// system and user ssh config (`-F /dev/null`; under `--unshare-user` the
+/// root-owned /etc files read back as nobody), and keep host keys in the
+/// client's own config directory instead of the hidden `~/.ssh`.
+pub fn ssh_sandbox_args(cmd: &mut std::process::Command) {
+    cmd.arg("-F")
+        .arg("/dev/null")
+        .arg("-o")
+        .arg(format!("UserKnownHostsFile={}", known_hosts_path().display()))
+        .arg("-o")
+        .arg("GlobalKnownHostsFile=/dev/null");
 }
 
 /// Expand a leading `~` the way the Python layer does ( HOME, then /dev/null silence).

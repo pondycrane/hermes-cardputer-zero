@@ -80,18 +80,9 @@ pub struct SaveReport {
 }
 
 /// The wizard's config path: `$ZERO_CONFIG` when set, else the per-user
-/// file the loader prefers.
-pub fn config_path() -> PathBuf {
-    if let Ok(p) = std::env::var("ZERO_CONFIG") {
-        if !p.is_empty() {
-            return PathBuf::from(p);
-        }
-    }
-    match std::env::var_os("HOME") {
-        Some(home) => Path::new(&home).join(".config/tinyhermes/config.toml"),
-        None => PathBuf::from(".config/tinyhermes/config.toml"),
-    }
-}
+/// file the loader prefers. Shared with the transport so `known_hosts` sits
+/// beside it.
+pub use crate::config::config_path;
 
 /// The wizard's own config directory: the loader's preferred
 /// `~/.config/tinyhermes`, regardless of `$ZERO_CONFIG`. [`write_config`]
@@ -230,6 +221,7 @@ pub fn probe_ssh(cfg: &GatewayConfig, keyless: bool) -> (bool, String) {
     let Some(host) = cfg.hosts.first() else {
         return (false, "no gateway host".to_string());
     };
+    crate::config::ensure_config_dir();
     let mut cmd = ssh_command();
     if keyless {
         // A true keyless probe: no identity, so only Tailscale SSH can
@@ -284,6 +276,7 @@ pub fn probe_hermes(cfg: &GatewayConfig) -> (bool, String, Option<String>) {
     let Some(host) = cfg.hosts.first() else {
         return (false, "no gateway host".to_string(), None);
     };
+    crate::config::ensure_config_dir();
     let mut cmd = ssh_command();
     add_identity(&mut cmd, cfg);
     let h = shell_quote(&cfg.hermes);
@@ -464,6 +457,7 @@ pub fn run_test_cancellable(
 
 fn ssh_command() -> Command {
     let mut cmd = Command::new("ssh");
+    crate::config::ssh_sandbox_args(&mut cmd);
     cmd.arg("-o")
         .arg("BatchMode=yes")
         .arg("-o")

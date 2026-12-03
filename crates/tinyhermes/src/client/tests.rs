@@ -88,6 +88,23 @@ fn the_wizard_key_path_keeps_a_configured_key_that_exists() {
 }
 
 #[test]
+fn a_device_without_an_ssh_key_gets_the_config_dir_key() {
+    // The store sandbox hides ~/.ssh, so the wizard's own key must live in
+    // the config directory; a device that already has the SSH key keeps it.
+    let dir = std::env::temp_dir().join(format!("th-key-home-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert_eq!(
+        existing_key_path_in(&dir),
+        "~/.config/tinyhermes/id_ed25519"
+    );
+    std::fs::create_dir_all(dir.join(".ssh")).unwrap();
+    std::fs::write(dir.join(".ssh/id_ed25519"), b"placeholder").unwrap();
+    assert_eq!(existing_key_path_in(&dir), "~/.ssh/id_ed25519");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn setup_config_from_seeds_the_shell_user_and_keeps_a_configured_one() {
     // §3.2.4: an empty config user starts as the shell's `$USER`; `$LOGNAME`
     // is the fallback when `$USER` is absent; a configured user is kept.

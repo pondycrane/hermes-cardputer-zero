@@ -140,10 +140,10 @@ target and the one-row changed-frame target are met.
    fallback (panel/keypad only for the device config), and `last_session` is
    migrated on first run.
 4. **Identity is still the SSH key, not the keyring.** The transport uses
-   `ssh_key` (default `~/.ssh/id_ed25519`) through the ControlMaster. The
-   Secret Service keyring sketched in §5/P3 is **not implemented**; this is why
-   the stock-folder entry needs the sandbox opt-out below. It remains the
-   largest open gap between the issue's direction and this client.
+   `ssh_key` through the ControlMaster. The Secret Service keyring sketched in
+   §5/P3 is **not implemented**. The wizard's own key lives under
+   `~/.config/tinyhermes/` so a sandboxed store launch can see it; a device
+   that already has `~/.ssh/id_ed25519` keeps using it unsandboxed.
 5. **Dirty-row flush.** The Rust client writes changed rows instead of
    repainting the full frame; this is what makes the render/flush split above
    meaningful.
@@ -162,22 +162,35 @@ capture) is a font/OCR artifact, not a confirmed code difference: the Rust
 marker is the last 8 characters of the stored session id. No code change was
 made for it.
 
-## The sandbox caveat (found on the device)
+## Store installs and the sandbox
 
 The `.deb` entry is installed under `/usr/share/APPLaunch/applications`, which
-the shell treats as a stock entry (`ours: false`). `apps::exempt()` honours
-`X-Gh0st-Sandbox=false` only for `app.ours`, so the entry is **sandboxed**; the
-sandbox tmpfs's `~/.ssh`, and the SSH tunnel fails with
-`reconnect failed: ... No such file or directory`. The working switch is
-`gh0st.app.tinyhermes_desktop.isolate = false` in
-`~/.config/gh0st/config.json`, read at launch; relaunch the tile after setting
-it.
+the shell treats as a stock entry (`ours: false`), so a store launch runs under
+the launcher's `bwrap` sandbox. TinyHermes is built for that:
 
-Nothing in the `.deb` sets that key. **This is documented as a required
-first-run step for the current store/`.deb` install, and the underlying store
-UX remains open**: a user who installs from the store gets the sandboxed launch
-unless they set the switch, and the non-SSH route that would remove the need is
-not implemented. Do not claim the store build "just works".
+- every `ssh` passes `-F /dev/null` and
+  `-o UserKnownHostsFile=~/.config/tinyhermes/known_hosts` (plus
+  `GlobalKnownHostsFile=/dev/null`), because the sandbox hides `~/.ssh` and
+  makes the root-owned `/etc/ssh` files unreadable under `--unshare-user`;
+- the wizard's own key is `~/.config/tinyhermes/id_ed25519` (0600), and the
+  known-hosts file persists beside the config;
+- a saved config that still names `~/.ssh/id_ed25519` keeps working when the
+  app is unsandboxed (the bench runs), and under the sandbox fails with
+  `ssh key ~/.ssh/id_ed25519 missing: /setup creates one under
+  ~/.config/tinyhermes`, so `/setup` can create its own key; add the public
+  half to the gateway's `authorized_keys`.
+
+`-F /dev/null` also skips `~/.ssh/config`: a host alias there no longer
+applies, so enter the real host in the wizard. Tailscale SSH is keyless and
+needs no stanza.
+
+The Settings > Apps isolation switch is no longer a required first-run step.
+On `lmao-dark`, the built deb's binary under the shell's sandbox argv (temp
+`HOME`/`ZERO_CONFIG`) completed the wizard's four-step test (ssh, hermes,
+attach, ws) and a live turn: the panel showed the reply and status `ready`
+(frame: `docs/setup/live-turn-issue23.png`).
+The underlying store UX (the tile tap) still needs root to install the real
+`.deb`; the owner does that, and the sandbox-argv run is the device proof.
 
 ## Retirement and retention
 
@@ -234,8 +247,10 @@ Kept, and why:
   the launcher tile test (also listed in `docs/p5/README.md`).
 - **`czdev publish --deb`, store submission, demo video.** Owner steps; the
   P5 preflight replay is in `docs/p5/README.md`, not a czdev run.
-- **Store install with the isolation switch.** The switch is documented as a
-  first-run step, but a store-installed launch with it set was not verified.
+- **A real tile tap/root install.** The sandbox-argv run (the built deb's
+  binary under the shell's `bwrap` argv, temp `HOME`/`ZERO_CONFIG`) is the
+  device proof; the real tile tap still needs a root `dpkg -i`, which is the
+  owner's step.
 - **Full resume timing.** The captures show the transcript by ~8 s, but the
   gateway resume span was not instrumented end-to-end.
 - **Header marker OCR.** The `5750031`/`750031` difference is unresolved; it is

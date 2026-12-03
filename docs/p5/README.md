@@ -21,10 +21,12 @@ the demo video are owner-approved steps).
   as half the accepted catalog icons do (`clawputer`, `cz-peers`, `czx`,
   `camillia`, `cardputer-mdx`, `esp32c5-spectrum`). It replaces the
   100×100 P0 placeholder at the same deb path.
-- **`packaging/screenshots/`** — six PNGs, **exactly 320×170**, taken from
-  the real device captures of this exact binary at the P4 head
-  (`docs/p4/`): a turn with tool rows, the clarify prompt bar, the answered
-  card, the `/resume` picker, resume-on-launch, and a failed tool in red.
+- **`packaging/screenshots/`** — the P5-era six PNGs, **exactly 320×170**,
+  taken from the real device captures of the P4-head binary (`docs/p4/`): a
+  turn with tool rows, the clarify prompt bar, the answered card, the
+  `/resume` picker, resume-on-launch, and a failed tool in red. Issue #23
+  replaced these with seven fresh captures (six chat states + the wizard
+  welcome); six are listed.
 - **`packaging/BUILD.bazel`** — the deb gains the accepted-package control
   fields (`Section: APPLaunch`, `Priority: optional`, `Homepage`), still no
   `Depends` at all. Output name unchanged:
@@ -37,7 +39,8 @@ the demo video are owner-approved steps).
 - `/usr/share/APPLaunch/applications/tinyhermes.desktop` — `Type`, `Name`,
   `Exec`, `TryExec`, `Icon`, `Comment`, `Terminal=false`, plus the three
   `X-Gh0st-*` keys (`Bars=both`, `Background=true`, `Sandbox=false`), 0644.
-  This is the **only** desktop entry the package ships. The shell scans
+  Issue #23 later moved to the plain stock five-key entry. This is the
+  **only** desktop entry the package ships. The shell scans
   both `/usr/share/gh0st/applications` (`ours`) and
   `/usr/share/APPLaunch/applications` (`stock`), keying apps by file name
   (`apps::App::file` is "unique across both folders"); a second copy in the
@@ -102,7 +105,13 @@ restarted after (active again).
 
 ![the deb's payload binary running on the Zero](deb-payload-run-device.png)
 
-## The isolation requirement (found on the device)
+## The isolation requirement (P5-era finding, superseded)
+
+> **Superseded by issue #23.** The client now keeps its SSH key and
+> known-hosts file under `~/.config/tinyhermes/` and runs under the sandbox;
+> the Settings > Apps isolation switch is no longer a required first-run
+> step. See `docs/p6/README.md` and the README. The P5-era finding below is
+> kept as the historical record.
 
 The app **cannot run sandboxed**. `gh0st-core/src/sandbox.rs` keeps `.ssh`
 in `HIDDEN` and tmpfs's it into every sandboxed launch; the client reaches

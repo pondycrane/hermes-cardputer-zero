@@ -2,10 +2,10 @@
 #
 # The deb is the shipped install: /usr/bin/tinyhermes, exactly one desktop
 # entry at /usr/share/APPLaunch/applications/tinyhermes.desktop (the store
-# requires that path; it carries the X-Gh0st-* grid keys itself, since the
-# shell scans both that folder and /usr/share/gh0st/applications and a
-# second entry would show a duplicate tile), and the tile icon at the
-# store-precedent image path.
+# requires that path; it is the plain stock form — Type, Name, Exec, Icon,
+# Terminal=false, like every accepted package), the tile icon at the
+# store-precedent image path, and the repository licence as the Debian
+# copyright file.
 #
 # `assets` is the store file set, not part of the deb: the 256x256 icon and
 # the 320x170 device captures for the submission. The metadata itself is the
@@ -45,12 +45,23 @@ pkg_files(
     attributes = pkg_attributes(mode = "0644"),
 )
 
+pkg_files(
+    name = "usr_share_doc",
+    srcs = ["//:LICENSE"],
+    prefix = "usr/share/doc/tinyhermes",
+    renames = {
+        "//:LICENSE": "copyright",
+    },
+    attributes = pkg_attributes(mode = "0644"),
+)
+
 pkg_filegroup(
     name = "payload",
     srcs = [
         ":usr_bin",
         ":usr_share_applaunch_applications",
         ":usr_share_applaunch_share_images",
+        ":usr_share_doc",
     ],
 )
 

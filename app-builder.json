@@ -4,14 +4,15 @@
   "version": "0.1.0",
   "store": {
     "summary": "Chat with your Hermes agent from the Cardputer Zero",
-    "description": "TinyHermes is a native Rust client for the Hermes Remote Gateway, built for the Cardputer Zero's 320x170 panel and keyboard.\n\n- First-run setup wizard on the panel: gateway hosts, SSH user, credential (keyless Tailscale SSH or a public key), remote hermes command, tailnet state, and a four-step live test. The defaults are neutral, so a fresh install is not pre-pointed at any particular machine.\n- Full agent sessions: streamed replies, reasoning, and tool calls kept to one row each, with failed tools shown in red\n- Approval and clarify prompts answered straight on the keyboard (pick 1-9, Enter; typed text answers a clarify)\n- Resume: sessions are remembered on the device and reattached on launch; /resume lists the last 100 sessions with paging\n- /new /resume /setup /help /quit, and a status bar with the session marker, model and context usage\n- Static musl binary: no Python, no dependencies to install\n\nRequires a Hermes Remote Gateway to connect to; the wizard configures the SSH tunnel and the WebSocket/JSON-RPC endpoint, then tests it end to end.",
-    "categories": ["AI", "Development"],
+    "description": "TinyHermes is a native Rust client for the Hermes Remote Gateway, built for the Cardputer Zero's 320x170 panel and keyboard.\n\n- First-run setup wizard on the panel: gateway hosts, SSH user, credential (keyless Tailscale SSH or a public key), remote hermes command, tailnet state, and a four-step live test. The defaults are neutral, so a fresh install is not pre-pointed at any particular machine.\n- Works under the launcher's sandbox out of the box: the client keeps its SSH key and known-hosts file in its own config directory, so a store install needs no Settings > Apps isolation switch.\n- Full agent sessions: streamed replies, reasoning, and tool calls kept to one row each, with failed tools shown in red\n- Approval and clarify prompts answered straight on the keyboard (pick 1-9, Enter; typed text answers a clarify)\n- Resume: sessions are remembered on the device and reattached on launch; /resume lists the last 100 sessions with paging\n- /new /resume /setup /help /quit, and a status bar with the session marker, model and context usage\n- Static musl binary: no Python, no dependencies to install\n\nRequires a Hermes Remote Gateway to connect to; the wizard configures the SSH tunnel and the WebSocket/JSON-RPC endpoint, then tests it end to end.\n\nTinyHermes is an independent, community-made project. It is not affiliated with, endorsed by, sponsored by or supported by Nous Research. \"Hermes\" and \"Hermes Agent\" are trademarks of Nous Research and are used here only to describe compatibility.",
+    "categories": [
+      "AI",
+      "Development"
+    ],
     "screenshots": [
       "packaging/screenshots/setup-welcome.png",
-      "packaging/screenshots/setup-test.png",
       "packaging/screenshots/chat-tool-rows.png",
       "packaging/screenshots/clarify-prompt-bar.png",
-      "packaging/screenshots/clarify-answered.png",
       "packaging/screenshots/resume-picker.png",
       "packaging/screenshots/resume-on-launch.png",
       "packaging/screenshots/failed-tool-red.png"
@@ -19,6 +20,20 @@
     "icon": "packaging/tinyhermes.png",
     "license": "MIT",
     "source_repo": "https://github.com/pondycrane/hermes-cardputer-zero",
+    "locales": {
+      "en": {
+        "title": "TinyHermes",
+        "summary": "Chat with your Hermes agent from the Cardputer Zero"
+      },
+      "zh-CN": {
+        "title": "TinyHermes",
+        "summary": "在 Cardputer Zero 上与你自己的 Hermes Agent 对话"
+      },
+      "ja": {
+        "title": "TinyHermes",
+        "summary": "Cardputer Zero で自分の Hermes Agent と会話"
+      }
+    },
     "author": {
       "github": "pondycrane",
       "display_name": "pondycrane",

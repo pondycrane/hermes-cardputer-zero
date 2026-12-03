@@ -1,4 +1,9 @@
-use super::{expanduser, is_neutral, parse_gateway_table, GatewayConfig};
+use super::{
+    config_dir, ensure_config_dir, expanduser, is_neutral, parse_gateway_table, GatewayConfig,
+};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
 
 fn sample_config() -> &'static str {
     // The tracked config.example.toml, verbatim shape.
@@ -119,4 +124,61 @@ fn expanduser_leaves_absolute_paths_alone() {
     assert_eq!(expanduser("~/.ssh/id_ed25519"), expanduser("~/.ssh/id_ed25519"));
     assert!(expanduser("/absolute/path") == "/absolute/path");
     assert!(expanduser("relative") == "relative");
+}
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "tinyhermes-config-{}-{}-{}",
+        std::process::id(),
+        line!(),
+        tag
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn ensure_config_dir_leaves_an_existing_explicit_parent_alone() {
+    let dir = temp_dir("config-parent-scope");
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = dir.join("config.toml");
+    // Re-exec the test binary with `$ZERO_CONFIG` pointing into the 0755
+    // directory, so the process-global environment is not mutated in the
+    // parent test run.
+    let exe = std::env::current_exe().expect("test binary");
+    let status = std::process::Command::new(exe)
+        .arg("--exact")
+        .arg("config::tests::ensure_config_dir_child")
+        .arg("--nocapture")
+        .env("ZERO_CONFIG", &path)
+        .env("TH_CONFIG_DIR_CHILD", "1")
+        .status()
+        .expect("run the child test");
+    assert!(status.success(), "child test failed");
+    assert_eq!(
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o755,
+        "an existing $ZERO_CONFIG parent must keep its mode"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn ensure_config_dir_child() {
+    // Runs only in the child process the test above re-execs; a normal test
+    // run has no TH_CONFIG_DIR_CHILD and skips it.
+    if std::env::var_os("TH_CONFIG_DIR_CHILD").is_none() {
+        return;
+    }
+    let dir = config_dir();
+    assert_eq!(
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    assert_eq!(ensure_config_dir(), dir);
+    assert_eq!(
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
 }
