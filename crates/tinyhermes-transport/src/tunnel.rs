@@ -88,21 +88,9 @@ impl Tunnel {
     /// Enforced by a deadline like zeroagent's `subprocess.run(timeout=...)`:
     /// on expiry the child is killed and an `Err` comes back.
     fn ctl_ssh(&self, host: &str, remote_cmd: &str, timeout: Duration) -> Result<StdOutErr, String> {
-        let mut cmd = Command::new("ssh");
-        identity_args(&mut cmd, &self.cfg);
-        cmd.arg("-o")
-            .arg("BatchMode=yes")
-            .arg("-o")
-            .arg(format!("ConnectTimeout={}", SSH_CONNECT_TIMEOUT))
-            .arg("-o")
-            .arg("StrictHostKeyChecking=accept-new")
-            .arg("-o")
-            .arg("ControlMaster=no")
-            .arg("-o")
-            .arg(format!("ControlPath={}", self.cfg.ssh_ctl))
-            .arg(format!("{}@{}", self.cfg.user, host))
-            .arg(remote_cmd)
-            .stdin(Stdio::null())
+        crate::config::ensure_config_dir();
+        let mut cmd = ctl_ssh_command(&self.cfg, host, remote_cmd);
+        cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = cmd
@@ -171,13 +159,7 @@ impl Tunnel {
             .clone()
             .or_else(|| self.cfg.hosts.first().cloned())
             .unwrap_or_default();
-        let _ = Command::new("ssh")
-            .arg("-o")
-            .arg(format!("ControlPath={}", self.cfg.ssh_ctl))
-            .arg("-O")
-            .arg("exit")
-            .arg(format!("{}@{}", self.cfg.user, host))
-            .output();
+        let _ = drop_master_command(&self.cfg, &host).output();
         for pid in self.stale_pids() {
             crate::signal::kill_term(pid);
         }
@@ -196,7 +178,14 @@ impl Tunnel {
     /// every configured host until one forwards. stderr goes to a file, not
     /// a pipe — an undrained PIPE blocks ssh.
     pub fn up(&mut self) -> bool {
+        // A configured key the sandbox cannot see fails here with the one
+        // action that fixes it, not a raw ssh "No such file or directory".
+        if let Some(reason) = missing_key_message(&self.cfg) {
+            let _ = fs::write(&self.err_path, format!("{reason}\n"));
+            return false;
+        }
         self.drop_master();
+        crate::config::ensure_config_dir();
         for host in self.cfg.hosts.clone() {
             self.host = Some(host.clone());
             // stderr to a file, not a pipe: an undrained PIPE blocks ssh.
@@ -212,31 +201,8 @@ impl Tunnel {
                     Err(_) => return false,
                 },
             };
-            let mut cmd = Command::new("ssh");
-            identity_args(&mut cmd, &self.cfg);
-            cmd.arg("-o")
-                .arg("BatchMode=yes")
-                .arg("-o")
-                .arg(format!("ConnectTimeout={}", SSH_CONNECT_TIMEOUT))
-                .arg("-o")
-                .arg("StrictHostKeyChecking=accept-new")
-                .arg("-o")
-                .arg("ExitOnForwardFailure=yes")
-                .arg("-o")
-                .arg("ServerAliveInterval=15")
-                .arg("-o")
-                .arg("ServerAliveCountMax=3")
-                .arg("-o")
-                .arg("ControlMaster=yes")
-                .arg("-o")
-                .arg(format!("ControlPath={}", self.cfg.ssh_ctl))
-                .arg("-o")
-                .arg("ControlPersist=600")
-                .arg("-N")
-                .arg("-L")
-                .arg(self.forward_spec())
-                .arg(format!("{}@{}", self.cfg.user, host))
-                .stdin(Stdio::null())
+            let mut cmd = master_command(&self.cfg, &host, self.remote);
+            cmd.stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::from(err_file));
             let child = cmd.spawn();
@@ -291,12 +257,7 @@ impl Tunnel {
         if !Path::new(&self.cfg.ssh_ctl).exists() {
             return false;
         }
-        Command::new("ssh")
-            .arg("-o")
-            .arg(format!("ControlPath={}", self.cfg.ssh_ctl))
-            .arg("-O")
-            .arg("check")
-            .arg(format!("{}@{}", self.cfg.user, host))
+        control_check_command(&self.cfg, host)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -568,6 +529,101 @@ pub fn stale_pids_in(
         }
     }
     out
+}
+
+/// A configured key that is not there cannot be offered by ssh. In a store
+/// launch the sandbox hides `~/.ssh`, so a legacy `~/.ssh/id_ed25519` config
+/// fails here with the one action that fixes it (`/setup`), not ssh's raw
+/// "No such file or directory". An unsandboxed run with the key present
+/// keeps working: only the missing-file case is refused.
+fn missing_key_message(cfg: &GatewayConfig) -> Option<String> {
+    if cfg.ssh_key == "/dev/null" {
+        return None;
+    }
+    if Path::new(&crate::config::expanduser(&cfg.ssh_key)).exists() {
+        return None;
+    }
+    Some(format!(
+        "ssh key {} missing: /setup creates one under ~/.config/tinyhermes",
+        cfg.ssh_key
+    ))
+}
+
+/// The master argv: the forward to the tunnel's CURRENT remote port plus the
+/// sandbox-safe base. `reforward` updates `Tunnel::remote` when a ticket
+/// reports a port other than the deployment's initial guess, so the master
+/// must read that field, not `cfg.remote_port`.
+fn master_command(cfg: &GatewayConfig, host: &str, remote: u16) -> Command {
+    let mut cmd = Command::new("ssh");
+    crate::config::ssh_sandbox_args(&mut cmd);
+    identity_args(&mut cmd, cfg);
+    cmd.arg("-o")
+        .arg("BatchMode=yes")
+        .arg("-o")
+        .arg(format!("ConnectTimeout={}", SSH_CONNECT_TIMEOUT))
+        .arg("-o")
+        .arg("StrictHostKeyChecking=accept-new")
+        .arg("-o")
+        .arg("ExitOnForwardFailure=yes")
+        .arg("-o")
+        .arg("ServerAliveInterval=15")
+        .arg("-o")
+        .arg("ServerAliveCountMax=3")
+        .arg("-o")
+        .arg("ControlMaster=yes")
+        .arg("-o")
+        .arg(format!("ControlPath={}", cfg.ssh_ctl))
+        .arg("-o")
+        .arg("ControlPersist=600")
+        .arg("-N")
+        .arg("-L")
+        .arg(format!("{}:127.0.0.1:{}", cfg.local_port, remote))
+        .arg(format!("{}@{}", cfg.user, host));
+    cmd
+}
+
+/// The control-path command (ticket mint): no new master, same forward.
+fn ctl_ssh_command(cfg: &GatewayConfig, host: &str, remote_cmd: &str) -> Command {
+    let mut cmd = Command::new("ssh");
+    crate::config::ssh_sandbox_args(&mut cmd);
+    identity_args(&mut cmd, cfg);
+    cmd.arg("-o")
+        .arg("BatchMode=yes")
+        .arg("-o")
+        .arg(format!("ConnectTimeout={}", SSH_CONNECT_TIMEOUT))
+        .arg("-o")
+        .arg("StrictHostKeyChecking=accept-new")
+        .arg("-o")
+        .arg("ControlMaster=no")
+        .arg("-o")
+        .arg(format!("ControlPath={}", cfg.ssh_ctl))
+        .arg(format!("{}@{}", cfg.user, host))
+        .arg(remote_cmd);
+    cmd
+}
+
+/// The teardown of a master left on our control path.
+fn drop_master_command(cfg: &GatewayConfig, host: &str) -> Command {
+    let mut cmd = Command::new("ssh");
+    crate::config::ssh_sandbox_args(&mut cmd);
+    cmd.arg("-o")
+        .arg(format!("ControlPath={}", cfg.ssh_ctl))
+        .arg("-O")
+        .arg("exit")
+        .arg(format!("{}@{}", cfg.user, host));
+    cmd
+}
+
+/// The liveness check on our own control path.
+fn control_check_command(cfg: &GatewayConfig, host: &str) -> Command {
+    let mut cmd = Command::new("ssh");
+    crate::config::ssh_sandbox_args(&mut cmd);
+    cmd.arg("-o")
+        .arg(format!("ControlPath={}", cfg.ssh_ctl))
+        .arg("-O")
+        .arg("check")
+        .arg(format!("{}@{}", cfg.user, host));
+    cmd
 }
 
 /// The identity the saved config means: `/dev/null` + `IdentitiesOnly` for a

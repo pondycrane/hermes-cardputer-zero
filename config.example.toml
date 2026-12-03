@@ -34,8 +34,11 @@ ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
 # hermes      = "/home/pondycrane/.local/bin/hermes"
 #
 # Keyless Tailscale SSH records ssh_key = "/dev/null"; otherwise the wizard
-# prefers an existing ~/.ssh/id_ed25519 and generates
-# ~/.ssh/tinyhermes_ed25519 when there is none.
+# reuses an existing ~/.ssh/id_ed25519 and, when there is none, generates
+# ~/.config/tinyhermes/id_ed25519 (0600) — the config dir, not ~/.ssh, which a
+# store launch replaces with a tmpfs. Every ssh the client spawns passes
+# -F /dev/null and keeps host keys in ~/.config/tinyhermes/known_hosts, so
+# ~/.ssh/config aliases do not apply: enter the real host.
 
 # The gateway ticket is NOT configured here.  It is minted at runtime by
 # `hermes gateway attach`, is single-use, and lives in memory only.

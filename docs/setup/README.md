@@ -58,7 +58,7 @@ re-runs the probe without leaving the screen.
 [gateway]
 hosts       = ["gateway.example.ts.net"]
 user        = "alice"
-ssh_key     = "~/.ssh/id_ed25519"
+ssh_key     = "~/.config/tinyhermes/id_ed25519"
 hermes      = "hermes"
 local_port  = 48630
 remote_port = 48629
@@ -76,7 +76,10 @@ ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
   comment or an array-of-tables header.
 - Ports and the control socket keep the loaded config's values; the wizard does
   not edit them.
-- The private key never leaves `~/.ssh`; only its path is written.
+- The private key never leaves its own directory — `~/.config/tinyhermes/` for
+  a key the wizard creates, or `~/.ssh/` for a legacy key it reuses; only its
+  path is written. The known-hosts file is
+  `~/.config/tinyhermes/known_hosts`, beside the config, never `~/.ssh`.
 
 The loader matches the canonical `[gateway]` table; `[ gateway ]` (spaces) and
 `[[gateway]]` (array of tables) are not matched and are ignored, so a
@@ -89,9 +92,11 @@ hand-edited variant is not round-tripped. The writer always emits `[gateway]`.
    uses keyless SSH. This is the first rung and is tried before any key.
 2. **Public key.** If keyless fails, the wizard probes
    `~/.ssh/id_ed25519` when the device already has one. That is the device's
-   existing key, so an already-authorized install keeps working. When there is
-   no key, `ssh-keygen -t ed25519` creates `~/.ssh/tinyhermes_ed25519` (0600)
-   and the Credential screen shows the exact line to run on the gateway:
+   existing key, so an already-authorized install keeps working unsandboxed.
+   When there is no key, `ssh-keygen -t ed25519` creates
+   `~/.config/tinyhermes/id_ed25519` (0600, directory 0700) — the config
+   directory, not `~/.ssh`, because a store launch replaces `~/.ssh` with a
+   tmpfs — and the Credential screen shows the exact line to run on the gateway:
 
    ```sh
    mkdir -p ~/.ssh && echo '<pubkey>' >> ~/.ssh/authorized_keys
@@ -99,8 +104,15 @@ hand-edited variant is not round-tripped. The writer always emits `[gateway]`.
 
    The line is display-wrapped into 52-character rows; the whole key is
    reachable with Up/Down (the row shows `n/m · Up/Down scroll`). Press Enter to
-   re-check. The public half is also at `~/.ssh/tinyhermes_ed25519.pub` for
-   copying over the network.
+   re-check. The public half is also at
+   `~/.config/tinyhermes/id_ed25519.pub` for copying over the network.
+
+   Every probe and the chat's tunnel pass `ssh -F /dev/null` and a
+   `UserKnownHostsFile` in the config dir, so `/etc/ssh` and `~/.ssh/config`
+   are not read. An alias from `~/.ssh/config` does not apply: enter the real
+   host. A saved config that still names `~/.ssh/id_ed25519` fails under the
+   sandbox with `ssh key ~/.ssh/id_ed25519 missing: /setup creates one under
+   ~/.config/tinyhermes`; rerun `/setup`.
 3. **Password once.** Not implemented. The device would have to hold a password
    for one command; the issue allows dropping it if the public-key view is good
    enough, and this wizard drops it. The pubkey view is the fallback. **NOT
@@ -229,6 +241,11 @@ chat opens after Save:
 | ![timed run: Done](timed-done-device.png) | ![timed run: chat after Save](timed-chat-device.png) |
 
 The written file (0600, owner `pondycrane`):
+
+> These P4-era transcripts predate issue #23: on a device without
+> `~/.ssh/id_ed25519` the wizard now writes
+> `ssh_key = "~/.config/tinyhermes/id_ed25519"`; a device that already has the
+> SSH key keeps `~/.ssh/id_ed25519`.
 
 ```
 $ stat -c '%a %U:%G' /tmp/th-wizard.toml
@@ -408,16 +425,23 @@ chat path.
 - **Save → reconnect at the client level.** The reconnect after Save is
   exercised by the device runs above; the client-level `SetupExit::Chat` path
   has no dedicated unit test (it would need a fake tunnel).
-- **Store screenshots.** `packaging/screenshots/setup-{welcome,test}.png` are
-  byte-identical copies of `docs/setup/{welcome,test}-device.png`; they are
-  kept for the store metadata.
+- **Store screenshots.** `packaging/screenshots/` now holds fresh captures
+  from the head binary on `lmao-dark` at 320x170: the wizard welcome and the
+  six chat states (tool rows, clarify prompt, answered clarify, resume picker,
+  resume on launch, failed tool). The listing carries the wizard plus five
+  chat states because the store policy caps a listing at six screenshots; the
+  answered-clarify capture is committed but not listed. `setup-test.png` is
+  removed.
 - **Joining a tailnet from the device.** `tailscale up` is shown, never run; the
   device has no `OperatorUser`, so the app cannot join one itself.
-- **A newly generated key reaching a live turn.** The generated
-  `~/.ssh/tinyhermes_ed25519` was exercised on the host (0600, idempotent,
-  public half readable), but the gateway only authorizes the device's existing
-  `id_ed25519`; adding the new key to `authorized_keys` would modify the
-  gateway, so the live-turn path with a new key was not run. The wizard prefers
-  the existing key, which is the path the captures show.
-- **A store install with root.** The `.deb` install and the sandbox isolation
-  step are the owner's, as recorded in `docs/p5/README.md`.
+- **A newly generated key reaching a live turn.** The config-dir key path
+  (`~/.config/tinyhermes/id_ed25519`, 0600) reached a live turn under the
+  sandbox; the key was the device's authorized `id_ed25519` copied there, not
+  a newly generated one. Generating a new key is host/unit-tested (0600,
+  idempotent, public half readable); adding a new public key to the gateway's
+  `authorized_keys` would modify the gateway, so the live-turn path with a
+  freshly generated key was not run.
+- **A store install with root.** The extracted `.deb` binary under the shell's
+  sandbox argv (temp `HOME`/`ZERO_CONFIG`) completed the wizard's four-step
+  test and a live turn on `lmao-dark`; the real tile tap and root `dpkg -i`
+  remain the owner's step, as recorded in `docs/p5/README.md`.

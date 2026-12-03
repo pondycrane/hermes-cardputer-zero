@@ -58,6 +58,117 @@ fn ticket_secret_never_appears_in_error_text() {
     assert!(!out.contains(secret));
 }
 
+fn assert_sandbox_args(cmd: &Command, tag: &str) {
+    let args: Vec<String> = cmd
+        .get_args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        args.windows(2).any(|w| w[0] == "-F" && w[1] == "/dev/null"),
+        "{tag}: no -F /dev/null: {args:?}"
+    );
+    let known = args
+        .iter()
+        .find(|a| a.starts_with("UserKnownHostsFile="))
+        .unwrap_or_else(|| panic!("{tag}: no UserKnownHostsFile: {args:?}"));
+    assert!(
+        known.ends_with("known_hosts"),
+        "{tag}: known hosts not in the config dir: {known}"
+    );
+    assert!(
+        !known.contains("/.ssh/"),
+        "{tag}: known hosts must not live under ~/.ssh: {known}"
+    );
+    assert!(
+        args.iter().any(|a| a == "GlobalKnownHostsFile=/dev/null"),
+        "{tag}: no GlobalKnownHostsFile: {args:?}"
+    );
+}
+
+#[test]
+fn every_ssh_call_carries_the_sandbox_base() {
+    // The store launch replaces ~/.ssh and makes /etc/ssh unreadable under
+    // --unshare-user; every ssh the client spawns must skip the config and
+    // own its known-hosts file, or a fresh launch re-accepts and fails.
+    let cfg = crate::GatewayConfig {
+        hosts: vec!["gw".to_string()],
+        user: "u".to_string(),
+        ssh_key: "~/.ssh/id_ed25519".to_string(),
+        hermes: "hermes".to_string(),
+        local_port: 48630,
+        remote_port: 48629,
+        ssh_ctl: "/tmp/tinyhermes-test-ssh.sock".to_string(),
+        configured: true,
+    };
+    assert_sandbox_args(&master_command(&cfg, "gw", cfg.remote_port), "master");
+    assert_sandbox_args(&ctl_ssh_command(&cfg, "gw", "true"), "ctl");
+    assert_sandbox_args(&drop_master_command(&cfg, "gw"), "drop");
+    assert_sandbox_args(&control_check_command(&cfg, "gw"), "check");
+}
+
+#[test]
+fn the_master_forwards_to_the_port_the_tunnel_discovered() {
+    // The deployment's remote_port is only the initial guess: a gateway that
+    // rebinds an ephemeral port makes a ticket report another port, and
+    // `reforward` records it. The master argv must follow that field or the
+    // ws step dials a port nothing listens on.
+    let cfg = crate::GatewayConfig {
+        hosts: vec!["gw".to_string()],
+        user: "u".to_string(),
+        ssh_key: "~/.ssh/id_ed25519".to_string(),
+        hermes: "hermes".to_string(),
+        local_port: 48630,
+        remote_port: 48629,
+        ssh_ctl: "/tmp/tinyhermes-test-ssh.sock".to_string(),
+        configured: true,
+    };
+    let args: Vec<String> = master_command(&cfg, "gw", 50279)
+        .get_args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        args.windows(2).any(|w| w[0] == "-L" && w[1] == "48630:127.0.0.1:50279"),
+        "forward spec: {args:?}"
+    );
+}
+
+#[test]
+fn a_missing_key_reports_setup_not_a_raw_ssh_error() {
+    // A saved config that still names ~/.ssh/id_ed25519 fails in the
+    // sandbox because the file is not there. The error must name /setup.
+    let dir = std::env::temp_dir().join(format!("th-missing-key-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let key = dir.join("id_ed25519");
+    let cfg = crate::GatewayConfig {
+        hosts: Vec::new(),
+        user: "u".to_string(),
+        ssh_key: key.to_string_lossy().into_owned(),
+        hermes: "hermes".to_string(),
+        local_port: 48630,
+        remote_port: 48629,
+        ssh_ctl: dir.join("ctl.sock").to_string_lossy().into_owned(),
+        configured: true,
+    };
+    let mut t = Tunnel::new(cfg.clone());
+    assert!(!t.up(), "a missing key must not start an ssh");
+    let err = t.last_error();
+    assert!(err.contains("/setup"), "{err}");
+    assert!(err.contains("~/.config/tinyhermes"), "{err}");
+
+    // The same config works when the key is there (unsandboxed bench run):
+    // no key problem, so `up` proceeds past the check.
+    fs::write(&key, b"placeholder").unwrap();
+    assert!(missing_key_message(&cfg).is_none());
+    // A keyless tailnet is not a missing key.
+    let keyless = crate::GatewayConfig {
+        ssh_key: "/dev/null".to_string(),
+        ..cfg
+    };
+    assert!(missing_key_message(&keyless).is_none());
+    let _ = fs::remove_dir_all(&dir);
+}
+
 // ── the real-SSH evidence ───────────────────────────────────────────────────
 // Ignored by default (it needs a real sshd and authorized key); run with:
 //   TINYHERMES_SSH_HOST=192.168.50.132 TINYHERMES_SSH_USER=pondycrane \

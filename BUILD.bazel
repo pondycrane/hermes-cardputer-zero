@@ -4,3 +4,6 @@
 # The registry crates are generated into @crates by crate_universe from the
 # workspace Cargo.toml + Cargo.lock; the local (workspace member) crates have
 # hand-written BUILD files.
+
+# The repository licence, shipped verbatim as the deb's copyright file.
+exports_files(["LICENSE"])

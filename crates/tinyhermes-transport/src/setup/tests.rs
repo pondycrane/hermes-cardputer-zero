@@ -189,6 +189,39 @@ fn the_config_path_honours_zero_config() {
 }
 
 #[test]
+fn known_hosts_lives_beside_the_config_not_in_ssh() {
+    let kh = crate::config::known_hosts_path();
+    assert_eq!(kh, crate::config::config_dir().join("known_hosts"));
+    assert!(!kh.to_string_lossy().contains("/.ssh/"), "{kh:?}");
+}
+
+#[test]
+fn every_probe_ssh_command_carries_the_sandbox_base() {
+    // Both probes (the credential check and the hermes path) go through
+    // `ssh_command`, which must skip /etc/ssh and own its known-hosts file
+    // so a sandboxed store launch can run them.
+    let cmd = ssh_command();
+    let args: Vec<String> = cmd
+        .get_args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        args.windows(2).any(|w| w[0] == "-F" && w[1] == "/dev/null"),
+        "no -F /dev/null: {args:?}"
+    );
+    let known = args
+        .iter()
+        .find(|a| a.starts_with("UserKnownHostsFile="))
+        .unwrap_or_else(|| panic!("no UserKnownHostsFile: {args:?}"));
+    assert!(known.ends_with("known_hosts"), "{known}");
+    assert!(!known.contains("/.ssh/"), "{known}");
+    assert!(
+        args.iter().any(|a| a == "GlobalKnownHostsFile=/dev/null"),
+        "no GlobalKnownHostsFile: {args:?}"
+    );
+}
+
+#[test]
 fn the_writer_replaces_a_commented_or_array_gateway_header() {
     for header in ["[gateway] # old", "[[gateway]]", "[ gateway ]"] {
         let dir = temp_dir("gateway-header");

@@ -85,9 +85,10 @@ ships:
 
 - `/usr/bin/tinyhermes` — 1 664 584 B, 0755.
 - `/usr/share/APPLaunch/applications/tinyhermes.desktop` — the only desktop
-  entry; `Exec=/usr/bin/tinyhermes`, `X-Gh0st-Bars=both`,
-  `X-Gh0st-Background=true`, `X-Gh0st-Sandbox=false`.
+  entry, in the plain store form (`Type`, `Name`, `Exec`, `Icon`,
+  `Terminal=false`); no `X-Gh0st-*` keys.
 - `/usr/share/APPLaunch/share/images/tinyhermes.png` — the 256×256 icon.
+- `/usr/share/doc/tinyhermes/copyright` — the repository's MIT `LICENSE`.
 
 `tools/deploy.sh` copies the `.deb` to the Zero's home and checks it with
 `dpkg-deb`; it does not install. There is no root on the Zero in this
@@ -95,29 +96,34 @@ deployment, so the owner runs `dpkg -i` or installs from the CardputerZero
 store. For a bench run without root, `dpkg-deb -x` the artifact into a home
 directory and run its `usr/bin/tinyhermes`; that is the method P5 used.
 
-The store metadata, icon and six real 320×170 screenshots are in
-`app-builder.json` and `packaging/`; `docs/p5/README.md` records the
-`czdev` preflight replay (the command itself was not run) and the owner steps
-still open.
+The store metadata, icon, six real 320×170 screenshots (five chat states and the
+wizard's welcome screen) are in `app-builder.json` and `packaging/`; the store
+policy caps a listing at six images. `docs/p5/README.md` records the `czdev`
+preflight replay (the command itself was not run) and the owner steps still open.
 
-### First-run isolation step
+### Store installs work under the sandbox
 
 The `.deb` entry lives under `/usr/share/APPLaunch/applications`, which the
-shell treats as a stock entry (`ours: false`). `apps::exempt()` honours
-`X-Gh0st-Sandbox=false` only for `app.ours`, so the entry is **sandboxed** and
-the SSH tunnel fails with `reconnect failed: ... No such file or directory`
-because the sandbox tmpfs's `~/.ssh`. The switch that works is the Settings >
-Apps isolation key, read at launch:
+shell treats as a stock entry (`ours: false`), so a store launch runs under the
+launcher's `bwrap` sandbox. TinyHermes is built for that: every `ssh` it spawns
+passes `-F /dev/null` (under `--unshare-user` the root-owned `/etc/ssh` files
+read back as nobody), and its known-hosts file lives beside the config at
+`~/.config/tinyhermes/known_hosts`, not in `~/.ssh`. The wizard's own key is
+`~/.config/tinyhermes/id_ed25519` (0600), because `~/.ssh` is the one directory
+the sandbox replaces with a tmpfs.
 
-```json
-"gh0st.app.tinyhermes_desktop.isolate": false
-```
+A device that already has `~/.ssh/id_ed25519` keeps using it when the app is
+not sandboxed (the bench runs). A saved config that still names it fails under
+the sandbox with `ssh key ~/.ssh/id_ed25519 missing: /setup creates one under
+~/.config/tinyhermes`; open `/setup` and let the wizard create and authorize
+its own key.
 
-in `~/.config/gh0st/config.json`. Relaunch the tile after setting it. This is
-documented as a required first-run step for the current store/`.deb` install;
-a client that does not need `~/.ssh` (a non-SSH route to the gateway) remains
-the open store question, so the store build must not be described as working
-out of the box.
+Because `-F /dev/null` skips `~/.ssh/config`, an alias defined there no longer
+applies: enter the real host (the wizard asks for it). Tailscale SSH is keyless
+and needs no stanza.
+
+The Settings > Apps isolation switch is no longer a required first-run step;
+the store build works out of the box under the sandbox.
 
 ## Launch (gh0st)
 
