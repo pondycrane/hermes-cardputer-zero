@@ -425,13 +425,12 @@ chat path.
 - **Save → reconnect at the client level.** The reconnect after Save is
   exercised by the device runs above; the client-level `SetupExit::Chat` path
   has no dedicated unit test (it would need a fake tunnel).
-- **Store screenshots.** `packaging/screenshots/` now holds fresh captures
-  from the head binary on `lmao-dark` at 320x170: the wizard welcome and the
-  six chat states (tool rows, clarify prompt, answered clarify, resume picker,
-  resume on launch, failed tool). The listing carries the wizard plus five
-  chat states because the store policy caps a listing at six screenshots; the
-  answered-clarify capture is committed but not listed. `setup-test.png` is
-  removed.
+- **Store screenshots.** `packaging/screenshots/` holds exactly the six
+  captures the listing carries, all fresh 320x170 frames from the head binary
+  on `lmao-dark`: the wizard welcome plus the five chat states (tool rows,
+  clarify prompt, resume picker, resume on launch, failed tool). The answered
+  clarify capture and the stale `setup-test.png` were dropped — the store
+  policy caps a listing at six, so an unlisted capture is dead weight.
 - **Joining a tailnet from the device.** `tailscale up` is shown, never run; the
   device has no `OperatorUser`, so the app cannot join one itself.
 - **A newly generated key reaching a live turn.** The config-dir key path
@@ -443,6 +442,6 @@ chat path.
   freshly generated key was not run.
 - **A store install with root.** The extracted `.deb` binary under the shell's
   sandbox argv (temp `HOME`/`ZERO_CONFIG`) completed the wizard's four-step
-  test and a live turn on `lmao-dark` (frame: `live-turn-issue23.png`); the
+  test and a live turn on `lmao-dark` (frame: `live-turn-device.png`); the
   real tile tap and root `dpkg -i` remain the owner's step, as recorded in
   `docs/p5/README.md`.
