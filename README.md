@@ -207,12 +207,19 @@ The gateway ticket is not configuration: it is minted per connection by
 | Shift | uppercase and the shifted symbol layer (`!@#$%^&*()_+{}|:"<>?~`) |
 | Enter | send |
 | Backspace / Delete | delete |
-| Up / Down | scroll the transcript one row |
-| PageUp / PageDown (or fn+Up / fn+Down) | scroll one screenful |
-| Home / End (or fn+Left / fn+Right) | jump to the oldest / newest row |
+| fn+F / fn+X | scroll the transcript one row up / down |
+| fn+L / fn+M | scroll one screenful (`KEY_PAGEUP` / `KEY_PAGEDOWN`) |
+| fn+K / fn+N | jump to the oldest / newest row (`KEY_HOME` / `KEY_END`) |
 | Tab | toggle details: reasoning and tool rows (quiet by default) |
 | Esc | clear the input |
 | Ctrl+C | quit |
+
+The keypad has no arrow, page or home/end keys of its own — the driver swaps in
+a second keymap (`linux,keymap2` in the device tree) while **fn** is held, so
+those codes arrive already resolved as `KEY_UP`/`KEY_PAGEUP`/`KEY_HOME`… and the
+app never sees a `KEY_FN` event. Other fn chords are the driver's: fn+2…fn+0 and
+fn+O/P are F2…F12, fn+1 is F1, fn+Backspace is Delete, fn+U/I are brightness,
+fn+Q/W/E are media, fn+A/S/D are mute/volume, fn+H is Help, fn+J is SysRq.
 
 In the dead/error state with an empty prompt, `s` opens the setup wizard. In
 the chat, `/setup` does the same while idle; `/new`, `/resume`, `/setup`,

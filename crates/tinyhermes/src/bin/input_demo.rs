@@ -138,7 +138,6 @@ fn render(
     demo: &Demo,
     shift: bool,
     ctrl: bool,
-    fn_key: bool,
     caret_on: bool,
     sym_n: usize,
 ) {
@@ -160,10 +159,9 @@ fn render(
     let mut y = BODY_Y + 4;
     // Held modifiers, live — the press/release state, not just key events.
     let mods = format!(
-        "shift:{}  ctrl:{}  fn:{}",
+        "shift:{}  ctrl:{}",
         if shift { "on " } else { "off" },
         if ctrl { "on " } else { "off" },
-        if fn_key { "on " } else { "off" },
     );
     canvas.draw_text(PAD_X, y, &mods, &small, AMBER);
     y += LINE_H + 4;
@@ -332,7 +330,7 @@ fn main() {
                         let m = *tracker.modifiers();
                         render(
                             &mut canvas, &fonts, &demo,
-                            m.shift, m.ctrl, m.fn_key, true, sym.len(),
+                            m.shift, m.ctrl, true, sym.len(),
                         );
                         screen.show_all(&canvas).expect("flush");
                     }
@@ -365,7 +363,7 @@ fn main() {
         // names it, so the capture after the exit shows the reason.
         demo.last = format!("{exit_reason} — cleaned up");
         let m = *tracker.modifiers();
-        render(&mut canvas, &fonts, &demo, m.shift, m.ctrl, m.fn_key, true, sym.len());
+        render(&mut canvas, &fonts, &demo, m.shift, m.ctrl, true, sym.len());
         screen.show_all(&canvas).expect("exit flush");
     } else {
         // The live read loop: non-blocking devices, poll with a timeout,
@@ -419,7 +417,7 @@ fn main() {
                         }
                     }
                     let m = *tracker.modifiers();
-                    render(&mut canvas, &fonts, &demo, m.shift, m.ctrl, m.fn_key, caret_on, sym.len());
+                    render(&mut canvas, &fonts, &demo, m.shift, m.ctrl, caret_on, sym.len());
                     screen.show(&canvas).expect("flush");
                     if quit {
                         exit_reason = "ctrl+c".to_owned();
