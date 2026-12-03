@@ -115,8 +115,8 @@ the sandbox replaces with a tmpfs.
 A device that already has `~/.ssh/id_ed25519` keeps using it when the app is
 not sandboxed (the bench runs). A saved config that still names it fails under
 the sandbox with `ssh key ~/.ssh/id_ed25519 missing: /setup creates one under
-~/.config/tinyhermes`; open `/setup` and let the wizard create and authorize
-its own key.
+~/.config/tinyhermes`; open `/setup` and let the wizard create its own key,
+then add the public half to the gateway's `authorized_keys`.
 
 Because `-F /dev/null` skips `~/.ssh/config`, an alias defined there no longer
 applies: enter the real host (the wizard asks for it). Tailscale SSH is keyless

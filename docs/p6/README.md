@@ -177,7 +177,8 @@ the launcher's `bwrap` sandbox. TinyHermes is built for that:
 - a saved config that still names `~/.ssh/id_ed25519` keeps working when the
   app is unsandboxed (the bench runs), and under the sandbox fails with
   `ssh key ~/.ssh/id_ed25519 missing: /setup creates one under
-  ~/.config/tinyhermes`, so `/setup` can create and authorize its own key.
+  ~/.config/tinyhermes`, so `/setup` can create its own key; add the public
+  half to the gateway's `authorized_keys`.
 
 `-F /dev/null` also skips `~/.ssh/config`: a host alias there no longer
 applies, so enter the real host in the wizard. Tailscale SSH is keyless and
