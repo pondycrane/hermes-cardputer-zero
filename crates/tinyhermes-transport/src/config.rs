@@ -161,11 +161,16 @@ pub fn known_hosts_path() -> PathBuf {
 }
 
 /// Create the config directory (0700) so ssh can write `known_hosts` there
-/// before the wizard has saved a config.
+/// before the wizard has saved a config. An existing directory keeps its
+/// mode: an explicit `$ZERO_CONFIG` parent (`/tmp`, `$HOME`) belongs to the
+/// deployment, matching `setup::tighten_dir`'s rule for that case.
 pub fn ensure_config_dir() -> PathBuf {
     let dir = config_dir();
+    let existed = dir.exists();
     let _ = fs::create_dir_all(&dir);
-    let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    if !existed {
+        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    }
     dir
 }
 
