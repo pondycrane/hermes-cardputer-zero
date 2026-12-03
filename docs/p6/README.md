@@ -186,7 +186,8 @@ needs no stanza.
 The Settings > Apps isolation switch is no longer a required first-run step.
 On `lmao-dark`, the built deb's binary under the shell's sandbox argv (temp
 `HOME`/`ZERO_CONFIG`) completed the wizard's four-step test (ssh, hermes,
-attach, ws) and a live turn: the panel showed the reply and status `ready`.
+attach, ws) and a live turn: the panel showed the reply and status `ready`
+(frame: `docs/setup/live-turn-issue23.png`).
 The underlying store UX (the tile tap) still needs root to install the real
 `.deb`; the owner does that, and the sandbox-argv run is the device proof.
 

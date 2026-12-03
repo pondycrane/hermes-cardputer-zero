@@ -443,5 +443,6 @@ chat path.
   freshly generated key was not run.
 - **A store install with root.** The extracted `.deb` binary under the shell's
   sandbox argv (temp `HOME`/`ZERO_CONFIG`) completed the wizard's four-step
-  test and a live turn on `lmao-dark`; the real tile tap and root `dpkg -i`
-  remain the owner's step, as recorded in `docs/p5/README.md`.
+  test and a live turn on `lmao-dark` (frame: `live-turn-issue23.png`); the
+  real tile tap and root `dpkg -i` remain the owner's step, as recorded in
+  `docs/p5/README.md`.
