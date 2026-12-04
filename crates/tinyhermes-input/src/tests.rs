@@ -138,7 +138,7 @@ fn typing_letters_and_shift() {
     release(&mut t, 42, 3);
     assert_eq!(press(&mut t, 30, 4), Some(Action::Char('a')));
     // The held-state getters agree with what happened.
-    assert_eq!(t.modifiers(), &Modifiers { shift: false, ctrl: false, fn_key: false });
+    assert_eq!(t.modifiers(), &Modifiers { shift: false, ctrl: false });
 }
 
 #[test]
@@ -203,21 +203,22 @@ fn nav_and_tab_resolve() {
 }
 
 #[test]
-fn page_home_end_and_fn_arrows_resolve() {
+fn page_home_end_and_arrows_resolve() {
     let mut t = Tracker::new(SymMap::empty());
-    assert_eq!(press(&mut t, 104, 0), Some(Action::PageUp)); // KEY_PAGEUP
-    assert_eq!(press(&mut t, 109, 1), Some(Action::PageDown)); // KEY_PAGEDOWN
-    assert_eq!(press(&mut t, 102, 2), Some(Action::Home)); // KEY_HOME
-    assert_eq!(press(&mut t, 107, 3), Some(Action::End)); // KEY_END
-    // The Cardputer keypad has no dedicated page/home keys; fn+arrow is the
-    // reachable chord (issue #21 §4.4).
-    press(&mut t, 464, 4); // KEY_FN down
-    assert_eq!(press(&mut t, 103, 5), Some(Action::PageUp));
-    assert_eq!(press(&mut t, 108, 6), Some(Action::PageDown));
-    assert_eq!(press(&mut t, 105, 7), Some(Action::Home));
-    assert_eq!(press(&mut t, 106, 8), Some(Action::End));
-    release(&mut t, 464, 9);
-    assert_eq!(press(&mut t, 103, 10), Some(Action::Up));
+    assert_eq!(press(&mut t, 104, 0), Some(Action::PageUp)); // KEY_PAGEUP, fn+L
+    assert_eq!(press(&mut t, 109, 1), Some(Action::PageDown)); // KEY_PAGEDOWN, fn+M
+    assert_eq!(press(&mut t, 102, 2), Some(Action::Home)); // KEY_HOME, fn+K
+    assert_eq!(press(&mut t, 107, 3), Some(Action::End)); // KEY_END, fn+N
+    // The keypad has no arrows either: fn+F/fn+X reach these as themselves.
+    assert_eq!(press(&mut t, 103, 4), Some(Action::Up)); // KEY_UP, fn+F
+    assert_eq!(press(&mut t, 108, 5), Some(Action::Down)); // KEY_DOWN, fn+X
+    assert_eq!(press(&mut t, 105, 6), Some(Action::Left)); // KEY_LEFT, fn+Z
+    assert_eq!(press(&mut t, 106, 7), Some(Action::Right)); // KEY_RIGHT, fn+C
+    // A bare KEY_FN never arrives on this device, and if one did it must not
+    // turn an arrow into a page jump — fn is the driver's, not ours.
+    press(&mut t, 464, 8);
+    assert_eq!(press(&mut t, 103, 9), Some(Action::Up));
+    release(&mut t, 464, 10);
 }
 
 #[test]
@@ -239,12 +240,12 @@ fn esc_tap_clears_and_hold_exits() {
 }
 
 #[test]
-fn fn_key_tracks_as_a_modifier() {
+fn only_shift_and_ctrl_track_as_modifiers() {
     let mut t = Tracker::new(SymMap::empty());
-    press(&mut t, 464, 0); // KEY_FN
-    assert!(t.modifiers().fn_key);
+    assert_eq!(t.modifiers(), &Modifiers { shift: false, ctrl: false });
+    press(&mut t, 464, 0); // KEY_FN — the driver owns this; nothing to track
+    assert_eq!(t.modifiers(), &Modifiers { shift: false, ctrl: false });
     release(&mut t, 464, 1);
-    assert!(!t.modifiers().fn_key);
     // An unknown code resolves to nothing, as zeroagent's unresolvable names.
     assert_eq!(press(&mut t, 9999, 2), None);
 }

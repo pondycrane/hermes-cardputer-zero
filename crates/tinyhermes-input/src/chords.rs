@@ -2,10 +2,11 @@
 //! the resolved action one press asks the app for — the port of
 //! zeroagent's `on_keys` + `key()`.
 //!
-//! Shift, ctrl and fn are held-state (updated on press *and* release), the
-//! rest resolve on press only, autorepeat ignored — except Esc, where
-//! press/release span is the whole point: a tap clears the input, a hold of
-//! [`ESC_HOLD_MS`] is the exit.
+//! Shift and ctrl are held-state (updated on press *and* release), the rest
+//! resolve on press only, autorepeat ignored — except Esc, where press/release
+//! span is the whole point: a tap clears the input, a hold of [`ESC_HOLD_MS`]
+//! is the exit. Fn is **not** tracked: the keypad driver resolves it in its own
+//! keymap, so the app only ever sees the code fn produced.
 
 use crate::keymap::SymMap;
 use crate::keys::{char_for, key_name};
@@ -35,11 +36,15 @@ pub enum Action {
 pub const ESC_HOLD_MS: u64 = 700;
 
 /// The modifiers tracked as held state, for the app and the demo HUD.
+///
+/// There is no `fn` here: this keypad's driver swaps in its own keymap while
+/// fn is held (`linux,keymap2` in the device tree), so fn never reaches the
+/// input layer as a modifier — it arrives already resolved as `KEY_PAGEUP`,
+/// `KEY_HOME`, `KEY_UP`… (see `README.md`, *Keys*).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Modifiers {
     pub shift: bool,
     pub ctrl: bool,
-    pub fn_key: bool,
 }
 
 /// The state one keypad (or one replay) feeds.
@@ -89,10 +94,6 @@ impl Tracker {
                 self.mods.ctrl = value != 0;
                 return None;
             }
-            "KEY_FN" => {
-                self.mods.fn_key = value != 0;
-                return None;
-            }
             "KEY_ESC" => {
                 return match value {
                     1 => {
@@ -128,18 +129,9 @@ impl Tracker {
             "KEY_DELETE" => "KEY_BACKSPACE",
             n => n,
         };
-        // The Cardputer keypad has no dedicated page/home keys: fn+arrow is
-        // the reachable chord (issue #21 §4.4). Dedicated codes still
-        // resolve below, for a keymap that does advertise them.
-        if self.mods.fn_key {
-            match name {
-                "KEY_UP" => return Some(Action::PageUp),
-                "KEY_DOWN" => return Some(Action::PageDown),
-                "KEY_LEFT" => return Some(Action::Home),
-                "KEY_RIGHT" => return Some(Action::End),
-                _ => {}
-            }
-        }
+        // No fn chord lives here. On this device fn is resolved by the keypad
+        // driver's second keymap, so `KEY_UP`/`KEY_PAGEUP`/`KEY_HOME` arrive as
+        // themselves; the page/home actions below are what the glass sees.
         let action = match name {
             "KEY_ENTER" => Action::Enter,
             "KEY_BACKSPACE" => Action::Backspace,

@@ -125,6 +125,9 @@ pub fn key_name(code: u16) -> Option<&'static str> {
         123 => "KEY_HANJA",
         125 => "KEY_LEFTMETA",
         126 => "KEY_RIGHTMETA",
+        // Real Linux code, kept for parity — this keypad's driver resolves fn
+        // in its own keymap and never emits it (it is absent from
+        // `/sys/class/input/event3/device/capabilities/key`).
         464 => "KEY_FN",
         _ => return None,
     })
