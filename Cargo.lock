@@ -482,6 +482,7 @@ dependencies = [
 name = "tinyhermes-testdriver"
 version = "0.1.0"
 dependencies = [
+ "tinyhermes-core",
  "tinyhermes-sim",
 ]
 

@@ -28,6 +28,9 @@ pub enum Action {
     Left,
     Right,
     Tab,
+    /// Shift-Tab: the reverse direction for the slash menu (issue #27); the
+    /// app maps it to Tab's details toggle when no menu is open.
+    ShiftTab,
     Esc,
     Quit,
 }
@@ -143,7 +146,13 @@ impl Tracker {
             "KEY_END" => Action::End,
             "KEY_LEFT" => Action::Left,
             "KEY_RIGHT" => Action::Right,
-            "KEY_TAB" => Action::Tab,
+            "KEY_TAB" => {
+                if self.mods.shift {
+                    Action::ShiftTab
+                } else {
+                    Action::Tab
+                }
+            }
             _ => {
                 // SYM-first precedence is deliberate: the device keymap gives
                 // exactly one char per keycode (keycode 92 = '/'), so the sym

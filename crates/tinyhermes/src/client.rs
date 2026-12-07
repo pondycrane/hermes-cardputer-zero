@@ -679,6 +679,7 @@ fn apply_action(model: &mut Model, a: Action, glue: &mut Glue) {
         Action::End => model.key("KEY_END", None, glue),
         Action::Left | Action::Right => {}
         Action::Tab => model.key("KEY_TAB", None, glue),
+        Action::ShiftTab => model.key("KEY_SHIFT_TAB", None, glue),
         Action::Esc => model.key("KEY_ESC", None, glue),
         Action::Quit => {
             model.note("quit (Ctrl+C)");
@@ -771,6 +772,7 @@ fn setup_key(s: &mut Setup, a: Action) -> SetupAction {
         Action::PageUp => s.key("KEY_UP", None),
         Action::PageDown => s.key("KEY_DOWN", None),
         Action::Tab => s.key("KEY_TAB", None),
+        Action::ShiftTab => s.key("KEY_TAB", None),
         Action::Esc => s.key("KEY_ESC", None),
         Action::Left | Action::Right | Action::Home | Action::End | Action::Quit => {
             SetupAction::None

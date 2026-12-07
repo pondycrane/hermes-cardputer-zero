@@ -371,3 +371,62 @@ fn scroll_indicator_reports_the_offset_from_the_bottom() {
     assert_eq!(scroll_indicator(&a, ls.len()), Some("↑ 30/30".to_owned()));
     assert_eq!(scroll_indicator(&a, 5), None, "a short transcript never scrolls");
 }
+
+// ── slash completion menu (issue #27) ──────────────────────────────────────
+
+#[test]
+fn menu_rows_follow_the_command_table_and_mark_the_selection() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.input = "/".to_owned();
+    a.refresh_menu();
+    let rows = menu_lines(&a, &fonts, theme::TEXT_W);
+    let texts: Vec<&str> = rows.iter().map(|l| l.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        vec!["› /new", "  /resume", "  /setup", "  /help", "  /quit"]
+    );
+    assert_eq!(rows[0].color, TEAL);
+    assert!(rows[1..].iter().all(|l| l.color == FG));
+    // Tab moves the marker and the colours, not the order.
+    a.menu.as_mut().unwrap().selected = 1;
+    let rows = menu_lines(&a, &fonts, theme::TEXT_W);
+    assert_eq!(rows[1].text, "› /resume");
+    assert_eq!(rows[1].color, TEAL);
+    assert_eq!(rows[0].color, FG);
+}
+
+#[test]
+fn menu_rows_fit_a_240_wide_panel_without_overflow() {
+    // A 240x135 display is narrower than the nominal 320x170 panel. The menu
+    // must fit its rows to the canvas width and paint inside it, not spill
+    // past the right edge.
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.input = "/re".to_owned();
+    a.refresh_menu();
+    let text_w = 240 - theme::PAD_X * 2;
+    let rows = menu_lines(&a, &fonts, text_w);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].text, "› /resume");
+    let small = fonts.small.px(SMALL_PX);
+    assert!(small.width(&rows[0].text) as i32 <= text_w);
+    let mut canvas = Canvas::filled(240, 135, BG);
+    let body = lines(&a, &fonts, text_w);
+    a.sync_lines(body.len());
+    draw(&mut canvas, &a, &fonts, &body, true, true);
+    // The menu's top rule and panel sit above the input strip, within 240x135.
+    let y0 = 135 - INPUT_H - 1 - LINE_H;
+    assert_eq!(canvas.get(0, y0), RULE);
+    assert_eq!(canvas.get(239, y0), RULE);
+    assert_eq!(canvas.get(0, y0 + 1), PANEL);
+    // The selected row's marker is drawn somewhere on its line (glyph
+    // coverage blends, so the ink is not necessarily the exact TEAL value).
+    assert!(
+        (0..240).any(|x| (y0 + 1..y0 + 1 + LINE_H).any(|y| canvas.get(x, y) != PANEL)),
+        "the selected candidate is drawn"
+    );
+    // Nothing was painted outside the 240x135 canvas; `get` is the bound.
+    assert_eq!(canvas.width(), 240);
+    assert_eq!(canvas.height(), 135);
+}

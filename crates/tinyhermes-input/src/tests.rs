@@ -200,6 +200,11 @@ fn nav_and_tab_resolve() {
     assert_eq!(press(&mut t, 105, 2), Some(Action::Left));
     assert_eq!(press(&mut t, 106, 3), Some(Action::Right));
     assert_eq!(press(&mut t, 15, 4), Some(Action::Tab));
+    // Shift held turns Tab into the reverse chord (issue #27's menu).
+    press(&mut t, 42, 5); // KEY_LEFTSHIFT
+    assert_eq!(press(&mut t, 15, 6), Some(Action::ShiftTab));
+    release(&mut t, 42, 7);
+    assert_eq!(press(&mut t, 15, 8), Some(Action::Tab));
 }
 
 #[test]
