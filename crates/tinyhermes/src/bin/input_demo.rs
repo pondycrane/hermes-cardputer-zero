@@ -123,6 +123,15 @@ impl Demo {
                 self.last =
                     if self.show_hints { "tab: hints on" } else { "tab: hints off" }.to_owned();
             }
+            Action::ShiftTab => {
+                self.show_hints = !self.show_hints;
+                self.last = if self.show_hints {
+                    "shift-tab: hints on"
+                } else {
+                    "shift-tab: hints off"
+                }
+                .to_owned();
+            }
             Action::Esc => {
                 self.input.clear();
                 self.last = "esc tap: input cleared".to_owned();

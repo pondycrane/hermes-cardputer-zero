@@ -450,3 +450,171 @@ fn marker_uses_the_title_then_the_id_tail() {
     assert_eq!(a.marker_for(None, Some("store-abcdefgh")), "abcdefgh");
     assert_eq!(a.marker_for(None, None), "");
 }
+
+// ── slash-command completion (issue #27) ────────────────────────────────────
+
+#[test]
+fn slash_menu_candidates_come_from_the_command_table() {
+    // One source of truth: every candidate is a Command::ALL name, and the
+    // dispatch table parses every one of them.
+    for c in Command::ALL {
+        assert_eq!(Command::parse(c.name()), Some(c), "{}", c.name());
+    }
+    let names: Vec<&str> = Command::ALL.iter().map(|c| c.name()).collect();
+    assert_eq!(names, vec!["/new", "/resume", "/setup", "/help", "/quit"]);
+
+    assert_eq!(menu_candidates("/"), names);
+    assert_eq!(menu_candidates("/r"), vec!["/resume"]);
+    assert_eq!(menu_candidates("/re"), vec!["/resume"]);
+    assert_eq!(menu_candidates("/res"), vec!["/resume"]);
+    // An exact command is not a menu: Enter must still submit it.
+    assert!(menu_candidates("/resume").is_empty());
+    assert!(menu_candidates("/quit").is_empty());
+    assert_eq!(menu_candidates("/n"), vec!["/new"]);
+    assert_eq!(menu_candidates("/h"), vec!["/help"]);
+    assert_eq!(menu_candidates("/q"), vec!["/quit"]);
+    // No match, an argument, and an empty line are all no-menu.
+    assert!(menu_candidates("/x").is_empty());
+    assert!(menu_candidates("/resume extra").is_empty());
+    assert!(menu_candidates("").is_empty());
+}
+
+#[test]
+fn slash_menu_opens_and_closes_with_the_input_line() {
+    let (mut a, mut l) = app();
+    a.key("", Some('/'), &mut l);
+    assert_eq!(a.menu.as_ref().unwrap().candidates.len(), 5);
+    assert_eq!(a.menu.as_ref().unwrap().selected, 0);
+    a.key("", Some('r'), &mut l);
+    assert_eq!(a.menu.as_ref().unwrap().candidates, vec!["/resume"]);
+    a.key("KEY_BACKSPACE", None, &mut l);
+    assert_eq!(a.menu.as_ref().unwrap().candidates.len(), 5);
+    // A non-slash edit closes it.
+    a.key("KEY_BACKSPACE", None, &mut l);
+    assert_eq!(a.input, "");
+    assert!(a.menu.is_none());
+    // A line with arguments never shows it.
+    a.input = "/resume extra".to_owned();
+    a.refresh_menu();
+    assert!(a.menu.is_none());
+    // Submitting closes it.
+    a.input = "/re".to_owned();
+    a.refresh_menu();
+    assert!(a.menu.is_some());
+    a.submit(&mut l);
+    assert!(a.menu.is_none());
+    assert!(a.input.is_empty());
+}
+
+#[test]
+fn slash_menu_tab_shift_tab_and_arrows_move_and_wrap() {
+    let (mut a, mut l) = app();
+    a.sync_lines(50);
+    a.key("", Some('/'), &mut l);
+    let sel = |a: &App| a.menu.as_ref().unwrap().selected;
+    assert_eq!(sel(&a), 0);
+    a.key("KEY_TAB", None, &mut l);
+    assert_eq!(sel(&a), 1);
+    a.key("KEY_TAB", None, &mut l);
+    a.key("KEY_TAB", None, &mut l);
+    a.key("KEY_TAB", None, &mut l);
+    assert_eq!(sel(&a), 4);
+    a.key("KEY_TAB", None, &mut l);
+    assert_eq!(sel(&a), 0, "Tab wraps to the first");
+    a.key("KEY_SHIFT_TAB", None, &mut l);
+    assert_eq!(sel(&a), 4, "Shift-Tab wraps to the last");
+    a.key("KEY_UP", None, &mut l);
+    assert_eq!(sel(&a), 3);
+    a.key("KEY_DOWN", None, &mut l);
+    assert_eq!(sel(&a), 4);
+    // The transcript did not scroll: Up/Down belonged to the menu.
+    assert_eq!(a.scroll_rows(), 0);
+    // Tab with no menu still toggles the details, and Shift-Tab follows it.
+    a.key("KEY_ESC", None, &mut l);
+    assert!(a.menu.is_none());
+    let was = a.verbose;
+    a.key("KEY_TAB", None, &mut l);
+    assert_eq!(a.verbose, !was);
+    a.key("KEY_SHIFT_TAB", None, &mut l);
+    assert_eq!(a.verbose, was);
+}
+
+#[test]
+fn slash_menu_enter_completes_without_submitting() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.key("", Some('/'), &mut l);
+    a.key("", Some('r'), &mut l);
+    a.key("", Some('e'), &mut l);
+    assert_eq!(a.menu.as_ref().unwrap().candidates, vec!["/resume"]);
+    let sent = l.sent.len();
+    a.key("KEY_ENTER", None, &mut l);
+    assert_eq!(a.input, "/resume");
+    assert!(a.menu.is_none(), "accepting closes the menu");
+    assert_eq!(l.sent.len(), sent, "the first Enter must not submit");
+    // The second Enter is the submit: /resume runs (the picker list is armed).
+    a.key("KEY_ENTER", None, &mut l);
+    assert!(a.await_list);
+    assert_eq!(a.state, State::Starting);
+    assert_eq!(
+        l.sent.last().map(|(_, m, _)| m.as_str()),
+        Some("session.list"),
+        "{:?}",
+        l.sent
+    );
+}
+
+#[test]
+fn slash_menu_esc_dismisses_and_a_keystroke_reopens() {
+    let (mut a, mut l) = app();
+    a.key("", Some('/'), &mut l);
+    a.key("", Some('r'), &mut l);
+    a.key("", Some('e'), &mut l);
+    assert!(a.menu.is_some());
+    a.key("KEY_ESC", None, &mut l);
+    assert!(a.menu.is_none());
+    assert_eq!(a.input, "/re", "Esc leaves the text alone");
+    a.key("", Some('s'), &mut l);
+    assert_eq!(a.input, "/res");
+    assert_eq!(a.menu.as_ref().unwrap().candidates, vec!["/resume"]);
+}
+
+#[test]
+fn slash_menu_stays_closed_behind_a_prompt_or_picker() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.key("", Some('/'), &mut l);
+    assert!(a.menu.is_some());
+    a.on_gateway_event(
+        "approval.request",
+        &json!({"prompt_id": "p", "command": "ls"}),
+        &mut l,
+    );
+    assert!(a.pending.is_some());
+    assert!(a.menu.is_none(), "the prompt owns the keys");
+    // Tab still toggles details (the menu is closed, not eating Tab).
+    let was = a.verbose;
+    a.key("KEY_TAB", None, &mut l);
+    assert_eq!(a.verbose, !was);
+    a.pending = None;
+    a.state = State::Idle;
+    a.picker = Some(vec![json!({"session_id": "s"})]);
+    a.refresh_menu();
+    assert!(a.menu.is_none(), "the picker owns the keys");
+    a.picker = None;
+    a.refresh_menu();
+    assert!(a.menu.is_some(), "the input is still a qualifying prefix");
+}
+
+#[test]
+fn slash_menu_keeps_the_usage_error_for_arguments() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.slash("/resume extra", &mut l);
+    assert!(a
+        .blocks
+        .iter()
+        .any(|b| b.text().contains("usage: /resume (no arguments)")));
+    assert!(a.menu.is_none());
+    assert!(!l.sent.iter().any(|(_, m, _)| m == "session.list"));
+}

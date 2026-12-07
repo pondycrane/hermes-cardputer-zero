@@ -31,6 +31,67 @@ pub const MAX_LINES: usize = 10;
 /// Body rows the resume picker keeps for its page hint (`PICKER_ROWS`).
 pub const PICKER_ROWS: usize = MAX_LINES - 1;
 
+/// The slash-command table, in menu and dispatch order (issue #27). `slash()`
+/// dispatches through [`Command`] and the completion menu filters this same
+/// table, so a command cannot be dispatchable but uncompletable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    New,
+    Resume,
+    Setup,
+    Help,
+    Quit,
+}
+
+impl Command {
+    /// Every command, in the order the menu lists them.
+    pub const ALL: [Command; 5] = [
+        Command::New,
+        Command::Resume,
+        Command::Setup,
+        Command::Help,
+        Command::Quit,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Command::New => "/new",
+            Command::Resume => "/resume",
+            Command::Setup => "/setup",
+            Command::Help => "/help",
+            Command::Quit => "/quit",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Command> {
+        Command::ALL.iter().copied().find(|c| c.name() == name)
+    }
+}
+
+/// The completion menu's open state: the candidate names and the selected
+/// index. Closed by [`App::refresh_menu`] when the input stops qualifying.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Menu {
+    pub candidates: Vec<&'static str>,
+    pub selected: usize,
+}
+
+/// The prefix matches for `input`, in command-table order: a slash line with
+/// no whitespace whose token is a *proper* prefix of at least one command.
+/// An exact command (`/quit`) is not a menu, so Enter keeps submitting it;
+/// a line with arguments (`/resume extra`) is not a menu either (issue #27).
+pub fn menu_candidates(input: &str) -> Vec<&'static str> {
+    if !input.starts_with('/') || input.chars().any(char::is_whitespace) {
+        return Vec::new();
+    }
+    Command::ALL
+        .iter()
+        .copied()
+        .filter(|c| c.name() != input && c.name().starts_with(input))
+        .map(Command::name)
+        .collect()
+}
+
 /// The panel's states (`zeroagent`'s strings).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -132,6 +193,9 @@ pub struct Session {
 pub struct App {
     pub blocks: Vec<Block>,
     pub input: String,
+    /// The slash-command completion menu, when the input line is a qualifying
+    /// prefix (issue #27). Closed while a prompt or picker owns the keys.
+    pub menu: Option<Menu>,
     /// First visible transcript row (absolute line index). At the bottom this
     /// is `nlines - MAX_LINES`; while scrolled up it stays put as new rows
     /// arrive (issue #21).
@@ -191,6 +255,7 @@ impl App {
         App {
             blocks: Vec::new(),
             input: String::new(),
+            menu: None,
             anchor: 0,
             state: State::Starting,
             model: String::new(),
@@ -267,6 +332,45 @@ impl App {
         let min = max.saturating_sub(crate::blocks::MAX_SCROLL);
         let next = self.anchor as i64 - up;
         self.anchor = next.clamp(min as i64, max as i64) as usize;
+    }
+
+    // ── slash completion (issue #27) ───────────────────────────────────
+    /// Re-derive the completion menu from the input line, or close it. It
+    /// stays closed while a picker or an approval/clarify prompt owns the
+    /// keys, so the menu can never sit over one of those surfaces.
+    pub fn refresh_menu(&mut self) {
+        if self.pending.is_some() || self.picker.is_some() || self.await_list {
+            self.menu = None;
+            return;
+        }
+        let candidates = menu_candidates(&self.input);
+        self.menu = if candidates.is_empty() {
+            None
+        } else {
+            Some(Menu {
+                candidates,
+                selected: 0,
+            })
+        };
+    }
+
+    /// Move the menu selection by `delta`, wrapping at both ends.
+    fn menu_move(&mut self, delta: isize) {
+        let Some(menu) = self.menu.as_mut() else { return };
+        let n = menu.candidates.len();
+        if n == 0 {
+            return;
+        }
+        menu.selected = (menu.selected as isize + delta).rem_euclid(n as isize) as usize;
+    }
+
+    /// Accept the selected candidate into the input line. The menu closes and
+    /// the line is *not* submitted: a second Enter sends it.
+    fn menu_accept(&mut self) {
+        let Some(menu) = self.menu.take() else { return };
+        if let Some(name) = menu.candidates.get(menu.selected) {
+            self.input = (*name).to_owned();
+        }
     }
 
     // ── transcript ─────────────────────────────────────────────────────
@@ -596,6 +700,8 @@ impl App {
     /// Show the /resume picker from a `session.list` reply: rows with an id,
     /// minus the current session's two ids.
     pub fn show_picker(&mut self, res: &Value) {
+        // The picker owns the keys now; no completion menu may sit over it.
+        self.menu = None;
         let rows = res.get("sessions").and_then(Value::as_array);
         let mut rows: Vec<Value> = rows
             .map(|a| {
@@ -999,6 +1105,7 @@ impl App {
                 .to_owned(),
         };
         // An approval/clarify must not stay hidden behind the /resume picker.
+        self.menu = None;
         if self.picker.is_some() {
             self.picker = None;
             self.picker_page = 0;
@@ -1368,6 +1475,7 @@ impl App {
     }
 
     pub fn cmd_resume(&mut self, link: &mut dyn Link) {
+        self.menu = None;
         if !self.session.ready || self.session.sid.is_none() {
             self.note_err("gateway not ready");
             return;
@@ -1383,7 +1491,8 @@ impl App {
     }
 
     pub fn cmd_help(&mut self) {
-        self.note("commands: /new · /resume · /setup · /help · /quit");
+        let names: Vec<&str> = Command::ALL.iter().map(|c| c.name()).collect();
+        self.note(&format!("commands: {}", names.join(" · ")));
     }
 
     pub fn cmd_quit(&mut self, link: &mut dyn Link) {
@@ -1392,31 +1501,41 @@ impl App {
     }
 
     pub fn slash(&mut self, text: &str, link: &mut dyn Link) {
+        // A slash command runs: the completion menu is gone (issue #27 §5).
+        self.menu = None;
         let mut parts = text.splitn(2, char::is_whitespace);
         let cmd = parts.next().unwrap_or("").to_lowercase();
         let rest = parts.next().unwrap_or("").trim();
-        match cmd.as_str() {
-            "/new" | "/resume" | "/setup" | "/help" if !rest.is_empty() => {
+        let Some(command) = Command::parse(&cmd) else {
+            self.note_err(&format!("unknown command: {cmd}"));
+            return;
+        };
+        match command {
+            Command::New | Command::Resume | Command::Setup | Command::Help
+                if !rest.is_empty() =>
+            {
                 self.note_err(&format!("usage: {cmd} (no arguments)"));
             }
-            "/new" => self.cmd_new(link),
-            "/resume" => self.cmd_resume(link),
-            "/setup" => {
+            Command::New => self.cmd_new(link),
+            Command::Resume => self.cmd_resume(link),
+            Command::Setup => {
                 if self.state == State::Working {
                     self.note_err("streaming — /setup refused");
                 } else {
                     self.setup_requested = true;
                 }
             }
-            "/help" => self.cmd_help(),
-            "/quit" => self.cmd_quit(link),
-            other => self.note_err(&format!("unknown command: {other}")),
+            Command::Help => self.cmd_help(),
+            Command::Quit => self.cmd_quit(link),
         }
     }
 
     // ── input ──────────────────────────────────────────────────────────
     /// Send the prompt line (`zeroagent`'s `submit`).
     pub fn submit(&mut self, link: &mut dyn Link) {
+        // A submitted line is no longer being edited: the menu closes whether
+        // the line runs as a slash command or goes to the gateway.
+        self.menu = None;
         let mut text = self.input.trim().to_owned();
         if text.is_empty() {
             return;
@@ -1538,10 +1657,44 @@ impl App {
                 }
             }
         } else {
+            // While the completion menu is open, its keys take precedence
+            // over the panel's scroll/edit bindings (issue #27 §4). Enter
+            // accepts the candidate and must not submit; Esc dismisses and
+            // leaves the text alone.
+            if self.menu.is_some() {
+                match name {
+                    "KEY_TAB" => {
+                        self.menu_move(1);
+                        return;
+                    }
+                    "KEY_SHIFT_TAB" => {
+                        self.menu_move(-1);
+                        return;
+                    }
+                    "KEY_UP" => {
+                        self.menu_move(-1);
+                        return;
+                    }
+                    "KEY_DOWN" => {
+                        self.menu_move(1);
+                        return;
+                    }
+                    "KEY_ENTER" => {
+                        self.menu_accept();
+                        return;
+                    }
+                    "KEY_ESC" => {
+                        self.menu = None;
+                        return;
+                    }
+                    _ => {}
+                }
+            }
             match name {
                 "KEY_ENTER" => self.submit(link),
                 "KEY_BACKSPACE" => {
                     self.input.pop();
+                    self.refresh_menu();
                 }
                 "KEY_UP" => self.scroll_by(1),
                 "KEY_DOWN" => self.scroll_by(-1),
@@ -1555,6 +1708,11 @@ impl App {
                 "KEY_TAB" => {
                     self.verbose = !self.verbose;
                 }
+                // Shift-Tab is Tab's chord when no menu is open: the details
+                // toggle keeps working exactly as before issue #27.
+                "KEY_SHIFT_TAB" => {
+                    self.verbose = !self.verbose;
+                }
                 "KEY_ESC" if self.await_list => {
                     // /resume's list is still outstanding: cancel it rather
                     // than leaving the panel in a wait no reply may ever end.
@@ -1566,6 +1724,7 @@ impl App {
                 _ => {
                     if let Some(c) = ch {
                         self.input.push(c);
+                        self.refresh_menu();
                     }
                 }
             }
@@ -1582,6 +1741,7 @@ impl App {
             "text" => {
                 let s = v.map(as_text).unwrap_or_default();
                 self.input.push_str(&s);
+                self.refresh_menu();
             }
             "key" => {
                 let name = v.map(as_text).unwrap_or_default().to_uppercase();

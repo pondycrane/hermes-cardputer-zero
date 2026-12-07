@@ -269,6 +269,32 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
     out
 }
 
+/// The slash completion menu's rows (issue #27): candidates in command-table
+/// order, the selected one marked and teal. `text_w` is the row width the
+/// caller can give the menu, so a narrow panel fits instead of overflowing.
+pub fn menu_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
+    let small = fonts.small.px(SMALL_PX);
+    let Some(menu) = &app.menu else {
+        return Vec::new();
+    };
+    menu.candidates
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let selected = i == menu.selected;
+            Line {
+                text: fit(
+                    &format!("{}{name}", if selected { "› " } else { "  " }),
+                    &small,
+                    text_w,
+                ),
+                color: if selected { TEAL } else { FG },
+                face: Role::Small,
+            }
+        })
+        .collect()
+}
+
 /// The input strip's hint: the picker's keys, the dead screen's setup key,
 /// or the normal prompt — each carrying the transcript's Tab toggle from
 /// issue #21 (`tab: details` while quiet, `tab: quiet` while verbose).
@@ -385,6 +411,26 @@ pub fn draw(
         };
         canvas.draw_text(PAD_X, y, &line.text, face, line.color);
         y += LINE_H;
+    }
+
+    // ── slash completion menu (issue #27) ─────────────────────────────
+    // The menu sits above the input strip, over the body's bottom rows. Its
+    // width follows the canvas, not the nominal panel: on a 240-wide display
+    // the rows are fitted to 240 rather than clipped at the right edge.
+    if app.menu.is_some() {
+        let cw = canvas.width() as i32;
+        let ch = canvas.height() as i32;
+        let rows = menu_lines(app, fonts, cw - PAD_X * 2);
+        let avail = ((ch - INPUT_H - 1 - BODY_Y) / LINE_H).max(1) as usize;
+        let shown = rows.len().min(avail);
+        let menu_h = shown as i32 * LINE_H;
+        let y0 = (ch - INPUT_H - 1 - menu_h).max(BODY_Y);
+        let y1 = ch - INPUT_H - 2;
+        canvas.fill_rect(0, y0, cw - 1, y1, PANEL);
+        canvas.hline(0, cw - 1, y0, RULE);
+        for (i, line) in rows.iter().take(shown).enumerate() {
+            canvas.draw_text(PAD_X, y0 + 1 + i as i32 * LINE_H, &line.text, &small, line.color);
+        }
     }
 
     // ── input strip ────────────────────────────────────────────────────
