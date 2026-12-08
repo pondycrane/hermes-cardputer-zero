@@ -19,7 +19,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::config::{expanduser, GatewayConfig};
+use crate::config::{
+    apply_table, expanduser, is_neutral, parse_gateway_table, GatewayConfig, TomlValue,
+};
 use crate::rpc::Gateway;
 use crate::tunnel::Tunnel;
 
@@ -480,6 +482,37 @@ fn add_identity(cmd: &mut Command, cfg: &GatewayConfig) {
     } else {
         cmd.arg("-i").arg(expanduser(&cfg.ssh_key));
     }
+}
+
+/// Adopt the previous client's `[gateway]` into this client's config on
+/// first run (issue #29 §4). A store build must recover the gateway the
+/// device has been using instead of reading as lost settings; the write is
+/// the same atomic 0600 file the wizard saves. Never overwrites an existing
+/// config, and returns the adopted LAN/fallback host so Welcome can name it.
+pub fn adopt_legacy_gateway(ours: &Path, legacy: &Path) -> Option<String> {
+    if ours.exists() {
+        return None;
+    }
+    let text = fs::read_to_string(legacy).ok()?;
+    let table = parse_gateway_table(&text)?;
+    let mut cfg = GatewayConfig::default();
+    apply_table(&mut cfg, &table);
+    if is_neutral(&cfg)
+        || cfg.hosts.is_empty()
+        || cfg.user.trim().is_empty()
+        || cfg.hermes.trim().is_empty()
+    {
+        return None;
+    }
+    // `apply_table` expands the key for use; the file keeps the portable
+    // `~/...` form the previous client wrote.
+    if let Some((_, TomlValue::Str(raw))) = table.iter().find(|(k, _)| k == "ssh_key") {
+        cfg.ssh_key = raw.clone();
+    }
+    write_config(&cfg, ours).ok()?;
+    // The hosts list is "tailnet name first, LAN fallback"; the last host is
+    // the one a LAN-only device actually uses, which is what Welcome names.
+    cfg.hosts.last().cloned()
 }
 
 /// Write the `[gateway]` table atomically, mode 0600, preserving the other

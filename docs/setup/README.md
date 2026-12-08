@@ -17,8 +17,8 @@ Before starting, have:
   the device's public key appended to the gateway's `authorized_keys`.
 
 The wizard never joins a tailnet and never edits the gateway. If you have only
-a LAN, continue past Network: the wizard says `same network only` and still
-writes a usable config.
+a LAN, choose `n: no tailnet — use the LAN` on Network (Enter does the same):
+the wizard says `same network only` and still writes a usable config.
 
 The wizard is also available later:
 
@@ -36,9 +36,9 @@ scroll horizontally with a caret.
 
 | Screen | Asks for | Enter |
 |---|---|---|
-| **Welcome** | what is required (a computer running Hermes, reachable over your network) | next |
-| **Network** | reads `tailscale status --json`; Running → `tailnet: <CurrentTailnet.Name> · N peers`; NeedsLogin → the `AuthURL`, `sudo tailscale up` and **Re-check** (`r`); no tailscale / Stopped → `same network only` | next |
-| **Gateway** | a tailnet peer picker (online first, `HostName · OS`, at most `PEER_ROWS` = 3 peer rows, then `+N more`) plus `type an address…`; picking stores the peer's MagicDNS name. A typed host is validated (non-empty, no `://`, no `/`) | pick / add, then next on an empty field |
+| **Welcome** | what is required (a computer running Hermes, reachable over your network); with no tailnet, `Works over your LAN with no Tailscale.` | next |
+| **Network** | reads `tailscale status --json`; Running → `tailnet: <CurrentTailnet.Name> · N peers`; NeedsLogin → the `AuthURL`, `sudo tailscale up` and **Re-check** (`r`), plus `n: skip login — use the LAN`; no tailscale / Stopped → `same network only` and the `n: no tailnet — use the LAN` choice | next (or `n`: use the LAN) |
+| **Gateway** | a tailnet peer picker (online first, `HostName · OS`, at most `PEER_ROWS` = 3 peer rows, then `+N more`) only when peers exist, plus `type an address…`; picking stores the peer's MagicDNS name. A typed host is validated (non-empty, no `://`, no `/`) | pick / add, then next on an empty field |
 | **SSH user** | the account on the gateway; defaults to `$USER`, editable | next |
 | **Credential** | the credential ladder (below), with the exact `authorized_keys` command in a scrollable view and the check result | re-check / continue |
 | **Hermes** | the remote `hermes` command; neutral default `hermes`, falls back to `~/.local/bin/hermes` when found | run the test |
@@ -50,7 +50,8 @@ host, then deselects a peer, then removes the selected host, then goes back. On
 **Welcome** from `/setup` it returns to the chat without saving. On a first run
 there is no chat to return to, so the note says `save or quit (Ctrl+C)`; the
 only exits are save or quit. `Ctrl+C` quits from any screen. On **Network**, `r`
-re-runs the probe without leaving the screen.
+re-runs the probe without leaving the screen, and `n` takes the LAN-only path
+when the tailnet is not running.
 
 ## What it writes
 
@@ -84,6 +85,21 @@ ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
 The loader matches the canonical `[gateway]` table; `[ gateway ]` (spaces) and
 `[[gateway]]` (array of tables) are not matched and are ignored, so a
 hand-edited variant is not round-tripped. The writer always emits `[gateway]`.
+
+### Carried-over config (issue #29)
+
+On first run, if `~/.config/tinyhermes/config.toml` (or `$ZERO_CONFIG`) does not
+exist and the previous Python client's `~/.config/zeroagent/config.toml` carries
+a usable `[gateway]`, the client writes that table into its own config at 0600
+**before deciding `configured`**. A store build therefore recovers the gateway
+the device has been using instead of reading as lost settings; an existing
+config is never overwritten. Welcome names the carried-over host
+(`kept the gateway this device was using: 192.168.50.153`) when the wizard is
+opened later.
+
+The default `ssh_key` is now `~/.config/tinyhermes/id_ed25519`; a device that
+still has `~/.ssh/id_ed25519` keeps using it when the config leaves the key at
+its default, so an unsandboxed deployment keeps working without a reconfigure.
 
 ## Credential ladder
 

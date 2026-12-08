@@ -52,6 +52,23 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
                 },
                 Role::Small,
             );
+            if matches!(
+                setup.tailnet,
+                Tailnet::Unavailable { .. } | Tailnet::Stopped { .. }
+            ) {
+                push(
+                    "Works over your LAN with no Tailscale.".to_string(),
+                    TEAL,
+                    Role::Small,
+                );
+            }
+            if let Some(host) = &setup.carry_over {
+                push(
+                    format!("kept the gateway this device was using: {host}"),
+                    TEAL,
+                    Role::Tiny,
+                );
+            }
             push(
                 if setup.from_chat {
                     "Esc: back to chat without saving.".to_string()
@@ -103,14 +120,21 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
                 );
             } else if matches!(setup.tailnet, Tailnet::Unknown) {
                 push("Checking `tailscale status --json`…".to_string(), DIM, Role::Small);
+                push("n: use the LAN only".to_string(), TEAL, Role::Small);
+            } else if matches!(setup.tailnet, Tailnet::NeedsLogin { .. }) {
+                push("n: skip login — use the LAN".to_string(), TEAL, Role::Small);
             } else {
-                push(
-                    "No tailnet? Continue: same network only.".to_string(),
-                    DIM,
-                    Role::Small,
-                );
+                push("n: no tailnet — use the LAN".to_string(), TEAL, Role::Small);
             }
-            push("r: re-check · Enter: continue.".to_string(), DIM, Role::Small);
+            push(
+                if setup.tailnet.is_running() {
+                    "r: re-check · Enter: continue.".to_string()
+                } else {
+                    "r: re-check · Enter/n: use the LAN".to_string()
+                },
+                DIM,
+                Role::Small,
+            );
         }
         Step::Gateway => {
             let peers = setup.tailnet.peers();
@@ -125,17 +149,14 @@ pub fn setup_lines(setup: &Setup, fonts: &FontStore, text_w: i32) -> Vec<Line> {
             let more = peers.len() > peers_shown
                 && peers_shown + hosts_shown + 1 <= budget;
             push(
-                "Pick a tailnet peer, or type a host.".to_string(),
+                if peers.is_empty() {
+                    "Type the gateway's address.".to_string()
+                } else {
+                    "Type the gateway's address, or pick a peer.".to_string()
+                },
                 FG,
                 Role::Small,
             );
-            if peers.is_empty() {
-                push(
-                    "no tailnet peers; type the address below".to_string(),
-                    DIM,
-                    Role::Small,
-                );
-            }
             for (i, p) in peers.iter().take(peers_shown).enumerate() {
                 let selected = setup.peer_sel == Some(i);
                 push(
@@ -429,7 +450,13 @@ pub fn draw_setup(
     } else {
         let hint = match setup.step {
             Step::Welcome => "Enter: begin",
-            Step::Network => "r: re-check · Enter: continue",
+            Step::Network => {
+                if setup.tailnet.is_running() {
+                    "r: re-check · Enter: continue"
+                } else {
+                    "r: re-check · n: LAN only"
+                }
+            }
             Step::Gateway => "pick, or type an address",
             Step::User => "type the ssh user",
             Step::Credential => "Enter: re-check / continue",

@@ -356,3 +356,70 @@ fn the_writer_only_tightens_its_own_or_a_new_directory() {
     assert!(tighten_dir(&own, true), "the wizard's own directory");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_legacy_gateway_is_adopted_before_configured_is_decided() {
+    // Issue #29 §4: a neutral config plus the previous client's deployment
+    // file must end up configured, with the adopted table written 0600.
+    let dir = temp_dir("adopt");
+    let ours = dir.join("tinyhermes/config.toml");
+    let legacy = dir.join("zeroagent/config.toml");
+    fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    fs::write(
+        &legacy,
+        "[gateway]\nhosts = [\"192.168.50.153\"]\nuser = \"pondycrane\"\nssh_key = \"~/.ssh/id_ed25519\"\nhermes = \"/home/pondycrane/.local/bin/hermes\"\n",
+    )
+    .unwrap();
+    let host = adopt_legacy_gateway(&ours, &legacy).expect("adopted");
+    assert_eq!(host, "192.168.50.153");
+    assert_eq!(
+        fs::metadata(&ours).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let text = fs::read_to_string(&ours).unwrap();
+    assert!(text.contains("[gateway]"), "{text}");
+    assert!(
+        text.contains("ssh_key     = \"~/.ssh/id_ed25519\""),
+        "the portable key path survives: {text}"
+    );
+    let loaded = GatewayConfig::load_from(Some(ours.to_str().unwrap()));
+    assert!(loaded.configured, "{loaded:?}");
+    assert_eq!(loaded.hosts, vec!["192.168.50.153".to_string()]);
+    assert_eq!(loaded.user, "pondycrane");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn adoption_never_overwrites_an_existing_config() {
+    let dir = temp_dir("adopt-existing");
+    let ours = dir.join("config.toml");
+    fs::write(
+        &ours,
+        "[gateway]\nhosts = [\"mine\"]\nuser = \"me\"\nhermes = \"hermes\"\n",
+    )
+    .unwrap();
+    let legacy = dir.join("legacy.toml");
+    fs::write(
+        &legacy,
+        "[gateway]\nhosts = [\"old\"]\nuser = \"pondycrane\"\nhermes = \"hermes\"\n",
+    )
+    .unwrap();
+    assert_eq!(adopt_legacy_gateway(&ours, &legacy), None);
+    assert!(fs::read_to_string(&ours).unwrap().contains("mine"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_neutral_legacy_table_is_not_adopted() {
+    let dir = temp_dir("adopt-neutral");
+    let ours = dir.join("config.toml");
+    let legacy = dir.join("legacy.toml");
+    fs::write(
+        &legacy,
+        "[gateway]\nhosts = []\nuser = \"\"\nhermes = \"hermes\"\n",
+    )
+    .unwrap();
+    assert_eq!(adopt_legacy_gateway(&ours, &legacy), None);
+    assert!(!ours.exists());
+    let _ = fs::remove_dir_all(&dir);
+}

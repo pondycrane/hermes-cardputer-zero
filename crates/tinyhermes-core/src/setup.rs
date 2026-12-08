@@ -322,6 +322,10 @@ pub struct Setup {
     pub error: Option<String>,
     /// A transient note (e.g. the save failed).
     pub note: Option<String>,
+    /// The gateway this device was already using, adopted from the previous
+    /// client's config on first run (issue #29 §4). Welcome names it so a
+    /// recovered deployment reads as carried over, not lost.
+    pub carry_over: Option<String>,
 }
 
 impl Setup {
@@ -361,6 +365,7 @@ impl Setup {
             from_chat,
             error: None,
             note: None,
+            carry_over: None,
         }
     }
 
@@ -536,6 +541,16 @@ impl Setup {
                         self.tailnet = Tailnet::Unknown;
                         self.credential_scroll = 0;
                         return Action::ProbeTailnet;
+                    }
+                    // `n` is the explicit LAN-only choice (issue #29 §1):
+                    // when there is no usable tailnet, it advances exactly
+                    // like Enter, but the row makes the choice visible.
+                    if self.step == Step::Network
+                        && matches!(c, 'n' | 'N')
+                        && !self.tailnet.is_running()
+                    {
+                        self.step = Step::Gateway;
+                        return Action::None;
                     }
                     self.type_char(c);
                 }
