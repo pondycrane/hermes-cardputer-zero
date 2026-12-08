@@ -94,12 +94,23 @@ a usable `[gateway]`, the client writes that table into its own config at 0600
 **before deciding `configured`**. A store build therefore recovers the gateway
 the device has been using instead of reading as lost settings; an existing
 config is never overwritten. Welcome names the carried-over host
-(`kept the gateway this device was using: 192.168.50.153`) when the wizard is
-opened later.
+(`kept the gateway this device was using: 192.168.50.153`) when `/setup` is
+opened in the same process that adopted the gateway; a later launch does not
+repeat the note, because adoption only runs when the config file is absent.
 
 The default `ssh_key` is now `~/.config/tinyhermes/id_ed25519`; a device that
 still has `~/.ssh/id_ed25519` keeps using it when the config leaves the key at
 its default, so an unsandboxed deployment keeps working without a reconfigure.
+
+The adopted `[gateway]` keeps the legacy `ssh_key` only when its expanded path
+exists; otherwise it writes the sandbox-legal default, so the adopted config
+and `/setup`'s advice name the same path. `/dev/null` (the keyless rung) exists
+and is kept. Under a store launch `~/.ssh` is a tmpfs, so a legacy key at
+`~/.ssh/id_ed25519` is absent: the adopted config names
+`~/.config/tinyhermes/id_ed25519`, and the first run still shows
+`hermes offline` / `ssh key ... missing` until `/setup` creates that key and
+its public half is authorized on the gateway. Adoption cannot create or
+authorize the key itself, so this first-run limitation stands.
 
 ## Credential ladder
 
@@ -329,7 +340,8 @@ captures below are from `lmao-dark`, a real Zero, not the named unit.
 
 The Gateway before/after pair is the same Network → Gateway step: Enter on the
 before side, `n` on the after side. The after-side Welcome also shows the
-carried-over note when the wizard is opened over an adopted config:
+carried-over note when `/setup` is opened in the same launch that adopted the
+config:
 
 ![welcome: kept the gateway this device was using: 192.168.50.153](29-after-adopted-welcome-device.png)
 
@@ -337,7 +349,12 @@ That run had no `~/.config/tinyhermes/config.toml` and a legacy
 `~/.config/zeroagent/config.toml` with the previous build's gateway; the client
 wrote `~/.config/tinyhermes/config.toml` at **0600** before deciding
 `configured`, opened the chat instead of the wizard, and the `/setup` wizard
-then named the carried-over host:
+then named the carried-over host. The chat itself was **`hermes offline`**: the
+adopted `~/.ssh/id_ed25519` did not exist under the temporary `HOME`, so the
+frame was the dead screen issue #29 §3 describes, not a working chat. The
+sample below is from that pre-fix run; the fix now writes
+`~/.config/tinyhermes/id_ed25519` when the legacy key is absent (see
+"Carried-over config" above):
 
 ```
 $ stat -c '%a %U:%G' /tmp/th-29-adopt-home/.config/tinyhermes/config.toml

@@ -360,14 +360,21 @@ fn the_writer_only_tightens_its_own_or_a_new_directory() {
 #[test]
 fn a_legacy_gateway_is_adopted_before_configured_is_decided() {
     // Issue #29 §4: a neutral config plus the previous client's deployment
-    // file must end up configured, with the adopted table written 0600.
+    // file must end up configured, with the adopted table written 0600. An
+    // absent legacy key falls back to the sandbox-legal default (§3), so the
+    // adopted config and `/setup`'s advice name the same path.
     let dir = temp_dir("adopt");
     let ours = dir.join("tinyhermes/config.toml");
     let legacy = dir.join("zeroagent/config.toml");
+    // The legacy key's real location, under a temporary home: absent here.
+    let absent_key = dir.join("home/.ssh/id_ed25519");
     fs::create_dir_all(legacy.parent().unwrap()).unwrap();
     fs::write(
         &legacy,
-        "[gateway]\nhosts = [\"192.168.50.153\"]\nuser = \"pondycrane\"\nssh_key = \"~/.ssh/id_ed25519\"\nhermes = \"/home/pondycrane/.local/bin/hermes\"\n",
+        format!(
+            "[gateway]\nhosts = [\"192.168.50.153\"]\nuser = \"pondycrane\"\nssh_key = \"{}\"\nhermes = \"/home/pondycrane/.local/bin/hermes\"\n",
+            absent_key.display()
+        ),
     )
     .unwrap();
     let host = adopt_legacy_gateway(&ours, &legacy).expect("adopted");
@@ -379,13 +386,74 @@ fn a_legacy_gateway_is_adopted_before_configured_is_decided() {
     let text = fs::read_to_string(&ours).unwrap();
     assert!(text.contains("[gateway]"), "{text}");
     assert!(
-        text.contains("ssh_key     = \"~/.ssh/id_ed25519\""),
-        "the portable key path survives: {text}"
+        text.contains(&format!(
+            "ssh_key     = \"{}\"",
+            GatewayConfig::default().ssh_key
+        )),
+        "an absent legacy key falls back to the sandbox-legal default: {text}"
     );
+    assert!(!text.contains(absent_key.to_str().unwrap()), "{text}");
     let loaded = GatewayConfig::load_from(Some(ours.to_str().unwrap()));
     assert!(loaded.configured, "{loaded:?}");
     assert_eq!(loaded.hosts, vec!["192.168.50.153".to_string()]);
     assert_eq!(loaded.user, "pondycrane");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_existing_legacy_key_is_kept_when_adopting() {
+    // Issue #29 §3: an unsandboxed device that still has its legacy key keeps
+    // using it; adoption must not replace a path that exists.
+    let dir = temp_dir("adopt-key");
+    let ours = dir.join("tinyhermes/config.toml");
+    let legacy = dir.join("zeroagent/config.toml");
+    let present_key = dir.join("home/.ssh/id_ed25519");
+    fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    fs::create_dir_all(present_key.parent().unwrap()).unwrap();
+    fs::write(&present_key, "fixture, not a real key").unwrap();
+    fs::write(
+        &legacy,
+        format!(
+            "[gateway]\nhosts = [\"192.168.50.153\"]\nuser = \"pondycrane\"\nssh_key = \"{}\"\nhermes = \"hermes\"\n",
+            present_key.display()
+        ),
+    )
+    .unwrap();
+    let host = adopt_legacy_gateway(&ours, &legacy).expect("adopted");
+    assert_eq!(host, "192.168.50.153");
+    let text = fs::read_to_string(&ours).unwrap();
+    assert!(
+        text.contains(&format!("ssh_key     = \"{}\"", present_key.display())),
+        "an existing legacy key is kept: {text}"
+    );
+    let loaded = GatewayConfig::load_from(Some(ours.to_str().unwrap()));
+    assert!(loaded.configured, "{loaded:?}");
+    assert_eq!(loaded.ssh_key, present_key.to_str().unwrap());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_keyless_legacy_config_stays_keyless_when_adopting() {
+    // `/dev/null` is the keyless rung and exists; adoption must not replace it
+    // with the default key path.
+    let dir = temp_dir("adopt-keyless");
+    let ours = dir.join("tinyhermes/config.toml");
+    let legacy = dir.join("zeroagent/config.toml");
+    fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    fs::write(
+        &legacy,
+        "[gateway]\nhosts = [\"192.168.50.153\"]\nuser = \"pondycrane\"\nssh_key = \"/dev/null\"\nhermes = \"hermes\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        adopt_legacy_gateway(&ours, &legacy).expect("adopted"),
+        "192.168.50.153"
+    );
+    let text = fs::read_to_string(&ours).unwrap();
+    assert!(
+        text.contains("ssh_key     = \"/dev/null\""),
+        "the keyless rung survives: {text}"
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 

@@ -505,9 +505,17 @@ pub fn adopt_legacy_gateway(ours: &Path, legacy: &Path) -> Option<String> {
         return None;
     }
     // `apply_table` expands the key for use; the file keeps the portable
-    // `~/...` form the previous client wrote.
+    // `~/...` form the previous client wrote. The previous client's key may
+    // name `~/.ssh/id_ed25519`, which a store launch replaces with a tmpfs;
+    // only carry it when it exists, else write the sandbox-legal default so
+    // the adopted config and `/setup`'s advice name the same path (issue #29
+    // §3). `/dev/null` (keyless) exists and stays.
     if let Some((_, TomlValue::Str(raw))) = table.iter().find(|(k, _)| k == "ssh_key") {
-        cfg.ssh_key = raw.clone();
+        cfg.ssh_key = if Path::new(&expanduser(raw)).exists() {
+            raw.clone()
+        } else {
+            GatewayConfig::default().ssh_key
+        };
     }
     write_config(&cfg, ours).ok()?;
     // The hosts list is "tailnet name first, LAN fallback"; the last host is
