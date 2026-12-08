@@ -15,7 +15,6 @@ use tinyhermes_panel::font::{FontStore, BOLD_PX, MONO_PX, PROSE_PX, SMALL_PX, TI
 use tinyhermes_panel::layout::{fit, short, wrap};
 use tinyhermes_panel::metrics::Metrics;
 use tinyhermes_panel::theme::*;
-use tinyhermes_panel::{PANEL_H, PANEL_W};
 
 /// One composed row: text, colour, face. Drawn top-down at [`LINE_H`] pitch.
 #[derive(Clone, Debug)]
@@ -35,8 +34,45 @@ pub enum Role {
     Tiny,
 }
 
-/// The one screen row cap the body shows (`MAX_LINES`).
+/// The full-panel body row cap (`MAX_LINES`); a grown input strip reduces
+/// the rows this frame (see [`body_row_count`]).
 pub const MAX_LINES: usize = 10;
+
+/// The most rows the input strip may grow to (issue #32). Three 14 px rows
+/// plus the rule leave eight transcript rows on the 170 px panel.
+pub const MAX_INPUT_ROWS: usize = 3;
+
+/// The strip's height in px for `rows` wrapped input rows: one 14 px row
+/// plus the rule above the strip, exactly `INPUT_H` when `rows == 1`.
+pub fn strip_height(rows: usize) -> i32 {
+    rows as i32 * LINE_H + 1
+}
+
+/// The transcript rows left by a strip of `rows` input rows on a panel `h`
+/// px tall. Derived per frame: the strip grows, the body yields rows.
+pub fn body_row_count(rows: usize, h: i32) -> usize {
+    ((h - TOP_H - strip_height(rows) - 1) / LINE_H).clamp(1, MAX_LINES as i32) as usize
+}
+
+/// The input strip's composed text rows, bottom-anchored: the last
+/// [`MAX_INPUT_ROWS`] wrapped lines of the prompt, and whether earlier lines
+/// are hidden. Empty input is one blank row (the hint is drawn over it).
+pub fn input_rows(app: &App, fonts: &FontStore, w: i32) -> (Vec<String>, bool) {
+    if app.input.is_empty() {
+        return (vec![String::new()], false);
+    }
+    let prose = fonts.prose.px(PROSE_PX);
+    let limit = w - (PAD_X + 12) - 8;
+    let wrapped = wrap(&app.input, &prose, limit);
+    let hidden = wrapped.len() > MAX_INPUT_ROWS;
+    let start = wrapped.len().saturating_sub(MAX_INPUT_ROWS);
+    (wrapped[start..].to_vec(), hidden)
+}
+
+/// The strip's row count for the current input (at least one, the hint row).
+pub fn input_row_count(app: &App, fonts: &FontStore, w: i32) -> usize {
+    input_rows(app, fonts, w).0.len()
+}
 
 /// The tool row's mark and colour by status (`zeroagent`'s maps).
 fn tool_mark(status: Option<&ToolStatus>) -> &'static str {
@@ -317,9 +353,11 @@ fn input_hint(app: &App) -> &'static str {
 
 /// Rows scrolled up from the bottom, out of the bounded scrollback; the top
 /// bar draws it as `↑ offset/bounded_scrollback`. The indicator only exists
-/// while there is history above the viewport.
-pub fn scroll_indicator(app: &App, nlines: usize) -> Option<String> {
-    let max_pos = nlines.saturating_sub(MAX_LINES);
+/// while there is history above the viewport. `body_rows` is the current
+/// frame's transcript cap: the strip may have grown, so it is not
+/// [`MAX_LINES`].
+pub fn scroll_indicator(app: &App, nlines: usize, body_rows: usize) -> Option<String> {
+    let max_pos = nlines.saturating_sub(body_rows);
     let max_scroll = max_pos.min(MAX_SCROLL);
     let scrolled = max_pos.saturating_sub(app.anchor.min(max_pos));
     (scrolled > 0).then(|| format!("↑ {scrolled}/{max_scroll}"))
@@ -336,8 +374,16 @@ pub fn draw(
     blink: bool,
     pulse: bool,
 ) {
-    let (w, h) = (PANEL_W, PANEL_H);
+    let (w, h) = (canvas.width() as i32, canvas.height() as i32);
     canvas.fill_rect(0, 0, w - 1, h - 1, BG);
+
+    // The input strip may grow to three rows (issue #32); the body and the
+    // slash menu are laid out from the strip height this frame, not from the
+    // one-row `INPUT_H` constant.
+    let (input_lines, input_hidden) = input_rows(app, fonts, w);
+    let strip_rows = input_lines.len();
+    let strip_h = strip_height(strip_rows);
+    let body_cap = body_row_count(strip_rows, h);
 
     // ── top bar ────────────────────────────────────────────────────────
     canvas.fill_rect(0, 0, w - 1, TOP_H - 1, PANEL);
@@ -375,7 +421,7 @@ pub fn draw(
         right = format!("{} · {}", short(app.ctx), right);
     }
     let rw = tiny.width(&right) as i32;
-    let ind = scroll_indicator(app, lines.len());
+    let ind = scroll_indicator(app, lines.len(), body_cap);
     let ind_w = ind.as_ref().map_or(0, |s| tiny.width(s) as i32 + 8);
     let model = app.model.rsplit('/').next().unwrap_or_default().to_owned();
     let model_w = (w - mx - rw - ind_w - 10).max(0);
@@ -396,7 +442,7 @@ pub fn draw(
     // not move as rows arrive (issue #21 §4.4). Clamp in case the renderer's
     // line count shrank under it.
     let start = app.anchor.min(lines.len());
-    let end = (start + MAX_LINES).min(lines.len());
+    let end = (start + body_cap).min(lines.len());
     let prose = fonts.prose.px(PROSE_PX);
     let mono = fonts.mono.px(MONO_PX);
     let small = fonts.small.px(SMALL_PX);
@@ -418,14 +464,13 @@ pub fn draw(
     // width follows the canvas, not the nominal panel: on a 240-wide display
     // the rows are fitted to 240 rather than clipped at the right edge.
     if app.menu.is_some() {
-        let cw = canvas.width() as i32;
-        let ch = canvas.height() as i32;
+        let cw = w;
         let rows = menu_lines(app, fonts, cw - PAD_X * 2);
-        let avail = ((ch - INPUT_H - 1 - BODY_Y) / LINE_H).max(1) as usize;
+        let avail = ((h - strip_h - 1 - BODY_Y) / LINE_H).max(1) as usize;
         let shown = rows.len().min(avail);
         let menu_h = shown as i32 * LINE_H;
-        let y0 = (ch - INPUT_H - 1 - menu_h).max(BODY_Y);
-        let y1 = ch - INPUT_H - 2;
+        let y0 = (h - strip_h - 1 - menu_h).max(BODY_Y);
+        let y1 = h - strip_h - 2;
         canvas.fill_rect(0, y0, cw - 1, y1, PANEL);
         canvas.hline(0, cw - 1, y0, RULE);
         for (i, line) in rows.iter().take(shown).enumerate() {
@@ -434,23 +479,28 @@ pub fn draw(
     }
 
     // ── input strip ────────────────────────────────────────────────────
-    canvas.hline(0, w - 1, h - INPUT_H - 1, RULE);
-    canvas.fill_rect(0, h - INPUT_H, w - 1, h - 1, PANEL);
-    canvas.draw_text(PAD_X, h - INPUT_H + 1, "›", &bold, TEAL);
+    // The strip is bottom-anchored: the last row keeps the old one-row y, so
+    // typing does not make the caret jump; earlier rows grow upward. The
+    // prompt mark on the first shown row becomes `…` when rows above it are
+    // hidden, so nothing is dropped silently (issue #32).
+    let rule_y = h - strip_h - 1;
+    canvas.hline(0, w - 1, rule_y, RULE);
+    canvas.fill_rect(0, h - strip_h, w - 1, h - 1, PANEL);
+    let first_y = h - strip_h + 1;
+    canvas.draw_text(PAD_X, first_y, if input_hidden { "…" } else { "›" }, &bold, TEAL);
     let x0 = PAD_X + 12;
-    let mut shown = app.input.clone();
-    let limit = w - x0 - 8;
-    while !shown.is_empty() && prose.width(&shown) as i32 > limit {
-        shown.remove(0);
+    for (i, row) in input_lines.iter().enumerate() {
+        canvas.draw_text(x0, first_y + i as i32 * LINE_H, row, &prose, FG);
     }
-    canvas.draw_text(x0, h - INPUT_H + 1, &shown, &prose, FG);
-    let cx = x0 + prose.width(&shown) as i32;
+    let last_y = first_y + (strip_rows as i32 - 1) * LINE_H;
+    let last = input_lines.last().map(String::as_str).unwrap_or("");
+    let cx = (x0 + prose.width(last) as i32).min(w - 8);
     if blink {
-        canvas.fill_rect(cx + 1, h - INPUT_H + 2, cx + 3, h - 4, TEAL);
+        canvas.fill_rect(cx + 1, last_y + 1, cx + 3, h - 4, TEAL);
     }
     if app.input.is_empty() {
         let hint = input_hint(app);
-        canvas.draw_text(x0 + 5, h - INPUT_H + 1, hint, &prose, DIM);
+        canvas.draw_text(x0 + 5, first_y, hint, &prose, DIM);
     }
 }
 
