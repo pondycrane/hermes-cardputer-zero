@@ -311,6 +311,53 @@ The `Stopped` tailnet branch is not captured on the device: stopping
 `tailscaled` would take the device off the tailnet. It is unit-tested; the
 absent-tailscale branch above is the real LAN-only run.
 
+### Issue #29 evidence
+
+`8dfe1d0` is the change; the before side is `88d9646` (the PR #28 merge on
+`main`). Both sides are the same device (`lmao-dark`, `192.168.50.132`,
+320×170, standalone launch), with a temporary `HOME`/`ZERO_CONFIG` and
+`PATH=/tmp/nostail` holding only `ssh`, so `tailscale` is absent — the
+LAN-only scenario. The named device `lmao-light` was unreachable during this
+run (`No route to host`), so its hardware check is **NOT VERIFIED**; the
+captures below are from `lmao-dark`, a real Zero, not the named unit.
+
+| Before (`88d9646`) | After (`8dfe1d0`) |
+|---|---|
+| ![welcome: Tailnet: no tailnet · same network only, no LAN line](29-before-welcome-device.png) | ![welcome: Works over your LAN with no Tailscale.](29-after-welcome-device.png) |
+| ![network: No tailnet? Continue: same network only.](29-before-network-device.png) | ![network: n: no tailnet — use the LAN](29-after-network-device.png) |
+| ![gateway: Pick a tailnet peer, or type a host.](29-before-gateway-device.png) | ![gateway: Type the gateway's address.](29-after-gateway-device.png) |
+
+The Gateway before/after pair is the same Network → Gateway step: Enter on the
+before side, `n` on the after side. The after-side Welcome also shows the
+carried-over note when the wizard is opened over an adopted config:
+
+![welcome: kept the gateway this device was using: 192.168.50.153](29-after-adopted-welcome-device.png)
+
+That run had no `~/.config/tinyhermes/config.toml` and a legacy
+`~/.config/zeroagent/config.toml` with the previous build's gateway; the client
+wrote `~/.config/tinyhermes/config.toml` at **0600** before deciding
+`configured`, opened the chat instead of the wizard, and the `/setup` wizard
+then named the carried-over host:
+
+```
+$ stat -c '%a %U:%G' /tmp/th-29-adopt-home/.config/tinyhermes/config.toml
+600 pondycrane:pondycrane
+
+$ cat /tmp/th-29-adopt-home/.config/tinyhermes/config.toml
+[gateway]
+hosts       = ["selfhost.tailab9655.ts.net", "192.168.50.153"]
+user        = "pondycrane"
+ssh_key     = "~/.ssh/id_ed25519"
+hermes      = "/home/pondycrane/.local/bin/hermes"
+local_port  = 48630
+remote_port = 48629
+ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
+```
+
+The before side of the adoption note has no equivalent line; the note is new.
+The `lmao-light` device is the unit named in the issue; the captures above are
+from `lmao-dark` because `lmao-light` did not answer.
+
 ### Raw evidence
 
 The DoD claims are command outputs from the fix-round commit on the two hosts,
