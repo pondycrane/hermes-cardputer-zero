@@ -52,7 +52,7 @@ use tinyhermes_transport::setup::{
 };
 use tinyhermes_transport::{Event, Gateway, GatewayConfig, Reconnect, Tunnel};
 
-use crate::render::{draw, lines, picker_lines};
+use crate::render::{body_row_count, draw, input_row_count, lines, picker_lines};
 use crate::setup_render::{draw_setup, setup_lines};
 use crate::shell::ShellLink;
 
@@ -1137,6 +1137,10 @@ fn render_frame(
     } else {
         lines(model, fonts, text_w)
     };
+    // The strip may grow to three rows (issue #32): tell the model how many
+    // body rows this frame can show before reconciling the scroll anchor.
+    let strip_rows = input_row_count(model, fonts, PANEL_W);
+    model.set_body_rows(body_row_count(strip_rows, PANEL_H));
     model.sync_lines(ls.len());
     let blink = blink_tick() % 2 == 0;
     // the working pulse phase, from the status pulse's own clock (Python's

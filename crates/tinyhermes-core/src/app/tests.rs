@@ -424,6 +424,37 @@ fn the_viewport_holds_while_scrolled_up_and_follows_at_the_bottom() {
 }
 
 #[test]
+fn a_grown_input_strip_keeps_the_newest_rows_and_the_reader_in_place() {
+    // issue #32: the strip takes rows from the body. At the bottom the view
+    // follows the newest row; a reader in history holds the absolute row.
+    let (mut a, mut l) = app();
+    a.sync_lines(30);
+    assert_eq!(a.scroll_rows(), 0);
+    a.set_body_rows(8);
+    assert_eq!(a.body_rows, 8);
+    assert_eq!(a.anchor, 22, "the bottom followed the two rows the strip took");
+    a.sync_lines(31);
+    assert_eq!(a.anchor, 23);
+    assert_eq!(a.scroll_rows(), 0);
+
+    // Shrinking the strip back follows the bottom again.
+    a.set_body_rows(MAX_LINES);
+    assert_eq!(a.anchor, 21);
+    assert_eq!(a.scroll_rows(), 0);
+
+    // A reader in history holds the absolute row across the strip change.
+    a.sync_lines(50); // bottom 40
+    a.scroll_by(10);
+    assert_eq!(a.anchor, 30);
+    a.set_body_rows(8); // bottom 42
+    assert_eq!(a.anchor, 30, "scrolled-up viewport holds");
+    assert_eq!(a.scroll_rows(), 12);
+    // PageUp moves one current screen, not the full-panel ten.
+    a.key("KEY_PAGEUP", None, &mut l);
+    assert_eq!(a.scroll_rows(), 20);
+}
+
+#[test]
 fn load_transcript_keeps_the_conversation_above_a_tool_run() {
     let (mut a, _l) = app();
     let mut rows = vec![json!({"role": "user", "content": "why is sym empty?"})];
