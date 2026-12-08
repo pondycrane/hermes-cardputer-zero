@@ -4,7 +4,7 @@
 
 use super::*;
 use std::path::PathBuf;
-use tinyhermes_panel::theme;
+use tinyhermes_panel::{theme, PANEL_H, PANEL_W};
 use tinyhermes_core::app::{Pending, Session, State, Via};
 use tinyhermes_core::blocks::{Block, Kind, ToolStatus};
 
@@ -297,10 +297,13 @@ fn picker_rows_number_and_page() {
 
 #[test]
 fn core_and_panel_geometry_agree() {
-    // the model clamps scroll against core's MAX_LINES; the panel draws
-    // panel's. They are the same number or the two halves disagree.
+    // the model clamps scroll against core's MAX_LINES; the panel's
+    // full-body cap is the same number or the two halves disagree. A
+    // one-row strip must reproduce the old INPUT_H geometry exactly.
     assert_eq!(tinyhermes_core::app::MAX_LINES, MAX_LINES);
     assert_eq!(tinyhermes_core::app::PICKER_ROWS, PICKER_ROWS);
+    assert_eq!(body_row_count(1, PANEL_H), MAX_LINES);
+    assert_eq!(strip_height(1), INPUT_H);
     assert_eq!(tinyhermes_core::blocks::MAX_BLOCKS, 240);
     assert_eq!(tinyhermes_core::blocks::MAX_SCROLL, 200);
 }
@@ -348,6 +351,148 @@ fn draw_paints_the_frame_within_the_panel() {
 }
 
 #[test]
+fn a_long_prompt_composes_multiple_rows_with_its_head_visible() {
+    // The RED-first probe for issue #32: compose a prompt long enough to
+    // wrap, then draw it on the real 320x170 panel. The old strip kept only
+    // the tail of one row and dropped the head; this asserts the head is in
+    // the composed rows and the strip grew past one row.
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.input = "head-visible: the strip must wrap this prompt, not truncate its head. \
+                It is long enough to need more than one row on the 320 px panel."
+        .to_owned();
+    let (rows, hidden) = input_rows(&a, &fonts, PANEL_W);
+    assert!(!hidden, "the whole prompt fits inside the row cap");
+    assert!(
+        rows.len() > 1,
+        "the strip grew to more than one row instead of truncating: {rows:?}"
+    );
+    assert!(
+        rows[0].contains("head-visible"),
+        "the head of the prompt is present: {rows:?}"
+    );
+    assert!(rows.len() <= MAX_INPUT_ROWS, "the strip is capped: {rows:?}");
+
+    let strip_h = strip_height(rows.len());
+    let body = body_row_count(rows.len(), PANEL_H);
+    assert!(body < MAX_LINES, "the body yields rows to the grown strip");
+    a.set_body_rows(body);
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    a.sync_lines(ls.len());
+    let mut canvas = Canvas::filled(PANEL_W as usize, PANEL_H as usize, BG);
+    draw(&mut canvas, &a, &fonts, &ls, true, true);
+    assert_eq!(
+        canvas.get(0, PANEL_H - strip_h - 1),
+        RULE,
+        "the strip rule moved up with the grown strip"
+    );
+}
+
+#[test]
+fn input_past_the_cap_shows_the_tail_and_marks_hidden_rows() {
+    // A 200-char prompt wraps past the three-row cap: the last three rows
+    // stay, the head is hidden, and the prompt slot carries `…` so the
+    // reader knows rows are above (issue #32, point 3).
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.input = concat!(
+        "BEGIN-HIDDEN ",
+        "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike ",
+        "november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee ",
+        "zulu END-TAIL"
+    )
+    .to_owned();
+    let (rows, hidden) = input_rows(&a, &fonts, PANEL_W);
+    assert!(hidden, "the prompt is longer than the cap");
+    assert_eq!(rows.len(), MAX_INPUT_ROWS, "the strip stops at the cap");
+    assert!(
+        rows.last().unwrap().contains("END-TAIL"),
+        "the newest line is shown: {rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|r| r.contains("BEGIN-HIDDEN")),
+        "the head is above the cap: {rows:?}"
+    );
+
+    let strip_h = strip_height(rows.len());
+    let cap = body_row_count(rows.len(), PANEL_H);
+    a.set_body_rows(cap);
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    a.sync_lines(ls.len());
+    let mut canvas = Canvas::filled(PANEL_W as usize, PANEL_H as usize, BG);
+    draw(&mut canvas, &a, &fonts, &ls, true, true);
+    let rule_y = PANEL_H - strip_h - 1;
+    assert_eq!(canvas.get(0, rule_y), RULE);
+    let first_y = PANEL_H - strip_h + 1;
+    assert!(
+        (PAD_X..PAD_X + 12)
+            .any(|x| (first_y..first_y + LINE_H).any(|y| canvas.get(x, y) != PANEL)),
+        "the hidden-rows marker is drawn in the prompt slot"
+    );
+}
+
+#[test]
+fn the_caret_follows_the_last_wrapped_row_and_stays_inside() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.input =
+        "caret: follow the last wrapped row of this two-row prompt, inside the panel.".to_owned();
+    let (rows, hidden) = input_rows(&a, &fonts, PANEL_W);
+    assert!(!hidden);
+    assert_eq!(rows.len(), 2, "this prompt wraps to two rows: {rows:?}");
+
+    let strip_h = strip_height(rows.len());
+    a.set_body_rows(body_row_count(rows.len(), PANEL_H));
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    a.sync_lines(ls.len());
+    let mut canvas = Canvas::filled(PANEL_W as usize, PANEL_H as usize, BG);
+    draw(&mut canvas, &a, &fonts, &ls, true, true);
+    let prose = fonts.prose.px(PROSE_PX);
+    let last = rows.last().unwrap();
+    let cx = (PAD_X + 12 + prose.width(last) as i32).min(PANEL_W - 8);
+    let last_y = PANEL_H - strip_h + 1 + (rows.len() as i32 - 1) * LINE_H;
+    assert_eq!(canvas.get(cx + 2, last_y + 2), TEAL, "caret on the last row");
+    assert!(cx + 3 < PANEL_W, "caret stays inside the right edge");
+}
+
+#[test]
+fn the_body_yields_rows_to_a_grown_strip_and_stops_above_it() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.blocks = (0..20)
+        .map(|_| {
+            let mut b = Block::new(Kind::Agent);
+            b.set_text("body row");
+            b
+        })
+        .collect();
+    a.input = concat!(
+        "the strip takes three rows so the body loses two, and the newest ",
+        "transcript row must stay above the strip instead of overlapping it. ",
+        "This prompt is deliberately long enough to fill the cap."
+    )
+    .to_owned();
+    let (rows, _) = input_rows(&a, &fonts, PANEL_W);
+    let strip_h = strip_height(rows.len());
+    let cap = body_row_count(rows.len(), PANEL_H);
+    assert_eq!(cap, MAX_LINES - (rows.len() - 1));
+    let rule_y = PANEL_H - strip_h - 1;
+    assert!(BODY_Y + (cap as i32 - 1) * LINE_H < rule_y, "last row above the rule");
+    assert!(BODY_Y + cap as i32 * LINE_H > rule_y, "the next row would cross");
+
+    a.set_body_rows(cap);
+    let ls = lines(&a, &fonts, theme::TEXT_W);
+    a.sync_lines(ls.len());
+    assert_eq!(a.body_rows, cap);
+    assert_eq!(a.anchor, ls.len().saturating_sub(cap), "the newest row stays");
+    assert_eq!(a.scroll_rows(), 0);
+    let mut canvas = Canvas::filled(PANEL_W as usize, PANEL_H as usize, BG);
+    draw(&mut canvas, &a, &fonts, &ls, true, true);
+    assert_eq!(canvas.get(0, rule_y), RULE);
+    assert_eq!(canvas.get(0, rule_y + 1), PANEL);
+}
+
+#[test]
 fn scroll_indicator_reports_the_offset_from_the_bottom() {
     let fonts = FontStore::load();
     let mut a = app();
@@ -360,16 +505,27 @@ fn scroll_indicator_reports_the_offset_from_the_bottom() {
         .collect();
     let ls = lines(&a, &fonts, theme::TEXT_W);
     a.sync_lines(ls.len());
-    assert_eq!(scroll_indicator(&a, ls.len()), None, "at the bottom nothing is above");
+    assert_eq!(
+        scroll_indicator(&a, ls.len(), a.body_rows),
+        None,
+        "at the bottom nothing is above"
+    );
     a.anchor = 15;
     assert_eq!(
-        scroll_indicator(&a, ls.len()),
+        scroll_indicator(&a, ls.len(), a.body_rows),
         Some("↑ 15/30".to_owned()),
         "the indicator counts rows scrolled up from the bottom, out of the bounded scrollback"
     );
     a.anchor = 0;
-    assert_eq!(scroll_indicator(&a, ls.len()), Some("↑ 30/30".to_owned()));
-    assert_eq!(scroll_indicator(&a, 5), None, "a short transcript never scrolls");
+    assert_eq!(
+        scroll_indicator(&a, ls.len(), a.body_rows),
+        Some("↑ 30/30".to_owned())
+    );
+    assert_eq!(
+        scroll_indicator(&a, 5, a.body_rows),
+        None,
+        "a short transcript never scrolls"
+    );
 }
 
 // ── slash completion menu (issue #27) ──────────────────────────────────────

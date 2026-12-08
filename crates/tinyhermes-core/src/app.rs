@@ -26,7 +26,9 @@ pub const RESUME_TAIL: usize = 40;
 /// rows for a larger limit. A list at this size makes the absence of a row
 /// inconclusive — the resume's own `not_found` path decides.
 pub const PICKER_LIMIT: usize = 100;
-/// Transcript rows visible at once (`MAX_LINES`, the panel geometry).
+/// Maximum transcript rows visible at once (`MAX_LINES`, the full-panel
+/// geometry). The renderer reports the current [`App::body_rows`], which the
+/// input strip may reduce.
 pub const MAX_LINES: usize = 10;
 /// Body rows the resume picker keeps for its page hint (`PICKER_ROWS`).
 pub const PICKER_ROWS: usize = MAX_LINES - 1;
@@ -197,7 +199,7 @@ pub struct App {
     /// prefix (issue #27). Closed while a prompt or picker owns the keys.
     pub menu: Option<Menu>,
     /// First visible transcript row (absolute line index). At the bottom this
-    /// is `nlines - MAX_LINES`; while scrolled up it stays put as new rows
+    /// is `nlines - body_rows`; while scrolled up it stays put as new rows
     /// arrive (issue #21).
     pub anchor: usize,
     pub state: State,
@@ -215,6 +217,10 @@ pub struct App {
     /// The line count the renderer reported last frame; the scroll clamp
     /// reads it (Python sets `self.nlines` in `render`).
     pub nlines: usize,
+    /// Transcript rows the renderer can show this frame. The input strip may
+    /// grow to three rows (issue #32), so the scroll clamp uses this instead
+    /// of the full-panel [`MAX_LINES`].
+    pub body_rows: usize,
     /// Bumped on every structural change of `blocks` (reset, restore,
     /// trim), for the renderer's line cache.
     pub epoch: u64,
@@ -265,6 +271,7 @@ impl App {
             verbose: false,
             session: Session::default(),
             nlines: 0,
+            body_rows: MAX_LINES,
             epoch: 0,
             pending: None,
             pick: 0,
@@ -293,7 +300,25 @@ impl App {
     // ── viewport ───────────────────────────────────────────────────────
     /// The first visible row at the bottom of the transcript.
     fn bottom_anchor(&self) -> usize {
-        self.nlines.saturating_sub(MAX_LINES)
+        self.nlines.saturating_sub(self.body_rows)
+    }
+
+    /// Set the transcript row cap the renderer will draw this frame. Called
+    /// before [`Self::sync_lines`]; reconciles the anchor when the strip grew
+    /// or shrank, so a reader at the bottom keeps the newest row visible and
+    /// a reader scrolled up stays on the same absolute row (issue #32).
+    pub fn set_body_rows(&mut self, rows: usize) {
+        let rows = rows.clamp(1, MAX_LINES);
+        let old_max = self.nlines.saturating_sub(self.body_rows);
+        let was_bottom = self.anchor >= old_max;
+        self.body_rows = rows;
+        let max = self.nlines.saturating_sub(rows);
+        if was_bottom {
+            self.anchor = max;
+        } else {
+            let min = max.saturating_sub(crate::blocks::MAX_SCROLL);
+            self.anchor = self.anchor.clamp(min, max);
+        }
     }
 
     /// Jump back to the newest row (and keep following new rows).
@@ -307,10 +332,10 @@ impl App {
     /// the same absolute row, so a reply arriving while the reader is in
     /// history does not yank the screen (issue #21).
     pub fn sync_lines(&mut self, nlines: usize) {
-        let old_max = self.nlines.saturating_sub(MAX_LINES);
+        let old_max = self.nlines.saturating_sub(self.body_rows);
         let was_bottom = self.anchor >= old_max;
         self.nlines = nlines;
-        let max = nlines.saturating_sub(MAX_LINES);
+        let max = nlines.saturating_sub(self.body_rows);
         if was_bottom {
             self.anchor = max;
         } else {
@@ -321,14 +346,14 @@ impl App {
 
     /// Rows scrolled up from the bottom (`0` at the bottom).
     pub fn scroll_rows(&self) -> usize {
-        let max = self.nlines.saturating_sub(MAX_LINES);
+        let max = self.nlines.saturating_sub(self.body_rows);
         max.saturating_sub(self.anchor.min(max))
     }
 
     /// Move the viewport `up` rows (negative = down), clamped to the
     /// scrollback bounds.
     pub fn scroll_by(&mut self, up: i64) {
-        let max = self.nlines.saturating_sub(MAX_LINES);
+        let max = self.nlines.saturating_sub(self.body_rows);
         let min = max.saturating_sub(crate::blocks::MAX_SCROLL);
         let next = self.anchor as i64 - up;
         self.anchor = next.clamp(min as i64, max as i64) as usize;
@@ -1698,10 +1723,10 @@ impl App {
                 }
                 "KEY_UP" => self.scroll_by(1),
                 "KEY_DOWN" => self.scroll_by(-1),
-                "KEY_PAGEUP" => self.scroll_by(MAX_LINES as i64),
-                "KEY_PAGEDOWN" => self.scroll_by(-(MAX_LINES as i64)),
+                "KEY_PAGEUP" => self.scroll_by(self.body_rows as i64),
+                "KEY_PAGEDOWN" => self.scroll_by(-(self.body_rows as i64)),
                 "KEY_HOME" => {
-                    let max = self.nlines.saturating_sub(MAX_LINES);
+                    let max = self.nlines.saturating_sub(self.body_rows);
                     self.anchor = max.saturating_sub(crate::blocks::MAX_SCROLL);
                 }
                 "KEY_END" => self.to_bottom(),
