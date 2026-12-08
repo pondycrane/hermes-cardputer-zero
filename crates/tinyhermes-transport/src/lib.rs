@@ -155,4 +155,4 @@ pub fn urljoin(scheme: &str, netloc: &str, path: &str, query: &str, fragment: &s
 }
 
 /// The crate's version, for logs.
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = "0.1.1";

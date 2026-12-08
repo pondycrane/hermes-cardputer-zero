@@ -1,7 +1,7 @@
 {
   "app_name": "TinyHermes",
   "package_name": "tinyhermes",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "store": {
     "summary": "Chat with your Hermes agent from the Cardputer Zero",
     "description": "TinyHermes is a native Rust client for the Hermes Remote Gateway, built for the Cardputer Zero's 320x170 panel and keyboard.\n\n- First-run setup wizard on the panel: gateway hosts, SSH user, credential (keyless Tailscale SSH or a public key), remote hermes command, tailnet state, and a four-step live test. The defaults are neutral, so a fresh install is not pre-pointed at any particular machine.\n- Works under the launcher's sandbox out of the box: the client keeps its SSH key and known-hosts file in its own config directory, so a store install needs no Settings > Apps isolation switch.\n- Full agent sessions: streamed replies, reasoning, and tool calls kept to one row each, with failed tools shown in red\n- Approval and clarify prompts answered straight on the keyboard (pick 1-9, Enter; typed text answers a clarify)\n- Resume: sessions are remembered on the device and reattached on launch; /resume lists the last 100 sessions with paging\n- /new /resume /setup /help /quit, and a status bar with the session marker, model and context usage\n- Static musl binary: no Python, no dependencies to install\n\nRequires a Hermes Remote Gateway to connect to; the wizard configures the SSH tunnel and the WebSocket/JSON-RPC endpoint, then tests it end to end.\n\nTinyHermes is an independent, community-made project. It is not affiliated with, endorsed by, sponsored by or supported by Nous Research. \"Hermes\" and \"Hermes Agent\" are trademarks of Nous Research and are used here only to describe compatibility.",

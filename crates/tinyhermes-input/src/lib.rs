@@ -26,7 +26,7 @@ pub mod reader;
 pub mod signals;
 
 /// The crate's version, for the demo's HUD and logs.
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = "0.1.1";
 
 /// Test data: the device keymap (committed so the parser's tests run
 /// against the real thing, not a paraphrase) and the golden event files.

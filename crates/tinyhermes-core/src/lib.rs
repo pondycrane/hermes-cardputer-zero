@@ -15,4 +15,4 @@ pub mod text;
 pub mod transcript;
 
 /// The crate's version, for logs and the control socket.
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = "0.1.1";

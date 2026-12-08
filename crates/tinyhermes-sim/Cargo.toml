@@ -1,6 +1,6 @@
 [package]
 name = "tinyhermes-sim"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 description = "Host-side panel and control-socket stand-in so the suite runs without a device"
