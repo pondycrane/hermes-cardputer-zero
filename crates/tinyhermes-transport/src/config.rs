@@ -47,7 +47,11 @@ impl Default for GatewayConfig {
         GatewayConfig {
             hosts: Vec::new(),
             user: String::new(),
-            ssh_key: "~/.ssh/id_ed25519".to_string(),
+            // Issue #29 §3: the store's launch replaces `~/.ssh` with a
+            // tmpfs, so the key this client creates must live under the one
+            // directory the sandbox keeps writable. A device that still has
+            // the old `~/.ssh/id_ed25519` keeps using it (see `load_from`).
+            ssh_key: "~/.config/tinyhermes/id_ed25519".to_string(),
             hermes: "hermes".to_string(),
             local_port: 48630,
             remote_port: 48629,
@@ -120,6 +124,18 @@ impl GatewayConfig {
             }
         }
         apply_env(&mut cfg);
+        // Issue #29 §3: the default key is the sandbox-legal one, but an
+        // unsandboxed deployment that already has `~/.ssh/id_ed25519` keeps
+        // working without a reconfigure. Only the untouched default falls
+        // back; a key named by the file or the environment is authoritative.
+        let default_key = GatewayConfig::default().ssh_key;
+        if cfg.ssh_key == default_key && !Path::new(&expanduser(&cfg.ssh_key)).exists() {
+            if let Some(home) = env::var_os("HOME") {
+                if Path::new(&home).join(".ssh/id_ed25519").exists() {
+                    cfg.ssh_key = "~/.ssh/id_ed25519".to_string();
+                }
+            }
+        }
         cfg.configured = !is_neutral(&cfg);
         cfg
     }

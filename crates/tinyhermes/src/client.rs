@@ -28,7 +28,9 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use tinyhermes_core::app::{App as Model, Link, Reply, State};
-use tinyhermes_core::config::{log_path, lock_path, pidfile_path, DeviceConfig};
+use tinyhermes_core::config::{
+    legacy_gateway_path, log_path, lock_path, pidfile_path, DeviceConfig,
+};
 use tinyhermes_core::control::{log_line, InstanceLock};
 use tinyhermes_core::session::migrate_legacy;
 use tinyhermes_core::setup::{
@@ -45,8 +47,8 @@ use tinyhermes_panel::theme;
 use tinyhermes_panel::{PANEL_H, PANEL_W};
 use tinyhermes_transport::config::expanduser;
 use tinyhermes_transport::setup::{
-    config_path, probe_ssh, run_test_cancellable, tailnet_status, write_config, TailnetInfo,
-    TestReport,
+    adopt_legacy_gateway, config_path, probe_ssh, run_test_cancellable, tailnet_status, write_config,
+    TailnetInfo, TestReport,
 };
 use tinyhermes_transport::{Event, Gateway, GatewayConfig, Reconnect, Tunnel};
 
@@ -267,6 +269,9 @@ pub fn run() -> i32 {
     let mut metrics = Metrics::from_env();
     let args = parse_args();
     let dev = DeviceConfig::load();
+    // Adopt the previous client's gateway before deciding `configured`, so a
+    // store build recovers what the device has been using (issue #29 §4).
+    let carry_over = adopt_legacy_gateway(&config_path(), &legacy_gateway_path());
     let mut gw_cfg = GatewayConfig::load();
 
     // Adopt the Python client's last_session on first run, then read ours.
@@ -362,7 +367,8 @@ pub fn run() -> i32 {
     let mut setup: Option<Setup> = if gw_cfg.configured {
         None
     } else {
-        let s = setup_for(&gw_cfg, false);
+        let mut s = setup_for(&gw_cfg, false);
+        s.carry_over = carry_over.clone();
         spawn_tailnet(tx.clone());
         Some(s)
     };
@@ -550,6 +556,7 @@ pub fn run() -> i32 {
                 c.store(true, Ordering::SeqCst);
             }
             let mut s = setup_for(&gw_cfg, true);
+            s.carry_over = carry_over.clone();
             if gw_cfg.ssh_key == "/dev/null" {
                 s.credential = Credential::Keyless;
                 s.credential_ok = Some(true);

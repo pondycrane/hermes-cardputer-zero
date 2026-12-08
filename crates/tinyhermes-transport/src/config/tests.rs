@@ -83,6 +83,9 @@ fn defaults_are_neutral_for_a_first_run() {
     assert!(cfg.hosts.is_empty());
     assert_eq!(cfg.user, "");
     assert_eq!(cfg.hermes, "hermes");
+    // Issue #29 §3: the wizard's own key lives where the store launch keeps
+    // `~/.ssh` writable.
+    assert_eq!(cfg.ssh_key, "~/.config/tinyhermes/id_ed25519");
     assert!(!cfg.configured);
     assert!(is_neutral(&cfg));
 }
@@ -181,4 +184,43 @@ fn ensure_config_dir_child() {
         fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
         0o755
     );
+}
+
+#[test]
+fn a_legacy_ssh_key_is_still_read_when_it_exists() {
+    // Issue #29 §3: only the untouched default falls back to the old
+    // `~/.ssh/id_ed25519`; run it under a temp `$HOME` so the real one does
+    // not make the result depend on the test host.
+    let dir = temp_dir("legacy-key");
+    let home = dir.join("home");
+    fs::create_dir_all(home.join(".ssh")).unwrap();
+    fs::write(home.join(".ssh/id_ed25519"), "fixture").unwrap();
+    let config = dir.join("config.toml");
+    fs::write(
+        &config,
+        "[gateway]\nhosts = [\"gw\"]\nuser = \"me\"\nhermes = \"hermes\"\n",
+    )
+    .unwrap();
+    let exe = std::env::current_exe().expect("test binary");
+    let status = std::process::Command::new(exe)
+        .arg("--exact")
+        .arg("config::tests::legacy_ssh_key_child")
+        .arg("--nocapture")
+        .env("HOME", &home)
+        .env("TH_LEGACY_KEY_CHILD", "1")
+        .env("TH_CONFIG_PATH", &config)
+        .status()
+        .expect("run the child test");
+    assert!(status.success(), "child test failed");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn legacy_ssh_key_child() {
+    if std::env::var_os("TH_LEGACY_KEY_CHILD").is_none() {
+        return;
+    }
+    let path = std::env::var("TH_CONFIG_PATH").expect("config path");
+    let cfg = GatewayConfig::load_from(Some(path.as_str()));
+    assert_eq!(cfg.ssh_key, "~/.ssh/id_ed25519");
 }

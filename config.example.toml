@@ -23,7 +23,7 @@ ctl_sock = "/tmp/tinyhermes.sock"
 # commented block below; the wizard writes that shape.
 hosts       = []
 user        = ""
-ssh_key     = "~/.ssh/id_ed25519"
+ssh_key     = "~/.config/tinyhermes/id_ed25519"
 hermes      = "hermes"
 local_port  = 48630
 remote_port = 48629

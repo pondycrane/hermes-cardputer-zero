@@ -17,8 +17,8 @@ Before starting, have:
   the device's public key appended to the gateway's `authorized_keys`.
 
 The wizard never joins a tailnet and never edits the gateway. If you have only
-a LAN, continue past Network: the wizard says `same network only` and still
-writes a usable config.
+a LAN, choose `n: no tailnet — use the LAN` on Network (Enter does the same):
+the wizard says `same network only` and still writes a usable config.
 
 The wizard is also available later:
 
@@ -36,9 +36,9 @@ scroll horizontally with a caret.
 
 | Screen | Asks for | Enter |
 |---|---|---|
-| **Welcome** | what is required (a computer running Hermes, reachable over your network) | next |
-| **Network** | reads `tailscale status --json`; Running → `tailnet: <CurrentTailnet.Name> · N peers`; NeedsLogin → the `AuthURL`, `sudo tailscale up` and **Re-check** (`r`); no tailscale / Stopped → `same network only` | next |
-| **Gateway** | a tailnet peer picker (online first, `HostName · OS`, at most `PEER_ROWS` = 3 peer rows, then `+N more`) plus `type an address…`; picking stores the peer's MagicDNS name. A typed host is validated (non-empty, no `://`, no `/`) | pick / add, then next on an empty field |
+| **Welcome** | what is required (a computer running Hermes, reachable over your network); with no tailnet, `Works over your LAN with no Tailscale.` | next |
+| **Network** | reads `tailscale status --json`; Running → `tailnet: <CurrentTailnet.Name> · N peers`; NeedsLogin → the `AuthURL`, `sudo tailscale up` and **Re-check** (`r`), plus `n: skip login — use the LAN`; no tailscale / Stopped → `same network only` and the `n: no tailnet — use the LAN` choice | next (or `n`: use the LAN) |
+| **Gateway** | a tailnet peer picker (online first, `HostName · OS`, at most `PEER_ROWS` = 3 peer rows, then `+N more`) only when peers exist, plus `type an address…`; picking stores the peer's MagicDNS name. A typed host is validated (non-empty, no `://`, no `/`) | pick / add, then next on an empty field |
 | **SSH user** | the account on the gateway; defaults to `$USER`, editable | next |
 | **Credential** | the credential ladder (below), with the exact `authorized_keys` command in a scrollable view and the check result | re-check / continue |
 | **Hermes** | the remote `hermes` command; neutral default `hermes`, falls back to `~/.local/bin/hermes` when found | run the test |
@@ -50,7 +50,8 @@ host, then deselects a peer, then removes the selected host, then goes back. On
 **Welcome** from `/setup` it returns to the chat without saving. On a first run
 there is no chat to return to, so the note says `save or quit (Ctrl+C)`; the
 only exits are save or quit. `Ctrl+C` quits from any screen. On **Network**, `r`
-re-runs the probe without leaving the screen.
+re-runs the probe without leaving the screen, and `n` takes the LAN-only path
+when the tailnet is not running.
 
 ## What it writes
 
@@ -84,6 +85,32 @@ ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
 The loader matches the canonical `[gateway]` table; `[ gateway ]` (spaces) and
 `[[gateway]]` (array of tables) are not matched and are ignored, so a
 hand-edited variant is not round-tripped. The writer always emits `[gateway]`.
+
+### Carried-over config (issue #29)
+
+On first run, if `~/.config/tinyhermes/config.toml` (or `$ZERO_CONFIG`) does not
+exist and the previous Python client's `~/.config/zeroagent/config.toml` carries
+a usable `[gateway]`, the client writes that table into its own config at 0600
+**before deciding `configured`**. A store build therefore recovers the gateway
+the device has been using instead of reading as lost settings; an existing
+config is never overwritten. Welcome names the carried-over host
+(`kept the gateway this device was using: 192.168.50.153`) when `/setup` is
+opened in the same process that adopted the gateway; a later launch does not
+repeat the note, because adoption only runs when the config file is absent.
+
+The default `ssh_key` is now `~/.config/tinyhermes/id_ed25519`; a device that
+still has `~/.ssh/id_ed25519` keeps using it when the config leaves the key at
+its default, so an unsandboxed deployment keeps working without a reconfigure.
+
+The adopted `[gateway]` keeps the legacy `ssh_key` only when its expanded path
+exists; otherwise it writes the sandbox-legal default, so the adopted config
+and `/setup`'s advice name the same path. `/dev/null` (the keyless rung) exists
+and is kept. Under a store launch `~/.ssh` is a tmpfs, so a legacy key at
+`~/.ssh/id_ed25519` is absent: the adopted config names
+`~/.config/tinyhermes/id_ed25519`, and the first run still shows
+`hermes offline` / `ssh key ... missing` until `/setup` creates that key and
+its public half is authorized on the gateway. Adoption cannot create or
+authorize the key itself, so this first-run limitation stands.
 
 ## Credential ladder
 
@@ -294,6 +321,59 @@ ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
 The `Stopped` tailnet branch is not captured on the device: stopping
 `tailscaled` would take the device off the tailnet. It is unit-tested; the
 absent-tailscale branch above is the real LAN-only run.
+
+### Issue #29 evidence
+
+`8dfe1d0` is the change; the before side is `88d9646` (the PR #28 merge on
+`main`). Both sides are the same device (`lmao-dark`, `192.168.50.132`,
+320×170, standalone launch), with a temporary `HOME`/`ZERO_CONFIG` and
+`PATH=/tmp/nostail` holding only `ssh`, so `tailscale` is absent — the
+LAN-only scenario. The named device `lmao-light` was unreachable during this
+run (`No route to host`), so its hardware check is **NOT VERIFIED**; the
+captures below are from `lmao-dark`, a real Zero, not the named unit.
+
+| Before (`88d9646`) | After (`8dfe1d0`) |
+|---|---|
+| ![welcome: Tailnet: no tailnet · same network only, no LAN line](29-before-welcome-device.png) | ![welcome: Works over your LAN with no Tailscale.](29-after-welcome-device.png) |
+| ![network: No tailnet? Continue: same network only.](29-before-network-device.png) | ![network: n: no tailnet — use the LAN](29-after-network-device.png) |
+| ![gateway: Pick a tailnet peer, or type a host.](29-before-gateway-device.png) | ![gateway: Type the gateway's address.](29-after-gateway-device.png) |
+
+The Gateway before/after pair is the same Network → Gateway step: Enter on the
+before side, `n` on the after side. The after-side Welcome also shows the
+carried-over note when `/setup` is opened in the same launch that adopted the
+config:
+
+![welcome: kept the gateway this device was using: 192.168.50.153](29-after-adopted-welcome-device.png)
+
+That run had no `~/.config/tinyhermes/config.toml` and a legacy
+`~/.config/zeroagent/config.toml` with the previous build's gateway; the client
+wrote `~/.config/tinyhermes/config.toml` at **0600** before deciding
+`configured`, opened the chat instead of the wizard, and the `/setup` wizard
+then named the carried-over host. The chat itself was **`hermes offline`**: the
+adopted `~/.ssh/id_ed25519` did not exist under the temporary `HOME`, so the
+frame was the dead screen issue #29 §3 describes, not a working chat. The
+sample below is from that pre-fix run; the fix now writes
+`~/.config/tinyhermes/id_ed25519` when the legacy key is absent (see
+"Carried-over config" above):
+
+```
+$ stat -c '%a %U:%G' /tmp/th-29-adopt-home/.config/tinyhermes/config.toml
+600 pondycrane:pondycrane
+
+$ cat /tmp/th-29-adopt-home/.config/tinyhermes/config.toml
+[gateway]
+hosts       = ["selfhost.tailab9655.ts.net", "192.168.50.153"]
+user        = "pondycrane"
+ssh_key     = "~/.ssh/id_ed25519"
+hermes      = "/home/pondycrane/.local/bin/hermes"
+local_port  = 48630
+remote_port = 48629
+ssh_ctl     = "/tmp/tinyhermes-ssh.sock"
+```
+
+The before side of the adoption note has no equivalent line; the note is new.
+The `lmao-light` device is the unit named in the issue; the captures above are
+from `lmao-dark` because `lmao-light` did not answer.
 
 ### Raw evidence
 

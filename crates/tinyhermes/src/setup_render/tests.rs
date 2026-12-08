@@ -83,6 +83,10 @@ fn a_stopped_tailnet_still_offers_the_lan_path() {
     };
     let t = texts(&s);
     assert!(t.iter().any(|l| l.contains("same network only")), "{t:?}");
+    assert!(
+        t.iter().any(|l| l == "n: no tailnet — use the LAN"),
+        "the LAN-only choice is a visible row: {t:?}"
+    );
     assert!(!t.iter().any(|l| l.contains("run:")), "{t:?}");
 }
 
@@ -233,4 +237,85 @@ fn draw_setup_paints_the_bars_and_stays_in_bounds() {
     assert_eq!(canvas.get(0, PANEL_H - 1), PANEL);
     assert_eq!(canvas.get(0, TOP_H), RULE);
     assert_eq!(canvas.get(0, PANEL_H - INPUT_H - 1), RULE);
+}
+
+#[test]
+fn welcome_says_the_lan_works_without_tailscale_only_when_it_is_down() {
+    // Issue #29 §2: one conditional line, for Unavailable and Stopped only.
+    for tailnet in [
+        Tailnet::Unavailable {
+            detail: "tailscale: command not found".to_string(),
+        },
+        Tailnet::Stopped {
+            state: "Stopped".to_string(),
+        },
+    ] {
+        let mut s = wizard();
+        s.tailnet = tailnet;
+        let t = texts(&s);
+        assert!(
+            t.iter().any(|l| l == "Works over your LAN with no Tailscale."),
+            "{t:?}"
+        );
+    }
+    for tailnet in [
+        Tailnet::Running {
+            name: "lmao-dark".to_string(),
+            peers: Vec::new(),
+        },
+        Tailnet::NeedsLogin {
+            auth_url: "https://login.example".to_string(),
+        },
+    ] {
+        let mut s = wizard();
+        s.tailnet = tailnet;
+        let t = texts(&s);
+        assert!(!t.iter().any(|l| l.contains("no Tailscale")), "{t:?}");
+    }
+}
+
+#[test]
+fn welcome_shows_the_adopted_gateway() {
+    let mut s = wizard();
+    s.carry_over = Some("192.168.50.153".to_string());
+    let t = texts(&s);
+    assert!(
+        t.iter()
+            .any(|l| l == "kept the gateway this device was using: 192.168.50.153"),
+        "{t:?}"
+    );
+}
+
+#[test]
+fn gateway_without_peers_asks_for_the_address_and_names_no_peer() {
+    // Issue #29 §1/§5(a): with no peers the header is the address
+    // instruction, not a demand for a tailnet peer.
+    let mut s = wizard();
+    s.step = Step::Gateway;
+    s.tailnet = Tailnet::Unavailable {
+        detail: "tailscale: command not found".to_string(),
+    };
+    let t = texts(&s);
+    assert_eq!(
+        t.first().map(String::as_str),
+        Some("Type the gateway's address."),
+        "{t:?}"
+    );
+    assert!(!t.iter().any(|l| l.contains("peer")), "{t:?}");
+}
+
+#[test]
+fn gateway_with_peers_still_offers_the_pick() {
+    let mut s = wizard();
+    s.step = Step::Gateway;
+    s.tailnet = Tailnet::Running {
+        name: "lmao-dark".to_string(),
+        peers: vec![peer("gw", "linux", true, "gw.lmao-dark.ts.net")],
+    };
+    let t = texts(&s);
+    assert_eq!(
+        t.first().map(String::as_str),
+        Some("Type the gateway's address, or pick a peer."),
+        "{t:?}"
+    );
 }

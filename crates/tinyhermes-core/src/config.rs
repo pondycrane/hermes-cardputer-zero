@@ -100,6 +100,13 @@ pub fn legacy_last_session_path() -> PathBuf {
     home().join(".config/zeroagent/last_session")
 }
 
+/// The Python client's deployment file, whose `[gateway]` is adopted on
+/// first run by `tinyhermes_transport::setup::adopt_legacy_gateway`
+/// (issue #29 §4).
+pub fn legacy_gateway_path() -> PathBuf {
+    home().join(".config/zeroagent/config.toml")
+}
+
 /// The single-writer lock, alongside the control socket
 /// (`/tmp/tinyhermes.sock.lock`).
 pub fn lock_path(ctl_sock: &str) -> String {

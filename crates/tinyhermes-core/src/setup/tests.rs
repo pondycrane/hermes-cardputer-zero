@@ -100,6 +100,39 @@ fn a_stopped_or_absent_tailnet_says_same_network_only_and_advances() {
 }
 
 #[test]
+fn the_lan_only_choice_is_reachable_without_a_tailnet() {
+    // Issue #29 §1/§5(b): `n` is the explicit LAN-only choice on the
+    // Network screen, and it advances exactly like Enter when the tailnet
+    // is absent or stopped.
+    for tailnet in [
+        Tailnet::Unavailable {
+            detail: "tailscale: command not found".to_string(),
+        },
+        Tailnet::Stopped {
+            state: "Stopped".to_string(),
+        },
+    ] {
+        let mut s = wizard();
+        s.step = Step::Network;
+        s.apply(Event::Tailnet(tailnet));
+        assert_eq!(s.key("", Some('n')), Action::None);
+        assert_eq!(s.step, Step::Gateway);
+    }
+}
+
+#[test]
+fn the_lan_only_key_does_not_skip_a_running_tailnet() {
+    let mut s = wizard();
+    s.step = Step::Network;
+    s.apply(Event::Tailnet(Tailnet::Running {
+        name: "lmao-dark".to_string(),
+        peers: Vec::new(),
+    }));
+    assert_eq!(s.key("", Some('n')), Action::None);
+    assert_eq!(s.step, Step::Network);
+}
+
+#[test]
 fn the_network_screens_r_key_re_runs_the_tailnet_probe() {
     let mut s = wizard();
     s.step = Step::Network;
