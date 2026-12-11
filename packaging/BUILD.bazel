@@ -73,7 +73,7 @@ pkg_tar(
 pkg_deb(
     name = "tinyhermes_deb",
     package = "tinyhermes",
-    version = "0.1.0-1",
+    version = "0.1.1-1",
     architecture = "arm64",
     maintainer = "pondycrane <pondycrane@gmail.com>",
     # The accepted-package precedent (clawputer, card-pi): the launcher's own

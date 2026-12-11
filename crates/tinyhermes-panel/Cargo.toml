@@ -1,6 +1,6 @@
 [package]
 name = "tinyhermes-panel"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 description = "RGB565 canvas, glyph raster, layout and dirty-row flush for the Cardputer Zero panel"
