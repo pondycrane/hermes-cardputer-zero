@@ -86,6 +86,14 @@ pub struct WebSocket {
     /// §5.4 lets a peer interleave control frames between fragments, and
     /// losing the state here would abort the message as a protocol error.
     assembling: Option<(u8, Vec<u8>)>,
+    /// Bytes already read off the socket but not yet consumed as a frame.
+    /// Kept so a read timeout (the reader's 250 ms tick) that lands MID-frame
+    /// does not throw away what already arrived: losing those bytes desyncs
+    /// the stream, and the next parse then starts inside a payload — which
+    /// surfaces as a bogus "reserved opcode". A high-latency link (cellular
+    /// over a tunnel) splits frames across segments routinely, so this is not
+    /// a corner case off-LAN.
+    buf: Vec<u8>,
 }
 
 impl WebSocket {
@@ -119,6 +127,7 @@ impl WebSocket {
             stream,
             subprotocol: None,
             assembling: None,
+            buf: Vec::new(),
         };
         ws.handshake(host, port, path_and_query, protocols)?;
         Ok(ws)
@@ -342,42 +351,92 @@ impl WebSocket {
     }
 
     /// Read one raw frame's `(fin, opcode, payload)`.
+    ///
+    /// Bytes accumulate in [`WebSocket::buf`], so a read timeout that lands in
+    /// the middle of a frame keeps what already arrived instead of discarding
+    /// it; the next call resumes at the same offset. `read_exact` would have
+    /// consumed the partial frame and left the stream desynced.
     fn read_raw(&mut self) -> Result<(bool, u8, Vec<u8>), WsError> {
-        let head = self.read_exact_n(2)?;
-        let fin = head[0] & 0x80 != 0;
-        let opcode = head[0] & 0x0f;
-        let masked = head[1] & 0x80 != 0; // a server MUST NOT mask; tolerate it anyway
-        let mut len: u64 = (head[1] & 0x7f) as u64;
-        if len == 126 {
-            let ext = self.read_exact_n(2)?;
-            len = u16::from_be_bytes([ext[0], ext[1]]) as u64;
-        } else if len == 127 {
-            let ext = self.read_exact_n(8)?;
-            let mut arr = [0u8; 8];
-            arr.copy_from_slice(&ext);
-            len = u64::from_be_bytes(arr);
+        loop {
+            if let Some(frame) = self.take_frame()? {
+                return Ok(frame);
+            }
+            let mut chunk = [0u8; 16 * 1024];
+            match self.stream.read(&mut chunk) {
+                Ok(0) => {
+                    return Err(WsError::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "peer closed mid-frame",
+                    )))
+                }
+                Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::WouldBlock
+                        || e.kind() == std::io::ErrorKind::TimedOut =>
+                {
+                    // The caller's tick, with the buffer left intact.
+                    return Err(WsError::Io(e));
+                }
+                Err(e) => return Err(WsError::Io(e)),
+            }
         }
-        if len > MAX_FRAME as u64 {
-            return Err(WsError::FrameTooLarge);
-        }
-        let mask = if masked {
-            Some(self.read_exact_n(4)?)
-        } else {
-            None
+    }
+
+    /// Parse one complete frame out of the buffer, consuming exactly its
+    /// bytes. `Ok(None)` means "not all of it has arrived yet".
+    fn take_frame(&mut self) -> Result<Option<(bool, u8, Vec<u8>)>, WsError> {
+        let (fin, opcode, mask, at, len) = {
+            let b = &self.buf;
+            if b.len() < 2 {
+                return Ok(None);
+            }
+            let fin = b[0] & 0x80 != 0;
+            let opcode = b[0] & 0x0f;
+            let masked = b[1] & 0x80 != 0;
+            let mut len = (b[1] & 0x7f) as u64;
+            let mut at = 2usize;
+            if len == 126 {
+                if b.len() < at + 2 {
+                    return Ok(None);
+                }
+                len = u16::from_be_bytes([b[at], b[at + 1]]) as u64;
+                at += 2;
+            } else if len == 127 {
+                if b.len() < at + 8 {
+                    return Ok(None);
+                }
+                let mut arr = [0u8; 8];
+                arr.copy_from_slice(&b[at..at + 8]);
+                len = u64::from_be_bytes(arr);
+                at += 8;
+            }
+            if len > MAX_FRAME as u64 {
+                return Err(WsError::FrameTooLarge);
+            }
+            let mask = if masked {
+                if b.len() < at + 4 {
+                    return Ok(None);
+                }
+                let m = [b[at], b[at + 1], b[at + 2], b[at + 3]];
+                at += 4;
+                Some(m)
+            } else {
+                None
+            };
+            (fin, opcode, mask, at, len)
         };
-        let mut payload = self.read_exact_n(len as usize)?;
+        let end = at + len as usize;
+        if self.buf.len() < end {
+            return Ok(None);
+        }
+        let mut payload = self.buf[at..end].to_vec();
         if let Some(m) = mask {
             for (i, b) in payload.iter_mut().enumerate() {
                 *b ^= m[i % 4];
             }
         }
-        Ok((fin, opcode, payload))
-    }
-
-    fn read_exact_n(&mut self, n: usize) -> Result<Vec<u8>, WsError> {
-        let mut out = vec![0u8; n];
-        self.stream.read_exact(&mut out)?;
-        Ok(out)
+        self.buf.drain(..end);
+        Ok(Some((fin, opcode, payload)))
     }
 
     /// The raw stream, for a caller that must set timeouts or clone it.
@@ -392,6 +451,7 @@ impl WebSocket {
             stream,
             subprotocol,
             assembling: None,
+            buf: Vec::new(),
         }
     }
 

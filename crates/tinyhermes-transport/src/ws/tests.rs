@@ -97,6 +97,57 @@ fn server_write_frame(stream: &mut std::net::TcpStream, fin: bool, opcode: u8, p
 }
 
 #[test]
+fn a_frame_dribbled_slower_than_the_reader_tick_is_not_lost() {
+    // Off-LAN (cellular, ~70 ms RTT through the tunnel) a frame can arrive in
+    // more than one TCP segment. The reader sets a 250 ms read timeout so it
+    // can run its watchdog and keepalive between frames; a timeout that lands
+    // MID-frame must not discard the bytes already read, or the next parse
+    // starts inside a payload and surfaces as "reserved opcode".
+    const PORT: u16 = 18431;
+    let payload = b"{\"jsonrpc\":\"2.0\",\"method\":\"event\"}";
+    with_server_on(PORT, &[], |mut stream| {
+        let mut frame = Vec::new();
+        frame.push(0x81);
+        frame.push(payload.len() as u8);
+        frame.extend_from_slice(payload);
+        let (head, tail) = frame.split_at(4);
+        stream.write_all(head).unwrap();
+        stream.flush().unwrap();
+        thread::sleep(std::time::Duration::from_millis(400)); // > READER_TICK
+        stream.write_all(tail).unwrap();
+        stream.flush().unwrap();
+        thread::sleep(std::time::Duration::from_millis(300));
+    });
+
+    let mut ws = WebSocket::connect("127.0.0.1", PORT, "/", &[]).unwrap();
+    ws.stream()
+        .set_read_timeout(Some(std::time::Duration::from_millis(250)))
+        .unwrap();
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
+    let mut got: Option<String> = None;
+    while std::time::Instant::now() < deadline {
+        match ws.read() {
+            Ok(Frame::Text(t)) => {
+                got = Some(t);
+                break;
+            }
+            Ok(_) => {}
+            // Exactly the reader loop's discipline: a quiet lane, retry.
+            Err(WsError::Io(e))
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut => {}
+            Err(e) => panic!("reader desynced on a dribbled frame: {e}"),
+        }
+    }
+    assert_eq!(
+        got.as_deref(),
+        Some(std::str::from_utf8(payload).unwrap()),
+        "the frame that arrived in two segments was lost or mis-parsed"
+    );
+}
+
+#[test]
 fn sha1_matches_the_known_vectors() {
     let hex = |d: &[u8]| d.iter().map(|b| format!("{:02x}", b)).collect::<String>();
     // the digest three independent tools agree on (hashlib, openssl, coreutils)
