@@ -33,6 +33,11 @@ use crate::ws::{Frame, WebSocket};
 /// The 10 s watchdog (zeroagent `RESUME_TIMEOUT = 10.0`): a session request
 /// that is not answered in time fires [`Event::Timeout`].
 pub const RESUME_TIMEOUT: Duration = Duration::from_secs(10);
+/// The startup resume-check's stored-list page size: the gateway's measured
+/// ceiling (200; no limit returns 200 and `limit` 500 is `invalid_params`).
+/// It matches the picker's `PICKER_LIMIT`, so `resume_checked`'s "a full
+/// page is inconclusive" rule holds for the check as well (issue #38).
+const STORED_LIST_LIMIT: usize = 200;
 /// Ping interval (zeroagent's `websockets.connect(ping_interval=20)`).
 const PING_INTERVAL: Duration = Duration::from_secs(20);
 /// Ping timeout (the Python client's `ping_timeout` default): a keepalive
@@ -332,7 +337,7 @@ impl Gateway {
         let rid = if last.is_some() {
             self.call_armed(
                 "session.list",
-                json!({"scope": "stored", "limit": 100, "picker": true}),
+                json!({"scope": "stored", "limit": STORED_LIST_LIMIT, "picker": true}),
                 "check",
                 None,
             )

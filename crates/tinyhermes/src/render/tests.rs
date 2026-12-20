@@ -280,19 +280,103 @@ fn picker_rows_number_and_page() {
     a.picker = Some(rows);
     a.state = State::Pick;
     let ls = picker_lines(&a, &fonts, theme::TEXT_W);
-    assert_eq!(ls.len(), PICKER_ROWS + 1, "9 rows + the page hint");
-    assert!(ls[0].text.starts_with("1. t0 · 0 msgs"), "{:?}", ls[0].text);
-    assert!(ls[8].text.starts_with("9. t8 · 8 msgs"));
+    assert_eq!(ls.len(), PICKER_ROWS + 1, "9 rows + the count hint");
+    assert!(
+        ls[0].text.starts_with("1. t0 · — · 0 msgs"),
+        "a missing timestamp is not 'now': {:?}",
+        ls[0].text
+    );
+    assert!(ls[8].text.starts_with("9. t8 · — · 8 msgs"), "{:?}", ls[8].text);
     assert!(ls[9].text.contains("page 1/2 · 12 sessions"), "{:?}", ls[9].text);
     assert_eq!(ls[0].color, TEAL, "row 0 is picked");
     a.picker_page = PICKER_ROWS;
     a.pick = PICKER_ROWS;
     let ls = picker_lines(&a, &fonts, theme::TEXT_W);
     assert_eq!(ls.len(), 4, "the last page has 3 rows + the hint");
-    assert!(ls[0].text.starts_with("1. t9 · 9 msgs"), "{:?}", ls[0].text);
+    assert!(ls[0].text.starts_with("1. t9 · — · 9 msgs"), "{:?}", ls[0].text);
     assert_eq!(ls[0].color, TEAL, "the highlight follows the pick to page 2");
     assert!(ls[1].color == FG, "unpicked rows stay bright");
     assert!(ls[3].text.contains("page 2/2"), "{:?}", ls[3].text);
+}
+
+#[test]
+fn picker_label_carries_recency_and_fits() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64();
+    a.picker = Some(vec![
+        serde_json::json!({"id": "s-new", "title": "Fleet Notify", "message_count": 64,
+                           "last_active_at": now - 7_200.0}),
+        serde_json::json!({"id": "s-old", "title": "Off-LAN connectivity check", "message_count": 2,
+                           "last_active_at": now - 10.0 * 86_400.0}),
+        serde_json::json!({"id": "s-none", "title": "no timestamp", "message_count": 1}),
+    ]);
+    a.state = State::Pick;
+    let ls = picker_lines(&a, &fonts, theme::TEXT_W);
+    assert_eq!(ls.len(), 4, "3 rows + the count hint");
+    assert!(
+        ls[0].text.contains("Fleet Notify") && ls[0].text.contains("2h"),
+        "recent rows show an age: {:?}",
+        ls[0].text
+    );
+    let rec = ls[1].text.split(" · ").nth(1).unwrap_or_default();
+    assert!(
+        rec.contains(' ') && rec.chars().next().is_some_and(|c| c.is_ascii_uppercase()),
+        "an old row shows its UTC day, not an age: {:?}",
+        rec
+    );
+    assert!(
+        ls[2].text.contains("—"),
+        "a missing timestamp is not 'now': {:?}",
+        ls[2].text
+    );
+    let small = fonts.small.px(SMALL_PX);
+    for line in &ls {
+        assert!(
+            small.width(&line.text) <= theme::TEXT_W as f64 + 0.5,
+            "overflows the panel: {:?}",
+            line.text
+        );
+    }
+    assert!(ls[3].text.contains("3 sessions"), "{:?}", ls[3].text);
+}
+
+#[test]
+fn picker_hint_marks_a_capped_page() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    let rows: Vec<serde_json::Value> = (0..12)
+        .map(|i| serde_json::json!({"id": format!("s{i}"), "title": format!("t{i}"), "message_count": 1}))
+        .collect();
+    a.picker = Some(rows);
+    a.state = State::Pick;
+    a.picker_capped = true;
+    let ls = picker_lines(&a, &fonts, theme::TEXT_W);
+    assert!(
+        ls.last().unwrap().text.contains("capped at 200"),
+        "a capped page says it is a subset: {:?}",
+        ls.last().unwrap().text
+    );
+}
+
+#[test]
+fn picker_filter_empty_result_says_no_matches_not_gone() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.picker = Some(Vec::new());
+    a.picker_filter = "zzz".to_owned();
+    a.state = State::Pick;
+    let ls = picker_lines(&a, &fonts, theme::TEXT_W);
+    assert_eq!(ls.len(), 1);
+    assert!(
+        ls[0].text.contains("no matches for \"zzz\""),
+        "{:?}",
+        ls[0].text
+    );
+    assert!(!ls[0].text.contains("no stored sessions"));
 }
 
 #[test]
@@ -316,10 +400,11 @@ fn the_dead_screen_offers_the_setup_key() {
     a.state = State::Idle;
     assert_eq!(input_hint(&a), "ask hermes… · tab: details");
     a.picker = Some(Vec::new());
-    assert_eq!(input_hint(&a), "pick 1-9, Enter · tab: details");
-    // the Tab toggle's own label flips with the transcript mode (#21)
+    assert_eq!(input_hint(&a), "type to filter · Enter resume · Esc cancel");
+    // The picker swallows Tab, so its hint does not flip with the transcript
+    // mode (issue #38).
     a.verbose = true;
-    assert_eq!(input_hint(&a), "pick 1-9, Enter · tab: quiet");
+    assert_eq!(input_hint(&a), "type to filter · Enter resume · Esc cancel");
     a.picker = None;
     assert_eq!(input_hint(&a), "ask hermes… · tab: quiet");
     // the dead screen keeps its setup key in either mode

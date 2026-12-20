@@ -568,6 +568,12 @@ pub fn run() -> i32 {
             dirty = true;
             full = true;
         }
+        // The picker's filter re-issues session.list once typing pauses
+        // (issue #38); a request already in flight blocks a second one, so a
+        // keystroke burst is one request and replies cannot reorder.
+        if !paused {
+            model.poll_picker_filter(&mut glue);
+        }
         if !paused {
             let tick = blink_tick();
             if tick != last_tick {

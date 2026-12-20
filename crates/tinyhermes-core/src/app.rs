@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -22,10 +22,19 @@ use crate::session::{clear_last_session, read_last_session, remember_session, se
 /// and keeps first paint fast. A consecutive run of tool rows counts as one
 /// slot.
 pub const RESUME_TAIL: usize = 40;
-/// `session.list` rows asked for (`PICKER_LIMIT`): the gateway returns 0
-/// rows for a larger limit. A list at this size makes the absence of a row
+/// `session.list` rows asked for (`PICKER_LIMIT`): the gateway's measured
+/// ceiling is 200 rows (no limit returns 200; `limit` 500 is
+/// `invalid_params`). A page at this size makes the absence of a row
 /// inconclusive — the resume's own `not_found` path decides.
-pub const PICKER_LIMIT: usize = 100;
+pub const PICKER_LIMIT: usize = 200;
+/// Longest filter text the gateway accepts as `query` (201 characters is
+/// `invalid_params` with `field: "query"`), so the picker stops taking
+/// letters here instead of turning a long paste into a request error.
+pub const PICKER_QUERY_MAX: usize = 200;
+/// Idle time after the last filter key before the picker re-issues
+/// `session.list` with `query` (issue #38): a typed word is one request,
+/// not one per letter.
+pub const PICKER_DEBOUNCE: Duration = Duration::from_millis(250);
 /// Maximum transcript rows visible at once (`MAX_LINES`, the full-panel
 /// geometry). The renderer reports the current [`App::body_rows`], which the
 /// input strip may reduce.
@@ -231,6 +240,19 @@ pub struct App {
     /// `session.list` rows while /resume is open.
     pub picker: Option<Vec<Value>>,
     pub picker_page: usize,
+    /// The picker's search text (issue #38): letters typed while it is open
+    /// narrow the list through `session.list`'s `query`, not by filtering the
+    /// page already in hand.
+    pub picker_filter: String,
+    /// The `query` the current picker listing was issued with; empty means
+    /// the plain stored listing.
+    picker_query: String,
+    /// When the filter last changed; [`PICKER_DEBOUNCE`] is measured from
+    /// here so a word is one request.
+    picker_filter_at: Instant,
+    /// The last picker reply filled [`PICKER_LIMIT`] rows: this is a capped
+    /// page, not the whole store, and the hint must say so.
+    pub picker_capped: bool,
     /// A `session.list` round-trip is outstanding; Esc cancels the wait and
     /// a late reply is dropped.
     pub await_list: bool,
@@ -277,6 +299,10 @@ impl App {
             pick: 0,
             picker: None,
             picker_page: 0,
+            picker_filter: String::new(),
+            picker_query: String::new(),
+            picker_filter_at: Instant::now(),
+            picker_capped: false,
             await_list: false,
             resume_check: None,
             last_session,
@@ -415,6 +441,20 @@ impl App {
         }
     }
 
+    /// Drop the picker and its search state. Clearing `await_list` means a
+    /// list reply still on the wire is dropped, not painted over whatever
+    /// replaced the picker.
+    fn close_picker(&mut self) {
+        self.picker = None;
+        self.pick = 0;
+        self.picker_page = 0;
+        self.picker_filter.clear();
+        self.picker_query.clear();
+        self.picker_filter_at = Instant::now();
+        self.picker_capped = false;
+        self.await_list = false;
+    }
+
     /// Drop every row of the current session (before a new session paints).
     pub fn reset_transcript(&mut self) {
         self.blocks.clear();
@@ -423,12 +463,9 @@ impl App {
         self.turn_id = None;
         self.seg_off.clear();
         self.to_bottom();
-        self.picker = None;
-        self.picker_page = 0;
-        self.pick = 0;
         // A new session takes over; an outstanding /resume list reply must
         // not pop a picker over it when it finally lands.
-        self.await_list = false;
+        self.close_picker();
         self.epoch += 1;
     }
 
@@ -703,7 +740,7 @@ impl App {
                 link.reconnect();
             }
             "list" => {
-                self.await_list = false;
+                self.close_picker();
                 self.note_err("session list timed out");
                 self.state = State::Idle;
             }
@@ -722,13 +759,23 @@ impl App {
         link.set_session(None, None, false);
     }
 
-    /// Show the /resume picker from a `session.list` reply: rows with an id,
-    /// minus the current session's two ids.
+    /// Show the /resume picker from a `session.list` reply.
+    ///
+    /// Projection (issue #38): rows with an id, minus the current session's
+    /// two ids; sessions with no conversation (`message_count == 0`, the
+    /// cron-created rows that crowd the page) are hidden; the rest is sorted
+    /// newest-active first with a visible recency. The gateway already
+    /// returns last-active descending, but sorting here keeps the rule
+    /// explicit and survives an order change; `started_at` is the fallback,
+    /// the store id breaks ties, and a missing timestamp sorts last instead
+    /// of masquerading as "now".
     pub fn show_picker(&mut self, res: &Value) {
         // The picker owns the keys now; no completion menu may sit over it.
         self.menu = None;
-        let rows = res.get("sessions").and_then(Value::as_array);
-        let mut rows: Vec<Value> = rows
+        let sessions = res.get("sessions").and_then(Value::as_array);
+        let fetched = sessions.map_or(0, Vec::len);
+        let filtered = !self.picker_filter.is_empty();
+        let mut rows: Vec<Value> = sessions
             .map(|a| {
                 a.iter()
                     .filter(|r| {
@@ -744,9 +791,43 @@ impl App {
                     .collect()
             })
             .unwrap_or_default();
+        // A session with no messages has no transcript to resume; a row
+        // whose count is unknown is kept — it is not evidence of an empty
+        // session.
+        rows.retain(|r| {
+            !matches!(r.get("message_count"), Some(Value::Number(n)) if n.as_u64() == Some(0))
+        });
+        rows.sort_by(|a, b| {
+            let ta = row_active_at(a).unwrap_or(f64::NEG_INFINITY);
+            let tb = row_active_at(b).unwrap_or(f64::NEG_INFINITY);
+            tb.partial_cmp(&ta)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| {
+                    session_row_sid(a)
+                        .unwrap_or_default()
+                        .cmp(session_row_sid(b).unwrap_or_default())
+                })
+        });
+        self.picker_capped = fetched >= PICKER_LIMIT;
         if rows.is_empty() {
-            self.note_err("no stored sessions");
-            self.state = State::Idle;
+            if filtered {
+                // Keep the picker open on an empty result so Backspace can
+                // widen the search: "no matches" is not "your sessions are
+                // gone", and the note must not replace the filter line.
+                self.picker = Some(Vec::new());
+                self.pick = 0;
+                self.picker_page = 0;
+                self.to_bottom();
+                self.state = State::Pick;
+            } else {
+                self.close_picker();
+                self.state = State::Idle;
+                self.note_err(if fetched == 0 {
+                    "no stored sessions"
+                } else {
+                    "no sessions with messages"
+                });
+            }
             return;
         }
         rows.shrink_to_fit();
@@ -757,8 +838,35 @@ impl App {
         self.state = State::Pick;
     }
 
-    /// The picker rows' `(id, title, message_count)` for the renderer.
-    pub fn picker_rows(&self) -> Vec<(String, String, String)> {
+    /// Re-issue the picker's `session.list` with the typed query once the
+    /// filter has been idle for [`PICKER_DEBOUNCE`] (issue #38). The binary
+    /// calls this once per loop tick; a request already in flight blocks a
+    /// second one, so a keystroke burst is one request and replies cannot
+    /// arrive out of order.
+    pub fn poll_picker_filter(&mut self, link: &mut dyn Link) {
+        if self.picker.is_none() || self.await_list {
+            return;
+        }
+        if self.picker_filter == self.picker_query {
+            return;
+        }
+        if self.picker_filter_at.elapsed() < PICKER_DEBOUNCE {
+            return;
+        }
+        self.picker_query = self.picker_filter.clone();
+        self.await_list = true;
+        self.state = State::Pick;
+        link.call_armed(
+            "session.list",
+            picker_list_params(&self.picker_query),
+            "list",
+        );
+    }
+
+    /// The picker rows' `(id, title, message_count, recency)` for the
+    /// renderer.
+    pub fn picker_rows(&self) -> Vec<(String, String, String, String)> {
+        let now = unix_now();
         let rows = self.picker.as_deref().unwrap_or(&[]);
         rows.iter()
             .map(|r| {
@@ -774,6 +882,7 @@ impl App {
                     session_row_sid(r).unwrap_or_default().to_owned(),
                     title,
                     count,
+                    recency_label(r, now),
                 )
             })
             .collect()
@@ -788,8 +897,7 @@ impl App {
             return;
         }
         if !self.session.ready {
-            self.picker = None;
-            self.picker_page = 0;
+            self.close_picker();
             self.state = State::Idle;
             self.note_err("gateway not ready");
             return;
@@ -801,9 +909,7 @@ impl App {
             title = "(untitled)".to_owned();
         }
         let row_title = field_text(row, "title");
-        self.picker = None;
-        self.pick = 0;
-        self.picker_page = 0;
+        self.close_picker();
         self.to_bottom();
         if sid.is_empty() {
             self.note_err("session has no id");
@@ -1131,9 +1237,8 @@ impl App {
         };
         // An approval/clarify must not stay hidden behind the /resume picker.
         self.menu = None;
-        if self.picker.is_some() {
-            self.picker = None;
-            self.picker_page = 0;
+        if self.picker.is_some() || self.await_list {
+            self.close_picker();
             self.to_bottom();
         }
         self.pending = Some(Pending {
@@ -1341,7 +1446,7 @@ impl App {
                     self.note_err("resume check failed · new session");
                     self.create_session(link);
                 } else {
-                    self.await_list = false;
+                    self.close_picker();
                     let m = message.chars().take(160).collect::<String>();
                     self.note_err(&format!("session list failed: {m}"));
                     self.state = State::Idle;
@@ -1385,6 +1490,13 @@ impl App {
                     return; // cancelled with Esc: a late list reply
                 }
                 self.await_list = false;
+                if self.picker_query != self.picker_filter {
+                    // The filter moved while this reply was on the wire;
+                    // poll_picker_filter issues the current text next tick.
+                    // Painting the stale reply would show rows for the old
+                    // query, or claim an empty store from a filtered miss.
+                    return;
+                }
                 self.show_picker(res);
             }
             // A reply to something else we sent (prompt.submit): nothing to
@@ -1506,13 +1618,14 @@ impl App {
             return;
         }
         self.state = State::Starting;
+        // A fresh open starts from the plain listing, not the last filter.
+        self.picker_filter.clear();
+        self.picker_query.clear();
+        self.picker_filter_at = Instant::now();
+        self.picker_capped = false;
         // Esc cancels the wait; a late reply is dropped
         self.await_list = true;
-        link.call_armed(
-            "session.list",
-            json!({"scope": "stored", "limit": PICKER_LIMIT, "picker": true}),
-            "list",
-        );
+        link.call_armed("session.list", picker_list_params(""), "list");
     }
 
     pub fn cmd_help(&mut self) {
@@ -1583,7 +1696,7 @@ impl App {
         if self.picker.is_some() {
             // Same guard key() has: typed text must not slip past an open
             // picker into the gateway (the control socket can still send it).
-            self.note_err("picker open — ↑/↓ choose, Enter resume, Esc cancel");
+            self.note_err("picker open — type to filter, ↑/↓ page, Enter resume, Esc cancel");
             self.input.clear();
             return;
         }
@@ -1634,18 +1747,13 @@ impl App {
             match (name, ch) {
                 ("KEY_ENTER", _) => self.resume_selected(link),
                 ("KEY_ESC", _) => {
-                    self.picker = None;
-                    self.pick = 0;
-                    self.picker_page = 0;
+                    self.close_picker();
                     self.state = State::Idle;
                     self.note("resume cancelled");
                 }
-                (_, Some(c)) if c.is_ascii_digit() && c != '0' => {
-                    let idx = self.picker_page + (c as usize - '0' as usize) - 1;
-                    if let Some(rows) = self.picker.as_ref() {
-                        if idx < rows.len() {
-                            self.pick = idx;
-                        }
+                ("KEY_BACKSPACE", _) => {
+                    if self.picker_filter.pop().is_some() {
+                        self.picker_filter_at = Instant::now();
                     }
                 }
                 ("KEY_UP", _) => {
@@ -1657,6 +1765,23 @@ impl App {
                     let last = (rows.saturating_sub(1) / PICKER_ROWS) * PICKER_ROWS;
                     self.picker_page = (self.picker_page + PICKER_ROWS).min(last);
                     self.pick = self.picker_page;
+                }
+                // Digits are a quick-select only while the filter is empty;
+                // once text is typed they are ordinary filter characters, so
+                // a title with a number in it stays searchable (issue #38).
+                (_, Some(c)) if c.is_ascii_digit() && c != '0' && self.picker_filter.is_empty() => {
+                    let idx = self.picker_page + (c as usize - '0' as usize) - 1;
+                    if let Some(rows) = self.picker.as_ref() {
+                        if idx < rows.len() {
+                            self.pick = idx;
+                        }
+                    }
+                }
+                (_, Some(c)) if is_filter_char(c) => {
+                    if self.picker_filter.chars().count() < PICKER_QUERY_MAX {
+                        self.picker_filter.push(c);
+                        self.picker_filter_at = Instant::now();
+                    }
                 }
                 _ => {}
             }
@@ -1841,6 +1966,83 @@ impl App {
         self.note_err(reason);
         self.state = State::Dead;
     }
+}
+
+/// Characters the picker's filter line accepts: printable ASCII and space.
+/// `query` is a substring over the title, and this is the text a keypad can
+/// produce; control keys stay bindings.
+fn is_filter_char(c: char) -> bool {
+    c.is_ascii_graphic() || c == ' '
+}
+
+/// The `session.list` params for the picker: the stored scope, the raised
+/// cap, and `query` only when the filter has text — an empty query is not
+/// the same request as the plain listing the gateway's `picker` flag wants.
+fn picker_list_params(query: &str) -> Value {
+    let mut params = json!({"scope": "stored", "limit": PICKER_LIMIT, "picker": true});
+    if !query.is_empty() {
+        params["query"] = Value::String(query.to_owned());
+    }
+    params
+}
+
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// The timestamp the picker sorts and labels a row by: `last_active_at`,
+/// with `started_at` as the fallback when the former is null or absent.
+fn row_active_at(row: &Value) -> Option<f64> {
+    row.get("last_active_at")
+        .and_then(Value::as_f64)
+        .or_else(|| row.get("started_at").and_then(Value::as_f64))
+}
+
+fn unix_now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
+}
+
+/// A compact age for a picker row (issue #38 §2): `now`, `5m`, `2h`, `3d`,
+/// then the UTC calendar day (`Dec 17`). A future timestamp clamps to `now`
+/// rather than reading as negative, and a missing one is `—` (sorted last).
+fn recency_label(row: &Value, now: f64) -> String {
+    let Some(ts) = row_active_at(row) else {
+        return "—".to_owned();
+    };
+    let age = (now - ts).max(0.0);
+    if age < 60.0 {
+        return "now".to_owned();
+    }
+    if age < 3_600.0 {
+        return format!("{}m", (age / 60.0) as u64);
+    }
+    if age < 86_400.0 {
+        return format!("{}h", (age / 3_600.0) as u64);
+    }
+    if age < 7.0 * 86_400.0 {
+        return format!("{}d", (age / 86_400.0) as u64);
+    }
+    let (_, month, day) = civil_from_days((ts / 86_400.0).floor() as i64);
+    format!("{} {}", MONTHS[(month - 1) as usize], day)
+}
+
+/// Howard Hinnant's `civil_from_days`: UTC year, month (1-12) and day from a
+/// Unix day count. The older-than-a-week label needs a calendar day, and the
+/// panel has no locale or timezone database to ask.
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u32;
+    (y + i64::from(m <= 2), m, d)
 }
 
 /// Python truthiness over a JSON value (`bool(v)` in `ctl_cmd`).

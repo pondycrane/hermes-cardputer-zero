@@ -28,9 +28,9 @@ use tinyhermes_transport::{Event, Gateway, GatewayConfig, Tunnel};
 const USAGE: &str = "transport-demo [--config PATH] [--host H]… [--user U] [--key PATH] \
 [--hermes PATH] [--prompt TEXT] [--resume SID] [--watch] [--settle SECS]";
 
-/// The picker/list limit zeroagent uses; a list at the cap makes a missing
-/// stored id inconclusive.
-const PICKER_LIMIT: usize = 100;
+/// The picker/list limit the client uses: the gateway's measured ceiling
+/// (200). A list at the cap makes a missing stored id inconclusive.
+const PICKER_LIMIT: usize = 200;
 
 struct Args {
     config: Option<String>,
