@@ -7,7 +7,7 @@
 //! (each block kind with its own mark, colour and font), the resume picker
 //! over the body, and the input strip with the caret and the hint.
 
-use tinyhermes_core::app::{App, State, PICKER_ROWS};
+use tinyhermes_core::app::{App, State, PICKER_LIMIT, PICKER_ROWS};
 use tinyhermes_core::blocks::{Kind, ToolStatus, MAX_SCROLL, THOUGHT_LINES};
 use tinyhermes_core::transcript::{project, summarize, Row, RunState};
 use tinyhermes_panel::canvas::Canvas;
@@ -266,20 +266,50 @@ pub fn lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
     out
 }
 
-/// The resume picker's rows (`zeroagent`'s `picker_lines`): numbered
-/// titles with message counts, one body line left for the page hint.
+/// The resume picker's rows (`zeroagent`'s `picker_lines`): numbered titles
+/// with a compact recency and message count, one body line left for the
+/// count/page hint. The hint is always drawn (issue #38) so the reply's row
+/// count, the filter's match count and a capped page stay visible, not only
+/// when the list needs paging.
 pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
     let small = fonts.small.px(SMALL_PX);
     let rows = app.picker_rows();
     let page = app.picker_page;
     let mut out = Vec::new();
-    for (i, (_, title, count)) in rows.iter().enumerate().skip(page).take(PICKER_ROWS) {
-        let label = format!(
-            "{}. {} · {} msgs",
-            i - page + 1,
-            fit(title, &small, text_w - 90),
-            count
-        );
+    if rows.is_empty() {
+        // An empty result keeps the picker open when a filter can widen or
+        // the page is capped; the note must not read as "your sessions are
+        // gone" (issue #38 §3).
+        let text = if app.picker_filter.is_empty() {
+            if app.picker_capped {
+                format!(
+                    "no sessions with messages in the newest {PICKER_LIMIT} · capped at {PICKER_LIMIT}"
+                )
+            } else {
+                "no sessions with messages".to_owned()
+            }
+        } else if app.picker_capped {
+            format!(
+                "no matches in the newest {PICKER_LIMIT} · capped at {PICKER_LIMIT} · Esc cancels"
+            )
+        } else {
+            format!(
+                "no matches for \"{}\" · backspace widens · Esc cancels",
+                app.picker_filter
+            )
+        };
+        out.push(Line {
+            text: fit(&text, &small, text_w),
+            color: DIM,
+            face: Role::Small,
+        });
+        return out;
+    }
+    for (i, (_, title, count, recency)) in rows.iter().enumerate().skip(page).take(PICKER_ROWS) {
+        let prefix = format!("{}. ", i - page + 1);
+        let suffix = format!(" · {recency} · {count} msgs");
+        let budget = text_w - small.width(&prefix) as i32 - small.width(&suffix) as i32 - 4;
+        let label = format!("{prefix}{}{suffix}", fit(title, &small, budget));
         // `i` is the absolute row index (the skip already applied the page),
         // and `pick` is absolute too — the highlight follows the row across
         // pages.
@@ -289,19 +319,30 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
             face: Role::Small,
         });
     }
-    if rows.len() > PICKER_ROWS {
-        let pages = rows.len().div_ceil(PICKER_ROWS);
-        out.push(Line {
-            text: format!(
-                "↑/↓ page {}/{} · {} sessions",
-                page / PICKER_ROWS + 1,
-                pages,
-                rows.len()
-            ),
-            color: DIM,
-            face: Role::Small,
-        });
+    let pages = rows.len().div_ceil(PICKER_ROWS).max(1);
+    let noun = if app.picker_filter.is_empty() {
+        "sessions"
+    } else {
+        "matches"
+    };
+    let mut hint = if pages > 1 {
+        format!(
+            "↑/↓ page {}/{} · {} {noun}",
+            page / PICKER_ROWS + 1,
+            pages,
+            rows.len()
+        )
+    } else {
+        format!("{} {noun}", rows.len())
+    };
+    if app.picker_capped {
+        hint.push_str(&format!(" · capped at {PICKER_LIMIT}"));
     }
+    out.push(Line {
+        text: fit(&hint, &small, text_w),
+        color: DIM,
+        face: Role::Small,
+    });
     out
 }
 
@@ -335,7 +376,11 @@ pub fn menu_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
 /// or the normal prompt — each carrying the transcript's Tab toggle from
 /// issue #21 (`tab: details` while quiet, `tab: quiet` while verbose).
 fn input_hint(app: &App) -> &'static str {
-    if app.pending.is_some() || app.picker.is_some() {
+    if app.picker.is_some() {
+        // Tab is swallowed by the picker, so it must not advertise the
+        // transcript toggle it cannot reach (issue #38).
+        "type to filter · Enter resume · Esc cancel"
+    } else if app.pending.is_some() {
         if app.verbose {
             "pick 1-9, Enter · tab: quiet"
         } else {
@@ -493,6 +538,25 @@ pub fn draw(
         canvas.draw_text(x0, first_y + i as i32 * LINE_H, row, &prose, FG);
     }
     let last_y = first_y + (strip_rows as i32 - 1) * LINE_H;
+    if app.picker.is_some() {
+        // The picker's filter line lives in the strip (issue #38): the
+        // prompt mark stays, the caret follows the typed text, and an empty
+        // filter shows the keys instead.
+        let shown = if app.picker_filter.is_empty() {
+            String::new()
+        } else {
+            fit(&format!("filter: {}", app.picker_filter), &prose, w - x0 - 8)
+        };
+        canvas.draw_text(x0, first_y, &shown, &prose, FG);
+        let cx = (x0 + prose.width(&shown) as i32).min(w - 8);
+        if blink {
+            canvas.fill_rect(cx + 1, first_y + 1, cx + 3, h - 4, TEAL);
+        }
+        if app.picker_filter.is_empty() {
+            canvas.draw_text(x0 + 5, first_y, input_hint(app), &prose, DIM);
+        }
+        return;
+    }
     let last = input_lines.last().map(String::as_str).unwrap_or("");
     let cx = (x0 + prose.width(last) as i32).min(w - 8);
     if blink {

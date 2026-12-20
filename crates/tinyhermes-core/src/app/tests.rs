@@ -649,3 +649,368 @@ fn slash_menu_keeps_the_usage_error_for_arguments() {
     assert!(a.menu.is_none());
     assert!(!l.sent.iter().any(|(_, m, _)| m == "session.list"));
 }
+
+#[test]
+fn picker_filter_debounces_and_requeries() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.cmd_resume(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    let plain = l.params_last_of("session.list").unwrap();
+    assert_eq!(plain["limit"], json!(200), "the raised picker cap");
+    assert!(
+        plain.get("query").is_none(),
+        "the plain listing carries no query"
+    );
+    assert!(a.await_list);
+    l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-a", "title": "Fleet Notify", "message_count": 64, "last_active_at": 1000.0},
+            {"id": "store-b", "title": "Off-LAN", "message_count": 2, "last_active_at": 900.0}
+        ]})),
+    );
+    assert_eq!(a.state, State::Pick);
+    assert_eq!(a.picker_rows().len(), 2);
+
+    // One letter: no request until the debounce has elapsed.
+    a.key("", Some('f'), &mut l);
+    assert_eq!(a.picker_filter, "f");
+    let before = l.sent.len();
+    a.poll_picker_filter(&mut l);
+    assert_eq!(l.sent.len(), before, "a fresh keystroke waits");
+    // Backdate the edit past the debounce and poll: exactly one request,
+    // carrying the filter as `query` on the same stored scope and cap.
+    a.picker_filter_at = Instant::now() - PICKER_DEBOUNCE - Duration::from_millis(10);
+    a.poll_picker_filter(&mut l);
+    assert_eq!(l.sent.len(), before + 1);
+    let q = l.params_last_of("session.list").unwrap();
+    assert_eq!(q["query"], json!("f"));
+    assert_eq!(q["scope"], json!("stored"));
+    assert_eq!(q["limit"], json!(200));
+    assert_eq!(q["picker"], json!(true));
+    assert!(a.await_list);
+    // A second poll while the request is in flight sends nothing.
+    a.poll_picker_filter(&mut l);
+    assert_eq!(l.sent.len(), before + 1);
+    // The filtered reply replaces the rows and resets the page.
+    let rid = l.sent.last().unwrap().0;
+    l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-a", "title": "Fleet Notify", "message_count": 64, "last_active_at": 1000.0}
+        ]})),
+    );
+    assert_eq!(a.picker_rows().len(), 1);
+    assert_eq!(a.picker_page, 0);
+    assert_eq!(a.state, State::Pick);
+
+    // A reply for a query the filter has since left is stale: it must not
+    // paint rows for the old text, nor close the picker on a filtered miss.
+    a.key("", Some('x'), &mut l);
+    a.picker_filter_at = Instant::now() - PICKER_DEBOUNCE - Duration::from_millis(10);
+    a.poll_picker_filter(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    a.key("KEY_BACKSPACE", None, &mut l);
+    assert_eq!(a.picker_filter, "f");
+    l.deliver(&mut a, rid, Reply::Result(json!({"sessions": []})));
+    assert_eq!(
+        a.picker_rows().len(),
+        1,
+        "the stale empty reply painted nothing"
+    );
+    assert_eq!(a.state, State::Pick);
+    assert!(!a.await_list);
+}
+
+#[test]
+fn picker_filter_returning_to_a_dropped_query_reissues() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.cmd_resume(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-a", "title": "Fleet", "message_count": 3, "last_active_at": 2000.0},
+            {"id": "store-b", "title": "Other", "message_count": 4, "last_active_at": 1000.0}
+        ]})),
+    );
+    assert_eq!(a.picker_rows().len(), 2);
+
+    // Type `f` and let the debounced request go out. The display is still the
+    // plain listing while it is in flight.
+    a.key("", Some('f'), &mut l);
+    a.picker_filter_at = Instant::now() - PICKER_DEBOUNCE - Duration::from_millis(10);
+    a.poll_picker_filter(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    assert_eq!(a.picker_query, "f");
+
+    // Type `x` before the `f` reply arrives: that reply is stale and must be
+    // dropped, leaving the plain listing on screen.
+    a.key("", Some('x'), &mut l);
+    l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-a", "title": "Fleet", "message_count": 3, "last_active_at": 2000.0}
+        ]})),
+    );
+    assert_eq!(a.picker_rows().len(), 2, "the stale reply painted nothing");
+
+    // Backspace to `f`: `picker_query` is already `f`, but the displayed rows
+    // are still the plain listing, so the dropped query must be re-issued.
+    a.key("KEY_BACKSPACE", None, &mut l);
+    assert_eq!(a.picker_filter, "f");
+    a.picker_filter_at = Instant::now() - PICKER_DEBOUNCE - Duration::from_millis(10);
+    let before = l.sent.len();
+    a.poll_picker_filter(&mut l);
+    assert_eq!(l.sent.len(), before + 1, "the dropped query is re-issued");
+    assert!(a.await_list);
+    let rid = l.sent.last().unwrap().0;
+    l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-a", "title": "Fleet", "message_count": 3, "last_active_at": 2000.0}
+        ]})),
+    );
+    assert_eq!(a.picker_rows().len(), 1, "the re-issued reply paints the match");
+}
+
+#[test]
+fn picker_digits_filter_backspace_and_esc() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.cmd_resume(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-a", "title": "Fleet", "message_count": 3, "last_active_at": 2000.0},
+            {"id": "store-b", "title": "Other", "message_count": 4, "last_active_at": 1000.0}
+        ]})),
+    );
+    // Empty filter: 2 quick-selects row 2 (absolute index 1).
+    a.key("", Some('2'), &mut l);
+    assert_eq!(a.pick, 1);
+    assert_eq!(a.picker_filter, "");
+    // Typed text makes digits filter characters instead of selections.
+    a.key("", Some('f'), &mut l);
+    a.key("", Some('2'), &mut l);
+    assert_eq!(a.picker_filter, "f2");
+    assert_eq!(a.pick, 1, "the pick did not jump");
+    // Backspace edits the filter and re-arms the debounce.
+    a.key("KEY_BACKSPACE", None, &mut l);
+    assert_eq!(a.picker_filter, "f");
+    a.picker_filter_at = Instant::now() - PICKER_DEBOUNCE - Duration::from_millis(10);
+    a.poll_picker_filter(&mut l);
+    assert!(a.await_list);
+    let rid = l.sent.last().unwrap().0;
+    // Esc closes the picker, clears the filter and drops the wait, so a late
+    // list reply must not pop it back open.
+    a.key("KEY_ESC", None, &mut l);
+    assert!(a.picker.is_none());
+    assert_eq!(a.state, State::Idle);
+    assert!(!a.await_list);
+    assert_eq!(a.picker_filter, "");
+    assert!(a.blocks.iter().any(|b| b.text().contains("resume cancelled")));
+    assert!(l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-z", "title": "late", "message_count": 1}
+        ]})),
+    ));
+    assert!(a.picker.is_none(), "a late reply after Esc is dropped");
+}
+
+#[test]
+fn show_picker_sorts_newest_and_hides_empty_sessions() {
+    let (mut a, _l) = app();
+    ready(&mut a);
+    a.show_picker(&json!({"sessions": [
+        {"id": "store-old", "title": "old", "message_count": 3, "last_active_at": 300.0},
+        {"id": "store-empty", "title": "cron", "message_count": 0, "last_active_at": 900.0},
+        {"id": "store-new", "title": "new", "message_count": 5, "last_active_at": 800.0},
+        {"id": "store-null", "title": "null", "message_count": 2, "last_active_at": null, "started_at": 700.0},
+        {"id": "store-missing", "title": "missing", "message_count": 1},
+        {"id": "store-live", "title": "current", "message_count": 9, "last_active_at": 950.0},
+        {"id": "store-tie-b", "title": "tie b", "message_count": 1, "last_active_at": 500.0},
+        {"id": "store-tie-a", "title": "tie a", "message_count": 1, "last_active_at": 500.0}
+    ]}));
+    let ids: Vec<String> = a.picker_rows().into_iter().map(|r| r.0).collect();
+    assert_eq!(
+        ids,
+        vec![
+            "store-new",
+            "store-null",
+            "store-tie-a",
+            "store-tie-b",
+            "store-old",
+            "store-missing"
+        ],
+        "newest first, started_at fallback, id tiebreak, missing last"
+    );
+    assert!(
+        !ids.iter().any(|id| id == "store-empty"),
+        "a 0-message session is hidden"
+    );
+    assert!(
+        !ids.iter().any(|id| id == "store-live"),
+        "the current session stays out of its own picker"
+    );
+}
+
+#[test]
+fn picker_empty_store_and_no_matches_are_distinct() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    // An unfiltered empty reply closes the picker with the store's own note.
+    a.show_picker(&json!({"sessions": []}));
+    assert!(a.picker.is_none());
+    let noted = a.blocks.len();
+    assert!(a.blocks.iter().any(|b| b.text().contains("no stored sessions")));
+
+    // A filter that matches nothing keeps the picker open so Backspace can
+    // widen it, and must not claim the store is gone.
+    a.cmd_resume(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-a", "title": "Fleet", "message_count": 2}
+        ]})),
+    );
+    assert_eq!(a.state, State::Pick);
+    a.key("", Some('z'), &mut l);
+    a.picker_filter_at = Instant::now() - PICKER_DEBOUNCE - Duration::from_millis(10);
+    a.poll_picker_filter(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    l.deliver(&mut a, rid, Reply::Result(json!({"sessions": []})));
+    assert_eq!(a.state, State::Pick, "the filter line survives an empty result");
+    assert_eq!(a.picker.as_deref().map(<[Value]>::len), Some(0));
+    assert_eq!(a.picker_filter, "z");
+    assert!(
+        !a.blocks[noted..]
+            .iter()
+            .any(|b| b.text().contains("no stored sessions")),
+        "a no-match filter must not read as an empty store"
+    );
+}
+
+#[test]
+fn picker_marks_a_full_page_as_capped() {
+    let (mut a, _l) = app();
+    ready(&mut a);
+    let rows: Vec<Value> = (0..PICKER_LIMIT)
+        .map(|i| {
+            json!({
+                "id": format!("store-{i:03}"),
+                "title": format!("t{i}"),
+                "message_count": 1,
+                "last_active_at": 100.0 + i as f64
+            })
+        })
+        .collect();
+    a.show_picker(&json!({"sessions": rows}));
+    assert!(a.picker_capped, "a page at the cap is not the whole store");
+    assert_eq!(a.picker_rows().len(), PICKER_LIMIT);
+}
+
+#[test]
+fn picker_capped_empty_page_stays_open() {
+    let (mut a, _l) = app();
+    ready(&mut a);
+    let rows: Vec<Value> = (0..PICKER_LIMIT)
+        .map(|i| {
+            json!({
+                "id": format!("store-{i:03}"),
+                "title": format!("cron-{i}"),
+                "message_count": 0,
+                "last_active_at": 100.0 + i as f64
+            })
+        })
+        .collect();
+    a.show_picker(&json!({"sessions": rows}));
+    assert_eq!(
+        a.state,
+        State::Pick,
+        "a capped empty page keeps the picker open so the cap is visible"
+    );
+    assert!(a.picker_capped);
+    assert_eq!(a.picker.as_deref().map(<[Value]>::len), Some(0));
+    assert!(a.picker_filter.is_empty());
+}
+
+#[test]
+fn picker_capped_filtered_empty_page_stays_open() {
+    let (mut a, mut l) = app();
+    ready(&mut a);
+    a.cmd_resume(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    l.deliver(
+        &mut a,
+        rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-a", "title": "Fleet", "message_count": 2, "last_active_at": 2000.0}
+        ]})),
+    );
+    a.key("", Some('z'), &mut l);
+    a.picker_filter_at = Instant::now() - PICKER_DEBOUNCE - Duration::from_millis(10);
+    a.poll_picker_filter(&mut l);
+    let rid = l.sent.last().unwrap().0;
+    let rows: Vec<Value> = (0..PICKER_LIMIT)
+        .map(|i| {
+            json!({
+                "id": format!("store-{i:03}"),
+                "title": format!("cron-{i}"),
+                "message_count": 0,
+                "last_active_at": 100.0 + i as f64
+            })
+        })
+        .collect();
+    l.deliver(&mut a, rid, Reply::Result(json!({"sessions": rows})));
+    assert_eq!(
+        a.state,
+        State::Pick,
+        "a capped filtered miss keeps the picker open so the cap is visible"
+    );
+    assert!(a.picker_capped);
+    assert_eq!(a.picker.as_deref().map(<[Value]>::len), Some(0));
+    assert_eq!(a.picker_filter, "z");
+    assert_eq!(a.picker_shown_query, "z");
+}
+
+#[test]
+fn recency_labels_are_compact_and_clamp_future() {
+    let now = 1_000_000.0;
+    assert_eq!(recency_label(&json!({"last_active_at": now}), now), "now");
+    assert_eq!(recency_label(&json!({"last_active_at": now - 120.0}), now), "2m");
+    assert_eq!(recency_label(&json!({"last_active_at": now - 7_200.0}), now), "2h");
+    assert_eq!(
+        recency_label(&json!({"last_active_at": now - 3.0 * 86_400.0}), now),
+        "3d"
+    );
+    // A future timestamp clamps to now, not a negative age.
+    assert_eq!(
+        recency_label(&json!({"last_active_at": now + 500.0}), now),
+        "now"
+    );
+    // started_at is the fallback when last_active_at is null or absent.
+    assert_eq!(
+        recency_label(&json!({"last_active_at": null, "started_at": now - 3_600.0}), now),
+        "1h"
+    );
+    assert_eq!(recency_label(&json!({"id": "x"}), now), "—");
+    // Older than a week is a UTC calendar day; epoch day 0 is Jan 1 1970.
+    assert_eq!(
+        recency_label(&json!({"last_active_at": 0.0}), 10.0 * 86_400.0),
+        "Jan 1"
+    );
+}

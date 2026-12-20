@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use super::{App, Link, Reply, Session, State};
+use super::{App, Link, Reply, Session, State, PICKER_DEBOUNCE, PICKER_LIMIT};
 use crate::blocks::Kind;
 use crate::session::{clear_last_session, read_last_session, remember_session, session_row_sid,
                      write_last_session};
@@ -378,7 +378,9 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
 
     // a capped list makes the absence inconclusive: attempt, don't clear
     write_last_session(&last, "store-cap");
-    let capped: Vec<Value> = (0..100).map(|i| json!({"id": format!("x{i}")})).collect();
+    let capped: Vec<Value> = (0..PICKER_LIMIT)
+        .map(|i| json!({"id": format!("x{i}")}))
+        .collect();
     app.resume_checked("store-cap", &json!({"sessions": capped}), &mut link);
     ok(
         "check: capped list falls back to a resume attempt",
@@ -494,9 +496,9 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
     };
     app.cmd_resume(&mut link);
     ok(
-        "cmd_resume: list request sent with limit 100",
+        "cmd_resume: list request sent at the raised limit",
         link.params_last_of("session.list")
-            == Some(json!({"scope": "stored", "limit": 100, "picker": true})),
+            == Some(json!({"scope": "stored", "limit": PICKER_LIMIT, "picker": true})),
         format!("{:?}", link.params_last_of("session.list")),
     );
     ok("cmd_resume: wait is cancellable", app.await_list, String::new());
@@ -523,6 +525,43 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
         app.picker.is_none() && app.state == State::Idle,
         format!("{:?} {}", app.picker, app.state.as_str()),
     );
+
+    // -- picker: type-to-filter (issue #38) --------------------------------
+    app.picker = Some(Vec::new());
+    app.state = State::Pick;
+    app.await_list = false;
+    app.picker_filter = "sym".to_owned();
+    app.picker_filter_at = Instant::now() - PICKER_DEBOUNCE - Duration::from_millis(10);
+    app.poll_picker_filter(&mut link);
+    ok(
+        "picker: a paused filter re-issues the list with query",
+        link.params_last_of("session.list")
+            == Some(json!({"scope": "stored", "limit": PICKER_LIMIT,
+                           "picker": true, "query": "sym"})),
+        format!("{:?}", link.params_last_of("session.list")),
+    );
+    ok(
+        "picker: the filter request blocks a second one",
+        app.await_list && link.armed_method("session.list"),
+        format!("await={}", app.await_list),
+    );
+    let filter_rid = link.sent.last().unwrap().0;
+    link.deliver(
+        &mut app,
+        filter_rid,
+        Reply::Result(json!({"sessions": [
+            {"id": "store-sym", "title": "sym notes", "message_count": 3,
+             "last_active_at": 1.0}]})),
+    );
+    ok(
+        "picker: filtered reply replaces the rows",
+        !app.await_list
+            && app.picker.as_deref().map(<[Value]>::len) == Some(1)
+            && app.state == State::Pick,
+        format!("{:?}", app.picker),
+    );
+    app.close_picker();
+    app.state = State::Idle;
 
     // -- slash edges -------------------------------------------------------
     app.session = Session {
@@ -551,12 +590,22 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
             == Some("/leading slash"),
         format!("{:?}", link.params_last_of("prompt.submit")),
     );
+    let lists = link
+        .methods()
+        .iter()
+        .filter(|m| **m == "session.list")
+        .count();
     app.input = "/resume extra".to_owned();
     app.submit(&mut link);
     ok(
         "slash: /resume with arguments prints usage and does nothing",
         blocks_text(&app).last().map(|s| s.contains("usage: /resume")).unwrap_or(false)
-            && link.methods().iter().filter(|m| **m == "session.list").count() == 1,
+            && link
+                .methods()
+                .iter()
+                .filter(|m| **m == "session.list")
+                .count()
+                == lists,
         format!("{:?}", link.methods()),
     );
     app.input = "/new".to_owned();
@@ -601,7 +650,7 @@ pub fn run(out: &mut dyn std::io::Write) -> (usize, usize) {
     let check_rid = link
         .call_armed(
             "session.list",
-            json!({"scope": "stored", "limit": 100, "picker": true}),
+            json!({"scope": "stored", "limit": PICKER_LIMIT, "picker": true}),
             "check",
         )
         .unwrap();
