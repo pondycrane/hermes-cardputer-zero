@@ -244,9 +244,14 @@ pub struct App {
     /// narrow the list through `session.list`'s `query`, not by filtering the
     /// page already in hand.
     pub picker_filter: String,
-    /// The `query` the current picker listing was issued with; empty means
-    /// the plain stored listing.
+    /// The `query` of the request currently on the wire; empty means the
+    /// plain stored listing. It is not the query of the rows on screen —
+    /// that is `picker_shown_query`.
     picker_query: String,
+    /// The `query` that produced the rows currently on screen;
+    /// `poll_picker_filter` compares the filter to this so returning to a
+    /// query whose reply was dropped as stale re-issues it.
+    picker_shown_query: String,
     /// When the filter last changed; [`PICKER_DEBOUNCE`] is measured from
     /// here so a word is one request.
     picker_filter_at: Instant,
@@ -301,6 +306,7 @@ impl App {
             picker_page: 0,
             picker_filter: String::new(),
             picker_query: String::new(),
+            picker_shown_query: String::new(),
             picker_filter_at: Instant::now(),
             picker_capped: false,
             await_list: false,
@@ -450,6 +456,7 @@ impl App {
         self.picker_page = 0;
         self.picker_filter.clear();
         self.picker_query.clear();
+        self.picker_shown_query.clear();
         self.picker_filter_at = Instant::now();
         self.picker_capped = false;
         self.await_list = false;
@@ -809,11 +816,13 @@ impl App {
                 })
         });
         self.picker_capped = fetched >= PICKER_LIMIT;
+        self.picker_shown_query = self.picker_query.clone();
         if rows.is_empty() {
-            if filtered {
-                // Keep the picker open on an empty result so Backspace can
-                // widen the search: "no matches" is not "your sessions are
-                // gone", and the note must not replace the filter line.
+            if filtered || self.picker_capped {
+                // Keep the picker open on an empty result: a filter can be
+                // widened with Backspace, and a capped page may have
+                // resumable sessions beyond it. The note must not replace
+                // the filter line or claim the whole store is empty.
                 self.picker = Some(Vec::new());
                 self.pick = 0;
                 self.picker_page = 0;
@@ -847,7 +856,7 @@ impl App {
         if self.picker.is_none() || self.await_list {
             return;
         }
-        if self.picker_filter == self.picker_query {
+        if self.picker_filter == self.picker_shown_query {
             return;
         }
         if self.picker_filter_at.elapsed() < PICKER_DEBOUNCE {
@@ -1621,6 +1630,7 @@ impl App {
         // A fresh open starts from the plain listing, not the last filter.
         self.picker_filter.clear();
         self.picker_query.clear();
+        self.picker_shown_query.clear();
         self.picker_filter_at = Instant::now();
         self.picker_capped = false;
         // Esc cancels the wait; a late reply is dropped

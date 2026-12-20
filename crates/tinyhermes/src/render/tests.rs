@@ -380,6 +380,41 @@ fn picker_filter_empty_result_says_no_matches_not_gone() {
 }
 
 #[test]
+fn picker_capped_empty_page_names_the_cap() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.picker = Some(Vec::new());
+    a.picker_capped = true;
+    a.state = State::Pick;
+    let ls = picker_lines(&a, &fonts, theme::TEXT_W);
+    assert_eq!(ls.len(), 1);
+    assert!(
+        ls[0].text.contains("newest 200") && ls[0].text.contains("capped at 200"),
+        "a capped empty page must name the cap, not claim the store is empty: {:?}",
+        ls[0].text
+    );
+    assert!(!ls[0].text.contains("no stored sessions"));
+}
+
+#[test]
+fn picker_capped_filtered_empty_page_names_the_cap() {
+    let fonts = FontStore::load();
+    let mut a = app();
+    a.picker = Some(Vec::new());
+    a.picker_filter = "zzz".to_owned();
+    a.picker_capped = true;
+    a.state = State::Pick;
+    let ls = picker_lines(&a, &fonts, theme::TEXT_W);
+    assert_eq!(ls.len(), 1);
+    assert!(
+        ls[0].text.contains("newest 200") && ls[0].text.contains("capped at 200"),
+        "a capped filtered miss must name the cap, not imply no matches in the store: {:?}",
+        ls[0].text
+    );
+    assert!(!ls[0].text.contains("no stored sessions"));
+}
+
+#[test]
 fn core_and_panel_geometry_agree() {
     // the model clamps scroll against core's MAX_LINES; the panel's
     // full-body cap is the same number or the two halves disagree. A

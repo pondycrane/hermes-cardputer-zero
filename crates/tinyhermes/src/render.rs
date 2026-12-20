@@ -277,11 +277,21 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
     let page = app.picker_page;
     let mut out = Vec::new();
     if rows.is_empty() {
-        // A filtered-empty result keeps the picker open so Backspace can
-        // widen the search; "no matches" must not read as "your sessions are
+        // An empty result keeps the picker open when a filter can widen or
+        // the page is capped; the note must not read as "your sessions are
         // gone" (issue #38 §3).
         let text = if app.picker_filter.is_empty() {
-            "no sessions with messages".to_owned()
+            if app.picker_capped {
+                format!(
+                    "no sessions with messages in the newest {PICKER_LIMIT} · capped at {PICKER_LIMIT}"
+                )
+            } else {
+                "no sessions with messages".to_owned()
+            }
+        } else if app.picker_capped {
+            format!(
+                "no matches in the newest {PICKER_LIMIT} · capped at {PICKER_LIMIT} · Esc cancels"
+            )
         } else {
             format!(
                 "no matches for \"{}\" · backspace widens · Esc cancels",
