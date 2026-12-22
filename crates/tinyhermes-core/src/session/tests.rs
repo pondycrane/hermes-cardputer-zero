@@ -116,6 +116,26 @@ fn session_row_sid_prefers_the_store_keys() {
 }
 
 #[test]
+fn resumable_row_mirrors_the_cli_human_list() {
+    // Every automated source is denied, whatever its message count.
+    for source in AUTOMATED_SOURCES {
+        assert!(
+            !resumable_row(&json!({"source": source, "message_count": 5})),
+            "{source} is a job run, not a conversation"
+        );
+    }
+    // A human row survives; an unknown source is not evidence of a job.
+    assert!(resumable_row(&json!({"source": "local", "message_count": 2})));
+    assert!(resumable_row(&json!({"source": "telegram", "message_count": 69})));
+    assert!(resumable_row(&json!({"title": "no source"})));
+    // The message floor: anything below one is empty, a missing count is kept.
+    assert!(!resumable_row(&json!({"source": "local", "message_count": 0})));
+    assert!(!resumable_row(&json!({"source": "local", "message_count": 0.0})));
+    assert!(resumable_row(&json!({"source": "local"})));
+    assert!(resumable_row(&json!({"source": "local", "message_count": 1})));
+}
+
+#[test]
 fn legacy_file_is_adopted_once() {
     let d = dir();
     fs::create_dir_all(&d).unwrap();

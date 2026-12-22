@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::blocks::{as_text, field_text, tool_failed, tool_result_text, Block, Kind, ToolStatus};
-use crate::session::{clear_last_session, read_last_session, remember_session, session_row_sid};
+use crate::session::{
+    clear_last_session, read_last_session, remember_session, resumable_row, session_row_sid,
+};
 
 /// The transcript tail a resume restores (`RESUME_TAIL`): the panel only
 /// ever shows the last rows, so restoring the last 40 tail slots is enough
@@ -768,14 +770,14 @@ impl App {
 
     /// Show the /resume picker from a `session.list` reply.
     ///
-    /// Projection (issue #38): rows with an id, minus the current session's
-    /// two ids; sessions with no conversation (`message_count == 0`, the
-    /// cron-created rows that crowd the page) are hidden; the rest is sorted
-    /// newest-active first with a visible recency. The gateway already
-    /// returns last-active descending, but sorting here keeps the rule
-    /// explicit and survives an order change; `started_at` is the fallback,
-    /// the store id breaks ties, and a missing timestamp sorts last instead
-    /// of masquerading as "now".
+    /// Projection (issue #38, #40): rows with an id, minus the current
+    /// session's two ids; only human conversations survive — the source
+    /// deny-list and message floor every other Hermes picker applies, in
+    /// [`resumable_row`]; the rest is sorted newest-active first with a
+    /// visible recency. The gateway already returns last-active descending,
+    /// but sorting here keeps the rule explicit and survives an order
+    /// change; `started_at` is the fallback, the store id breaks ties, and a
+    /// missing timestamp sorts last instead of masquerading as "now".
     pub fn show_picker(&mut self, res: &Value) {
         // The picker owns the keys now; no completion menu may sit over it.
         self.menu = None;
@@ -787,6 +789,7 @@ impl App {
                 a.iter()
                     .filter(|r| {
                         r.is_object()
+                            && resumable_row(r)
                             && session_row_sid(r)
                                 .filter(|sid| {
                                     Some(*sid) != self.session.stored_sid.as_deref()
@@ -798,12 +801,6 @@ impl App {
                     .collect()
             })
             .unwrap_or_default();
-        // A session with no messages has no transcript to resume; a row
-        // whose count is unknown is kept — it is not evidence of an empty
-        // session.
-        rows.retain(|r| {
-            !matches!(r.get("message_count"), Some(Value::Number(n)) if n.as_u64() == Some(0))
-        });
         rows.sort_by(|a, b| {
             let ta = row_active_at(a).unwrap_or(f64::NEG_INFINITY);
             let tb = row_active_at(b).unwrap_or(f64::NEG_INFINITY);
@@ -834,7 +831,7 @@ impl App {
                 self.note_err(if fetched == 0 {
                     "no stored sessions"
                 } else {
-                    "no sessions with messages"
+                    "no resumable sessions"
                 });
             }
             return;
