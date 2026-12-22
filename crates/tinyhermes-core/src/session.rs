@@ -124,6 +124,34 @@ pub fn session_row_sid(row: &Value) -> Option<&str> {
     None
 }
 
+/// The automated-source deny-list every other Hermes picker applies
+/// (`hermes_cli/sessions_cmd.py`, `_AUTOMATED_SOURCES`; Desktop's picker
+/// reads the same rows through the REST endpoint). A row from one of these
+/// is a job run, a webhook or a tool call — not a conversation to resume.
+pub const AUTOMATED_SOURCES: [&str; 6] = ["cron", "webhook", "push", "kanban", "tool", "oneshot"];
+
+/// Whether a `session.list` row is a human conversation the picker may
+/// offer (issue #40).
+///
+/// Mirrors the CLI's human list: the source must not be automated, and the
+/// row must carry at least one message. A row whose `message_count` is
+/// absent is kept — an unknown count is not evidence of an empty session.
+///
+/// This is the picker's rule only. `resume_checked` must **not** apply it:
+/// the startup check has to see a stored id whose row is automated, or
+/// [`clear_last_session`] would silently discard the session the user
+/// resumed last.
+pub fn resumable_row(row: &Value) -> bool {
+    let source = row.get("source").and_then(Value::as_str).unwrap_or_default();
+    if AUTOMATED_SOURCES.contains(&source) {
+        return false;
+    }
+    !matches!(
+        row.get("message_count"),
+        Some(Value::Number(n)) if n.as_f64().is_some_and(|count| count < 1.0)
+    )
+}
+
 /// Adopt the Python client's `last_session` on first run: the file this
 /// client reads (`~/.config/tinyhermes/last_session`) is empty until the
 /// first session, but a device that ran `zeroagent` has a valid store key in

@@ -867,6 +867,91 @@ fn show_picker_sorts_newest_and_hides_empty_sessions() {
 }
 
 #[test]
+fn show_picker_hides_automated_sources() {
+    let (mut a, _l) = app();
+    ready(&mut a);
+    a.show_picker(&json!({"sessions": [
+        {"id": "store-canary", "title": "class-canary-watch · Dec 22 10:09",
+         "source": "cron", "message_count": 1, "last_active_at": 900.0},
+        {"id": "store-hook", "title": "webhook", "source": "webhook",
+         "message_count": 3, "last_active_at": 850.0},
+        {"id": "store-local", "title": "Fleet Notify", "source": "local",
+         "message_count": 4, "last_active_at": 800.0}
+    ]}));
+    assert_eq!(a.state, State::Pick);
+    let ids: Vec<String> = a.picker_rows().into_iter().map(|r| r.0).collect();
+    assert_eq!(
+        ids,
+        vec!["store-local"],
+        "cron/webhook runs are job history, not conversations"
+    );
+}
+
+#[test]
+fn show_picker_drops_empty_human_rows() {
+    let (mut a, _l) = app();
+    ready(&mut a);
+    a.show_picker(&json!({"sessions": [
+        {"id": "store-empty", "title": "empty", "source": "local",
+         "message_count": 0, "last_active_at": 900.0},
+        {"id": "store-two", "title": "two", "source": "local",
+         "message_count": 2, "last_active_at": 800.0}
+    ]}));
+    let rows = a.picker_rows();
+    assert_eq!(rows.len(), 1, "a 0-message session has nothing to resume");
+    assert_eq!(rows[0].0, "store-two");
+    assert_eq!(rows[0].2, "2");
+}
+
+#[test]
+fn picker_with_only_automated_rows_says_nothing_to_resume() {
+    let (mut a, _l) = app();
+    ready(&mut a);
+    a.show_picker(&json!({"sessions": [
+        {"id": "store-canary", "title": "class-canary-watch · Dec 22 10:09",
+         "source": "cron", "message_count": 1}
+    ]}));
+    assert!(a.picker.is_none());
+    assert!(
+        a.blocks.iter().any(|b| b.text().contains("no resumable sessions")),
+        "{:?}",
+        a.blocks.iter().map(Block::text).collect::<Vec<_>>()
+    );
+    assert!(
+        !a.blocks.iter().any(|b| b.text().contains("no stored sessions")),
+        "the store is not empty, only its rows automated"
+    );
+}
+
+#[test]
+fn resume_checked_still_resumes_an_automated_row() {
+    let (mut a, mut l) = app();
+    let last = a.last_session.clone();
+    crate::session::write_last_session(&last, "store-canary");
+    // The startup check must resume a stored id even when its row is a cron
+    // run. Applying the picker's filter here would clear last_session and
+    // lose the session the user actually resumed.
+    a.resume_checked(
+        "store-canary",
+        &json!({"sessions": [
+            {"id": "store-canary", "source": "cron", "message_count": 1}
+        ]}),
+        &mut l,
+    );
+    assert_eq!(l.last_method(), Some("session.resume"));
+    assert_eq!(
+        l.params_last_of("session.resume"),
+        Some(json!({"session_id": "store-canary"}))
+    );
+    assert_eq!(a.session.stored_sid.as_deref(), Some("store-canary"));
+    assert_eq!(
+        crate::session::read_last_session(&last).as_deref(),
+        Some("store-canary"),
+        "the pointer to an automated row is not cleared by the check"
+    );
+}
+
+#[test]
 fn picker_empty_store_and_no_matches_are_distinct() {
     let (mut a, mut l) = app();
     ready(&mut a);

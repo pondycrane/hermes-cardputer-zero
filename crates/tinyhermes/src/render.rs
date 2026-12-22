@@ -283,10 +283,10 @@ pub fn picker_lines(app: &App, fonts: &FontStore, text_w: i32) -> Vec<Line> {
         let text = if app.picker_filter.is_empty() {
             if app.picker_capped {
                 format!(
-                    "no sessions with messages in the newest {PICKER_LIMIT} · capped at {PICKER_LIMIT}"
+                    "no resumable sessions in the newest {PICKER_LIMIT} · capped at {PICKER_LIMIT}"
                 )
             } else {
-                "no sessions with messages".to_owned()
+                "no resumable sessions".to_owned()
             }
         } else if app.picker_capped {
             format!(
